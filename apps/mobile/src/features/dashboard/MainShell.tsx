@@ -233,7 +233,7 @@ export function MainShell({
               <MenuRow
                 icon={Calculator}
                 title="Calculators"
-                subtitle="BMI, Body Fat, BMR, 1RM, HR & Pace"
+                subtitle="BMI, Body Fat, BMR, 1RM & HR"
                 onPress={() => openOverlay('calculators')}
               />
               <MenuRow

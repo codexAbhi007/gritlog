@@ -8,6 +8,7 @@ import {
   Database,
   Download,
   Flame,
+  Image as ImageIcon,
   RotateCcw,
   Save,
   Trash2,
@@ -19,6 +20,7 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -150,6 +152,7 @@ export function ProfileSettingsView({
   const [trainingDays, setTrainingDays] = useState<number>(profile.trainingDaysPerWeek);
 
   // Status & backup counts
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -251,7 +254,36 @@ export function ProfileSettingsView({
     setUnitSystem(next);
   };
 
+  const handleTakeAvatarPhoto = async () => {
+    setAvatarSheetOpen(false);
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          'Camera Permission Needed',
+          'Allow camera access to take a profile picture.',
+        );
+        return;
+      }
+      const res = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+      });
+      if (res.canceled || !res.assets || res.assets.length === 0) return;
+      const persistedUri = persistAvatarFromUri(res.assets[0].uri, avatarUri);
+      setAvatarUri(persistedUri);
+      const updated: UserProfile = { ...profile, avatarUri: persistedUri };
+      await saveProfile(updated);
+      onProfileUpdated(updated);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err) {
+      Alert.alert('Camera Failed', err instanceof Error ? err.message : 'Could not take photo.');
+    }
+  };
+
   const handlePickAvatar = async () => {
+    setAvatarSheetOpen(false);
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
@@ -281,6 +313,7 @@ export function ProfileSettingsView({
   };
 
   const handleRemoveAvatar = async () => {
+    setAvatarSheetOpen(false);
     void Haptics.selectionAsync();
     removeAvatarFile(avatarUri);
     setAvatarUri(null);
@@ -506,12 +539,15 @@ export function ProfileSettingsView({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Avatar & Identity Header */}
+        {/* Avatar & Identity Header (tap avatar for WhatsApp-style drawer) */}
         <Animated.View entering={FadeInDown.duration(300)} style={styles.avatarCard}>
           <Pressable
-            onPress={() => void handlePickAvatar()}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setAvatarSheetOpen(true);
+            }}
             style={styles.avatarWrap}
-            accessibilityLabel="Upload profile picture"
+            accessibilityLabel="Change profile photo"
           >
             {avatarUri ? (
               <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
@@ -532,23 +568,6 @@ export function ProfileSettingsView({
             <Text style={styles.profileMeta} numberOfLines={1}>
               {age || profile.age} yrs · {GOAL_LABELS[selectedGoals[0] ?? profile.goal]}
             </Text>
-            <View style={styles.avatarBtns}>
-              <Pressable onPress={() => void handlePickAvatar()} style={styles.avatarActionBtn}>
-                <Upload size={12} color={palette.accent} strokeWidth={2.5} />
-                <Text style={styles.avatarActionText}>
-                  {avatarUri ? 'Change Photo' : 'Upload Photo'}
-                </Text>
-              </Pressable>
-              {avatarUri && (
-                <Pressable
-                  onPress={() => void handleRemoveAvatar()}
-                  style={[styles.avatarActionBtn, styles.avatarRemoveBtn]}
-                >
-                  <Trash2 size={12} color={palette.error} strokeWidth={2.4} />
-                  <Text style={[styles.avatarActionText, { color: palette.error }]}>Remove</Text>
-                </Pressable>
-              )}
-            </View>
           </View>
         </Animated.View>
 
@@ -894,6 +913,54 @@ export function ProfileSettingsView({
           </Pressable>
         </View>
       </ScrollView>
+
+      {/* WhatsApp-style Profile Photo Drawer */}
+      <Modal
+        visible={avatarSheetOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setAvatarSheetOpen(false)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setAvatarSheetOpen(false)}>
+          <Pressable style={styles.photoSheet} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.photoSheetTitle}>Profile photo</Text>
+            <View style={styles.photoActionsRow}>
+              <Pressable
+                onPress={() => void handleTakeAvatarPhoto()}
+                style={styles.photoActionTile}
+              >
+                <View style={styles.photoIconCircle}>
+                  <Camera size={22} color={palette.accent} strokeWidth={2.2} />
+                </View>
+                <Text style={styles.photoActionLabel}>Camera</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => void handlePickAvatar()}
+                style={styles.photoActionTile}
+              >
+                <View style={styles.photoIconCircle}>
+                  <ImageIcon size={22} color={palette.accent} strokeWidth={2.2} />
+                </View>
+                <Text style={styles.photoActionLabel}>Gallery</Text>
+              </Pressable>
+
+              {avatarUri && (
+                <Pressable
+                  onPress={() => void handleRemoveAvatar()}
+                  style={styles.photoActionTile}
+                >
+                  <View style={[styles.photoIconCircle, styles.photoIconDanger]}>
+                    <Trash2 size={22} color={palette.error} strokeWidth={2.2} />
+                  </View>
+                  <Text style={[styles.photoActionLabel, { color: palette.error }]}>Remove</Text>
+                </Pressable>
+              )}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -1270,5 +1337,63 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.error,
       fontFamily: fonts.bodyBold,
       fontSize: 13.5,
+    },
+    sheetBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.68)',
+      justifyContent: 'flex-end',
+    },
+    photoSheet: {
+      backgroundColor: colors.bgCanvas,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderWidth: 1.5,
+      borderBottomWidth: 0,
+      borderColor: colors.borderStrong,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 12,
+      paddingBottom: 34,
+      gap: 18,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      width: 42,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderStrong,
+    },
+    photoSheetTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 19,
+      letterSpacing: -0.3,
+    },
+    photoActionsRow: {
+      flexDirection: 'row',
+      gap: 26,
+      paddingTop: 2,
+    },
+    photoActionTile: {
+      alignItems: 'center',
+      gap: 8,
+    },
+    photoIconCircle: {
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    photoIconDanger: {
+      borderColor: colors.error,
+      backgroundColor: colors.errorSoft,
+    },
+    photoActionLabel: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 12.5,
     },
   });

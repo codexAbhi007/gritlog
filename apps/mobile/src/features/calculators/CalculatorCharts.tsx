@@ -114,9 +114,9 @@ export function BmiGaugeChart({
 
       <View style={styles.gaugeReadout}>
         <Text style={styles.gaugeValue}>
-          BMI = <Text style={{ color: palette.inkPrimary }}>{bmi}</Text>
-          <Text style={styles.gaugeUnit}> kg/m² </Text>
-          <Text style={{ color: categoryColor, fontSize: 13 }}>({category})</Text>
+          <Text style={{ color: palette.inkPrimary }}>{bmi}</Text>
+          <Text style={styles.gaugeUnit}> kg/m² · </Text>
+          <Text style={{ color: categoryColor, fontSize: 13.5 }}>{category}</Text>
         </Text>
       </View>
     </View>
@@ -169,9 +169,6 @@ export function SegmentedRangeBar({
           </View>
         ))}
       </View>
-      <Text style={styles.markerReadout}>
-        Your reading: <Text style={{ color: palette.inkPrimary }}>{value}{unit}</Text>
-      </Text>
     </View>
   );
 }

@@ -5,15 +5,17 @@ import {
   Flame,
   Gauge,
   Heart,
+  HelpCircle,
   Info,
   RotateCcw,
   Ruler,
   Scale,
-  Timer,
+  X,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -32,9 +34,8 @@ import {
   calcLeanBodyMass,
   calcNavyBodyFat,
   calcOneRepMax,
-  calcPace,
+  CALCULATOR_GUIDES,
   CALCULATOR_TABS,
-  formatDurationHms,
   type CalculatorId,
 } from '../../domain/calculators';
 import {
@@ -63,7 +64,6 @@ const CALC_ICONS: Record<CalculatorId, typeof Scale> = {
   lbm: Gauge,
   one_rm: Dumbbell,
   heart_rate: Heart,
-  pace: Timer,
 };
 
 interface CalculatorsScreenProps {
@@ -78,8 +78,9 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
   const lengthUnit = isImperial ? 'in' : 'cm';
 
   const [activeId, setActiveId] = useState<CalculatorId>('bmi');
+  const [infoOpen, setInfoOpen] = useState(false);
 
-  // Shared pre-filled inputs from UserProfile
+  // Pre-filled inputs from UserProfile
   const defaultWeight = String(round1(isImperial ? kgToLb(profile.weightKg) : profile.weightKg));
   const defaultHeight = String(
     isImperial ? round1(cmToIn(profile.heightCm)) : Math.round(profile.heightCm),
@@ -106,12 +107,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
   // Heart rate inputs
   const [restingHrStr, setRestingHrStr] = useState('64');
 
-  // Pace inputs
-  const [distanceStr, setDistanceStr] = useState('5');
-  const [paceMinStr, setPaceMinStr] = useState('27');
-  const [paceSecStr, setPaceSecStr] = useState('30');
-
-  // Keep calculator inputs automatically synced whenever profile body metrics or unitSystem change
+  // Auto-sync whenever profile body metrics or unitSystem update
   const prevUnitRef = useRef(profile.unitSystem);
   useEffect(() => {
     setGender(profile.gender);
@@ -133,10 +129,6 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
       setLiftWeightStr((cur) => {
         const v = parseFloat(cur);
         return Number.isNaN(v) ? cur : String(round1(toMetric ? lbToKg(v) : kgToLb(v)));
-      });
-      setDistanceStr((cur) => {
-        const v = parseFloat(cur);
-        return Number.isNaN(v) ? cur : String(round1(toMetric ? v * 1.609344 : v / 1.609344));
       });
       prevUnitRef.current = profile.unitSystem;
     }
@@ -212,12 +204,6 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
     () => calcHeartRateZones(age, parseInt(restingHrStr, 10) || 64),
     [age, restingHrStr],
   );
-  const paceRes = useMemo(() => {
-    const rawDist = parseFloat(distanceStr) || 0;
-    const distKm = isImperial ? rawDist * 1.609344 : rawDist;
-    const totalSec = (parseInt(paceMinStr, 10) || 0) * 60 + (parseInt(paceSecStr, 10) || 0);
-    return calcPace(distKm, totalSec);
-  }, [distanceStr, paceMinStr, paceSecStr, isImperial]);
 
   const resetToProfile = () => {
     void Haptics.selectionAsync();
@@ -228,6 +214,8 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
     setWaistStr(defaultWaist);
     setBfOverrideStr('');
   };
+
+  const activeGuide = CALCULATOR_GUIDES[activeId];
 
   return (
     <KeyboardAvoidingView
@@ -277,22 +265,12 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
           <Animated.View key="bmi" entering={FadeInDown.duration(220)} style={styles.stack}>
             <SectionCard
               title="BMI & Healthy Weight"
-              subtitle="WHO classification, BMI Prime, Ponderal Index, and healthy range."
-              badge={bmiRes?.category}
-              badgeColor={bmiRes?.color}
+              onInfo={() => setInfoOpen(true)}
               onReset={resetToProfile}
             >
               <View style={styles.row2}>
-                <NumInput
-                  label={`Weight (${weightUnit})`}
-                  value={weightStr}
-                  onChange={setWeightStr}
-                />
-                <NumInput
-                  label={`Height (${lengthUnit})`}
-                  value={heightStr}
-                  onChange={setHeightStr}
-                />
+                <NumInput label={`Weight (${weightUnit})`} value={weightStr} onChange={setWeightStr} />
+                <NumInput label={`Height (${lengthUnit})`} value={heightStr} onChange={setHeightStr} />
               </View>
             </SectionCard>
 
@@ -304,29 +282,6 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                     category={bmiRes.category}
                     categoryColor={bmiRes.color}
                   />
-
-                  <View style={styles.catGrid}>
-                    {[
-                      { label: 'Under', range: '< 18.5', active: bmiRes.category === 'Underweight', color: '#38BDF8' },
-                      { label: 'Normal', range: '18.5–24.9', active: bmiRes.category === 'Normal Weight', color: '#34D399' },
-                      { label: 'Over', range: '25–29.9', active: bmiRes.category === 'Overweight', color: '#F7B955' },
-                      { label: 'Obese', range: '≥ 30.0', active: bmiRes.category === 'Obese', color: '#F43F5E' },
-                    ].map((c) => (
-                      <View
-                        key={c.label}
-                        style={[
-                          styles.catBox,
-                          c.active && { borderColor: c.color, backgroundColor: `${c.color}18` },
-                        ]}
-                      >
-                        <Text style={[styles.catTitle, c.active && { color: c.color }]}>
-                          {c.label}
-                        </Text>
-                        <Text style={styles.catRange}>{c.range}</Text>
-                      </View>
-                    ))}
-                  </View>
-
                   <View style={styles.metricList}>
                     <MetricRow
                       label="Healthy Weight Range"
@@ -349,9 +304,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
           <Animated.View key="bf" entering={FadeInDown.duration(220)} style={styles.stack}>
             <SectionCard
               title="Body Fat % (U.S. Navy)"
-              subtitle="Estimate body fat using tape measurements — zero calipers needed."
-              badge={bfRes ? `${bfRes.bodyFatPct}% · ${bfRes.category}` : undefined}
-              badgeColor={bfRes?.color}
+              onInfo={() => setInfoOpen(true)}
               onReset={resetToProfile}
             >
               <GenderToggle value={gender} onChange={setGender} />
@@ -372,7 +325,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
               <>
                 <View style={styles.card}>
                   <BigReadout
-                    label="ESTIMATED BODY FAT"
+                    label="BODY FAT PERCENTAGE"
                     value={`${bfRes.bodyFatPct}%`}
                     sub={bfRes.category}
                     accentColor={bfRes.color}
@@ -389,7 +342,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                 <InterpretationCard text={bfRes.interpretation} />
               </>
             ) : (
-              <HintCard text="Make sure waist measurement is greater than neck measurement to calculate Body Fat %." />
+              <HintCard text="Waist measurement must be greater than neck measurement." />
             )}
           </Animated.View>
         )}
@@ -398,9 +351,8 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
         {activeId === 'bmr' && (
           <Animated.View key="bmr" entering={FadeInDown.duration(220)} style={styles.stack}>
             <SectionCard
-              title="BMR & Daily Energy Burn"
-              subtitle="Resting metabolic rate and estimated expenditure across activity levels."
-              badge={bmrRes ? `${bmrRes.mifflin} kcal/d` : undefined}
+              title="BMR & Daily Burn"
+              onInfo={() => setInfoOpen(true)}
               onReset={resetToProfile}
             >
               <GenderToggle value={gender} onChange={setGender} />
@@ -414,7 +366,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                   label="Body Fat % (Opt)"
                   value={bfOverrideStr}
                   onChange={setBfOverrideStr}
-                  placeholder={bfRes ? String(bfRes.bodyFatPct) : 'Auto'}
+                  placeholder="Optional"
                 />
               </View>
             </SectionCard>
@@ -423,13 +375,13 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
               <>
                 <View style={styles.card}>
                   <BigReadout
-                    label="BASAL METABOLIC RATE (BMR)"
+                    label="RESTING BMR"
                     value={`${(bmrRes.katch ?? bmrRes.mifflin).toLocaleString()} kcal`}
                     sub={`Mifflin: ${bmrRes.mifflin} · Harris: ${bmrRes.harris}${
                       bmrRes.katch ? ` · Katch: ${bmrRes.katch}` : ''
                     }`}
                   />
-                  <Text style={styles.subHead}>EXPENDITURE BY ACTIVITY LEVEL</Text>
+                  <Text style={styles.subHead}>EXPENDITURE BY ACTIVITY</Text>
                   <HorizontalBarList
                     items={bmrRes.tiers.map((t) => ({
                       label: t.label,
@@ -452,8 +404,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
           <Animated.View key="ideal" entering={FadeInDown.duration(220)} style={styles.stack}>
             <SectionCard
               title="Ideal Weight"
-              subtitle="Compares 4 classic height-based equations alongside healthy BMI bounds."
-              badge={idealRes ? `${dispWeight(idealRes.averageKg)} ${weightUnit}` : undefined}
+              onInfo={() => setInfoOpen(true)}
               onReset={resetToProfile}
             >
               <GenderToggle value={gender} onChange={setGender} />
@@ -466,7 +417,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                   <BigReadout
                     label="AVERAGE IDEAL WEIGHT"
                     value={`${dispWeight(idealRes.averageKg)} ${weightUnit}`}
-                    sub={`Healthy BMI range: ${dispWeight(idealRes.healthyMinKg)} – ${dispWeight(idealRes.healthyMaxKg)} ${weightUnit}`}
+                    sub={`WHO healthy range: ${dispWeight(idealRes.healthyMinKg)} – ${dispWeight(idealRes.healthyMaxKg)} ${weightUnit}`}
                   />
                   <HorizontalBarList
                     items={idealRes.formulas.map((f) => ({
@@ -487,9 +438,8 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
         {activeId === 'lbm' && (
           <Animated.View key="lbm" entering={FadeInDown.duration(220)} style={styles.stack}>
             <SectionCard
-              title="Lean Body Mass & FFMI"
-              subtitle="Estimates fat-free mass (muscle, bone, organs, water) and muscularity index."
-              badge={lbmRes ? `FFMI ${lbmRes.ffmi}` : undefined}
+              title="Lean Body Mass"
+              onInfo={() => setInfoOpen(true)}
               onReset={resetToProfile}
             >
               <GenderToggle value={gender} onChange={setGender} />
@@ -511,7 +461,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                   <BigReadout
                     label="ESTIMATED LEAN MASS"
                     value={`${dispWeight(lbmRes.averageKg)} ${weightUnit}`}
-                    sub={`Body Fat: ~${lbmRes.bodyFatPct}% · FFMI: ${lbmRes.ffmi}`}
+                    sub={`Approx. ${lbmRes.bodyFatPct}% body fat`}
                   />
                   <StackedMassBar
                     leanValue={dispWeight(lbmRes.averageKg)}
@@ -538,11 +488,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
         {/* 6. ONE-REP MAX (1RM) */}
         {activeId === 'one_rm' && (
           <Animated.View key="1rm" entering={FadeInDown.duration(220)} style={styles.stack}>
-            <SectionCard
-              title="1-Rep Max (1RM) Estimator"
-              subtitle="Estimate single-rep strength via Brzycki, Epley, and Wathan formulas."
-              badge={oneRmRes ? `${oneRmRes.average} ${weightUnit}` : undefined}
-            >
+            <SectionCard title="1-Rep Max (1RM)" onInfo={() => setInfoOpen(true)}>
               <View style={styles.row2}>
                 <NumInput
                   label={`Weight Lifted (${weightUnit})`}
@@ -562,11 +508,11 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
               <>
                 <View style={styles.card}>
                   <BigReadout
-                    label="ESTIMATED 1-REP MAX"
+                    label="ESTIMATED 1RM"
                     value={`${oneRmRes.average} ${weightUnit}`}
                     sub={`Brzycki: ${oneRmRes.brzycki} · Epley: ${oneRmRes.epley} · Wathan: ${oneRmRes.wathan}`}
                   />
-                  <Text style={styles.subHead}>PERCENTAGE TRAINING RANGES</Text>
+                  <Text style={styles.subHead}>TRAINING PERCENTAGES</Text>
                   <HorizontalBarList
                     items={oneRmRes.ranges.map((r) => ({
                       label: `${r.pct}%  ·  ${r.estReps}`,
@@ -574,11 +520,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                       valueText: `${r.load} ${weightUnit}`,
                       ratio: r.pct / 100,
                       color:
-                        r.pct >= 90
-                          ? '#FF5A36'
-                          : r.pct >= 75
-                            ? palette.accent
-                            : '#5CE1E6',
+                        r.pct >= 90 ? '#FF5A36' : r.pct >= 75 ? palette.accent : '#5CE1E6',
                       highlight: r.pct === 100,
                     }))}
                   />
@@ -595,9 +537,8 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
         {activeId === 'heart_rate' && (
           <Animated.View key="hr" entering={FadeInDown.duration(220)} style={styles.stack}>
             <SectionCard
-              title="Target Heart Rate Zones"
-              subtitle="Karvonen heart-rate reserve zones anchored on the Tanaka Max HR equation."
-              badge={hrRes ? `Max ${hrRes.maxHrTanaka} bpm` : undefined}
+              title="Heart Rate Zones"
+              onInfo={() => setInfoOpen(true)}
               onReset={resetToProfile}
             >
               <View style={styles.row2}>
@@ -615,9 +556,9 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
               <>
                 <View style={styles.card}>
                   <BigReadout
-                    label="ESTIMATED MAX HEART RATE"
+                    label="MAX HEART RATE (TANAKA)"
                     value={`${hrRes.maxHrTanaka} bpm`}
-                    sub={`Tanaka: ${hrRes.maxHrTanaka} bpm · Classic (220−age): ${hrRes.maxHrClassic} bpm`}
+                    sub={`Classic 220−age estimate: ${hrRes.maxHrClassic} bpm`}
                   />
                   <HorizontalBarList
                     items={hrRes.zones.map((z, idx) => ({
@@ -634,74 +575,42 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
             )}
           </Animated.View>
         )}
-
-        {/* 8. PACE & SPEED CONVERTER */}
-        {activeId === 'pace' && (
-          <Animated.View key="pace" entering={FadeInDown.duration(220)} style={styles.stack}>
-            <SectionCard
-              title="Pace & Speed Converter"
-              subtitle="Convert distance and time into running pace, speed, and race splits."
-              badge={paceRes ? `${paceRes.kmPerH} km/h` : undefined}
-            >
-              <View style={styles.presetRow}>
-                {[
-                  { label: '5K', km: 5 },
-                  { label: '10K', km: 10 },
-                  { label: 'Half', km: 21.1 },
-                  { label: 'Full', km: 42.2 },
-                ].map((p) => (
-                  <Pressable
-                    key={p.label}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setDistanceStr(
-                        String(round1(isImperial ? p.km / 1.609344 : p.km)),
-                      );
-                    }}
-                    style={styles.presetChip}
-                  >
-                    <Text style={styles.presetText}>{p.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <View style={styles.row3}>
-                <NumInput
-                  label={`Dist (${isImperial ? 'mi' : 'km'})`}
-                  value={distanceStr}
-                  onChange={setDistanceStr}
-                />
-                <NumInput label="Minutes" value={paceMinStr} onChange={setPaceMinStr} integer />
-                <NumInput label="Seconds" value={paceSecStr} onChange={setPaceSecStr} integer />
-              </View>
-            </SectionCard>
-
-            {paceRes && (
-              <>
-                <View style={styles.card}>
-                  <View style={styles.kpiGrid}>
-                    <KpiBox label="MIN / KM" value={formatDurationHms(paceRes.secPerKm)} />
-                    <KpiBox label="MIN / MI" value={formatDurationHms(paceRes.secPerMi)} />
-                    <KpiBox label="KM / H" value={String(paceRes.kmPerH)} />
-                    <KpiBox label="MPH" value={String(paceRes.miPerH)} />
-                  </View>
-
-                  <Text style={styles.subHead}>ESTIMATED RACE SPLITS</Text>
-                  <View style={styles.metricList}>
-                    {paceRes.splits.map((s) => (
-                      <MetricRow
-                        key={s.label}
-                        label={s.label}
-                        value={formatDurationHms(s.timeSec)}
-                      />
-                    ))}
-                  </View>
-                </View>
-                <InterpretationCard text={paceRes.interpretation} />
-              </>
-            )}
-          </Animated.View>
-        )}
       </ScrollView>
+
+      {/* Formula & Importance Guide Bottom Sheet */}
+      <Modal
+        visible={infoOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setInfoOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setInfoOpen(false)}>
+          <Pressable style={styles.infoSheet} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.infoHead}>
+              <Text style={styles.infoTitle}>{activeGuide.title}</Text>
+              <Pressable onPress={() => setInfoOpen(false)} style={styles.infoClose}>
+                <X size={16} color={palette.inkSecondary} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <View style={styles.infoBlock}>
+              <Text style={styles.infoLabel}>WHAT IT IS</Text>
+              <Text style={styles.infoBody}>{activeGuide.summary}</Text>
+            </View>
+
+            <View style={styles.formulaBox}>
+              <Text style={styles.infoLabel}>FORMULA</Text>
+              <Text style={styles.formulaText}>{activeGuide.formula}</Text>
+            </View>
+
+            <View style={styles.infoBlock}>
+              <Text style={styles.infoLabel}>WHY IT MATTERS</Text>
+              <Text style={styles.infoBody}>{activeGuide.importance}</Text>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -712,16 +621,12 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
 
 function SectionCard({
   title,
-  subtitle,
-  badge,
-  badgeColor,
+  onInfo,
   onReset,
   children,
 }: {
   title: string;
-  subtitle: string;
-  badge?: string;
-  badgeColor?: string;
+  onInfo: () => void;
   onReset?: () => void;
   children: React.ReactNode;
 }) {
@@ -730,30 +635,29 @@ function SectionCard({
   return (
     <View style={styles.card}>
       <View style={styles.cardTopRow}>
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={styles.cardTitle}>{title}</Text>
-          <Text style={styles.cardSub}>{subtitle}</Text>
-        </View>
-        {onReset && (
-          <Pressable onPress={onReset} style={styles.resetBtn} accessibilityLabel="Reset to profile values">
-            <RotateCcw size={13} color={palette.inkSecondary} strokeWidth={2.4} />
+        <Text style={styles.cardTitle}>{title}</Text>
+        <View style={styles.cardActions}>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              onInfo();
+            }}
+            style={styles.iconBtn}
+            accessibilityLabel={`About ${title}`}
+          >
+            <HelpCircle size={15} color={palette.accent} strokeWidth={2.4} />
           </Pressable>
-        )}
-      </View>
-      {badge && (
-        <View
-          style={[
-            styles.badgePill,
-            badgeColor
-              ? { borderColor: badgeColor, backgroundColor: `${badgeColor}18` }
-              : undefined,
-          ]}
-        >
-          <Text style={[styles.badgeText, badgeColor ? { color: badgeColor } : undefined]}>
-            {badge}
-          </Text>
+          {onReset && (
+            <Pressable
+              onPress={onReset}
+              style={styles.iconBtn}
+              accessibilityLabel="Reset to profile values"
+            >
+              <RotateCcw size={13} color={palette.inkSecondary} strokeWidth={2.4} />
+            </Pressable>
+          )}
         </View>
-      )}
+      </View>
       {children}
     </View>
   );
@@ -859,16 +763,6 @@ function MetricRow({
   );
 }
 
-function KpiBox({ label, value }: { label: string; value: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.kpiBox}>
-      <Text style={styles.kpiLabel}>{label}</Text>
-      <Text style={styles.kpiValue}>{value}</Text>
-    </View>
-  );
-}
-
 function InterpretationCard({ text }: { text: string }) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -887,7 +781,7 @@ function HintCard({ text }: { text: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.card}>
-      <Text style={styles.cardSub}>{text}</Text>
+      <Text style={styles.hintText}>{text}</Text>
     </View>
   );
 }
@@ -943,22 +837,23 @@ const makeStyles = (colors: ThemePalette) =>
     },
     cardTopRow: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'center',
+      justifyContent: 'space-between',
       gap: 10,
     },
     cardTitle: {
+      flex: 1,
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
       fontSize: 18,
       letterSpacing: -0.3,
     },
-    cardSub: {
-      color: colors.inkSecondary,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 12.5,
-      lineHeight: 18,
+    cardActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
     },
-    resetBtn: {
+    iconBtn: {
       width: 32,
       height: 32,
       borderRadius: 8,
@@ -968,27 +863,9 @@ const makeStyles = (colors: ThemePalette) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    badgePill: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: radius.pill,
-      backgroundColor: colors.accentSoft,
-      borderWidth: 1,
-      borderColor: colors.accent,
-    },
-    badgeText: {
-      color: colors.accent,
-      fontFamily: fonts.monoBold,
-      fontSize: 10.5,
-    },
     row2: {
       flexDirection: 'row',
       gap: 10,
-    },
-    row3: {
-      flexDirection: 'row',
-      gap: 8,
     },
     inputWrap: {
       flex: 1,
@@ -1037,31 +914,6 @@ const makeStyles = (colors: ThemePalette) =>
     },
     segTextActive: {
       color: colors.accentInk,
-    },
-    catGrid: {
-      flexDirection: 'row',
-      gap: 6,
-    },
-    catBox: {
-      flex: 1,
-      paddingVertical: 8,
-      paddingHorizontal: 4,
-      borderRadius: radius.sm,
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-      alignItems: 'center',
-      gap: 2,
-    },
-    catTitle: {
-      color: colors.inkSecondary,
-      fontFamily: fonts.bodyBold,
-      fontSize: 11,
-    },
-    catRange: {
-      color: colors.inkMuted,
-      fontFamily: fonts.monoMedium,
-      fontSize: 9,
     },
     metricList: {
       gap: 6,
@@ -1120,51 +972,10 @@ const makeStyles = (colors: ThemePalette) =>
       height: 1,
       backgroundColor: colors.borderSubtle,
     },
-    presetRow: {
-      flexDirection: 'row',
-      gap: 8,
-    },
-    presetChip: {
-      flex: 1,
-      paddingVertical: 7,
-      borderRadius: radius.pill,
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.borderStrong,
-      alignItems: 'center',
-    },
-    presetText: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.monoBold,
-      fontSize: 11.5,
-    },
-    kpiGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-    },
-    kpiBox: {
-      minWidth: '47%',
-      flexGrow: 1,
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-      borderRadius: radius.md,
-      padding: 12,
-      alignItems: 'center',
-      gap: 3,
-    },
-    kpiLabel: {
-      color: colors.inkMuted,
-      fontFamily: fonts.monoBold,
-      fontSize: 9.5,
-      letterSpacing: 0.8,
-    },
-    kpiValue: {
-      color: colors.accent,
-      fontFamily: fonts.displayBold,
-      fontSize: 22,
-      fontVariant: ['tabular-nums'],
+    hintText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13,
     },
     interpCard: {
       flexDirection: 'row',
@@ -1186,6 +997,82 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.inkSecondary,
       fontFamily: fonts.bodyRegular,
       fontSize: 12.5,
+      lineHeight: 18,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.68)',
+      justifyContent: 'flex-end',
+    },
+    infoSheet: {
+      backgroundColor: colors.bgCanvas,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderWidth: 1.5,
+      borderBottomWidth: 0,
+      borderColor: colors.borderStrong,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 12,
+      paddingBottom: 32,
+      gap: 14,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      width: 42,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderStrong,
+    },
+    infoHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    infoTitle: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 20,
+      letterSpacing: -0.4,
+    },
+    infoClose: {
+      width: 34,
+      height: 34,
+      borderRadius: 8,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    infoBlock: {
+      gap: 4,
+    },
+    infoLabel: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+      letterSpacing: 1,
+    },
+    infoBody: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13.5,
+      lineHeight: 20,
+    },
+    formulaBox: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      padding: 13,
+      gap: 5,
+    },
+    formulaText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 12,
       lineHeight: 18,
     },
   });

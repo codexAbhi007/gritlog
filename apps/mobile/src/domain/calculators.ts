@@ -7,8 +7,7 @@ export type CalculatorId =
   | 'ideal_weight'
   | 'lbm'
   | 'one_rm'
-  | 'heart_rate'
-  | 'pace';
+  | 'heart_rate';
 
 export const CALCULATOR_TABS: { id: CalculatorId; label: string; short: string }[] = [
   { id: 'bmi', label: 'BMI & Weight', short: 'BMI' },
@@ -18,8 +17,75 @@ export const CALCULATOR_TABS: { id: CalculatorId; label: string; short: string }
   { id: 'lbm', label: 'Lean Mass', short: 'Lean Mass' },
   { id: 'one_rm', label: '1-Rep Max', short: '1RM' },
   { id: 'heart_rate', label: 'Heart Rate', short: 'HR Zones' },
-  { id: 'pace', label: 'Pace & Speed', short: 'Pace' },
 ];
+
+export const CALCULATOR_GUIDES: Record<
+  CalculatorId,
+  { title: string; summary: string; formula: string; importance: string }
+> = {
+  bmi: {
+    title: 'Body Mass Index (BMI)',
+    summary:
+      'A screening ratio of body weight to height used by the WHO to classify adults from underweight to obese.',
+    formula: 'BMI = weight (kg) ÷ height (m)²\nBMI Prime = BMI ÷ 25\nPonderal Index = weight (kg) ÷ height (m)³',
+    importance:
+      'Quickly flags broad weight-related health risk, though muscular lifters can score high without excess fat. Always pair with waist size or body fat %.',
+  },
+  body_fat: {
+    title: 'Body Fat % (U.S. Navy)',
+    summary:
+      'Estimates total body fat percentage from simple tape measurements — no calipers or DEXA scan required.',
+    formula:
+      'Male: 495 ÷ (1.0324 − 0.19077·log₁₀(waist − neck) + 0.15456·log₁₀(height)) − 450\nFemale: adds hip circumference to the waist term.',
+    importance:
+      'Tracks real fat loss vs. muscle retention far more accurately than scale weight or BMI alone.',
+  },
+  bmr: {
+    title: 'Basal Metabolic Rate (BMR)',
+    summary:
+      'The daily energy your body spends purely at rest to power organs, breathing, and cell repair.',
+    formula:
+      'Mifflin-St Jeor (default): 10·kg + 6.25·cm − 5·age + (+5 male / −161 female)\nKatch-McArdle (if BF% known): 370 + 21.6·leanMass(kg)',
+    importance:
+      'Anchors your true baseline energy burn before multiplying by activity level (sedentary 1.2× up to athlete 1.9×).',
+  },
+  ideal_weight: {
+    title: 'Ideal Body Weight',
+    summary:
+      'Compares four classic height-based equations alongside the healthy WHO BMI range.',
+    formula:
+      'Base weight at 5 ft + per-inch increment:\nRobinson (1983), Miller (1983), Devine (1974), and Hamwi (1964).',
+    importance:
+      'Gives a rough population midpoint from height alone — frame size and muscle mass naturally shift your personal sweet spot.',
+  },
+  lbm: {
+    title: 'Lean Body Mass & FFMI',
+    summary:
+      'Total body weight minus fat mass — muscle, bone, organs, and water — plus your height-normalized muscularity index (FFMI).',
+    formula:
+      'Uses Boer, James, and Hume equations (or exact weight × (1 − BF%) if body fat is entered).\nFFMI = lean mass (kg) ÷ height (m)²',
+    importance:
+      'Essential for confirming strength gains come from muscle growth while keeping fat gain in check during cuts or bulks.',
+  },
+  one_rm: {
+    title: 'One-Rep Max (1RM)',
+    summary:
+      'Estimates the heaviest single clean repetition you could lift from a submaximal working set (1–20 reps).',
+    formula:
+      'Averages Brzycki (w × 36 ÷ (37 − r)), Epley (w × (1 + r ÷ 30)), and Wathan equations.',
+    importance:
+      'Lets you safely program % training loads (70–85% hypertrophy, 85–95% strength) and track PR trends without testing risky max singles.',
+  },
+  heart_rate: {
+    title: 'Target Heart Rate Zones',
+    summary:
+      'Divides cardio intensity into 5 BPM training zones tailored to your age and resting heart rate.',
+    formula:
+      'Tanaka Max HR = 208 − (0.7 × age)\nKarvonen Zone = RHR + (Max HR − RHR) × intensity%',
+    importance:
+      'Helps pace workouts intentionally — Zone 2 builds aerobic endurance, while Zones 4–5 target peak cardiovascular power.',
+  },
+};
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -460,61 +526,5 @@ export function calcHeartRateZones(age: number, restingHr = 65): HeartRateResult
     zones,
     interpretation:
       'Zones use the Karvonen heart-rate reserve method anchored on the Tanaka Max HR formula. Spend most cardio time in Zone 2 for sustainable conditioning.',
-  };
-}
-
-/* -------------------------------------------------------------------------- */
-/* 8. Pace & Speed Converter                                                  */
-/* -------------------------------------------------------------------------- */
-
-export interface PaceResult {
-  secPerKm: number;
-  secPerMi: number;
-  kmPerH: number;
-  miPerH: number;
-  splits: { label: string; timeSec: number }[];
-  interpretation: string;
-}
-
-export function formatDurationHms(totalSec: number): string {
-  const s = Math.max(0, Math.round(totalSec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const rem = s % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(rem)}` : `${m}:${pad(rem)}`;
-}
-
-export function calcPace(distanceKm: number, totalSeconds: number): PaceResult | null {
-  if (!(distanceKm > 0) || !(totalSeconds > 0)) return null;
-  const secPerKm = totalSeconds / distanceKm;
-  const secPerMi = secPerKm * 1.609344;
-  const kmPerH = distanceKm / (totalSeconds / 3600);
-  const miPerH = kmPerH / 1.609344;
-
-  const splits = [
-    { label: '1 km', timeSec: secPerKm },
-    { label: '5K', timeSec: secPerKm * 5 },
-    { label: '10K', timeSec: secPerKm * 10 },
-    { label: 'Half (21.1k)', timeSec: secPerKm * 21.0975 },
-    { label: 'Marathon', timeSec: secPerKm * 42.195 },
-  ];
-
-  const interpretation =
-    kmPerH >= 13
-      ? 'Fast tempo / race pace — solid aerobic power and running economy.'
-      : kmPerH >= 9.5
-        ? 'Strong steady running pace ideal for endurance building.'
-        : kmPerH >= 6.5
-          ? 'Easy jog / Zone 2 base pace — great for sustainable conditioning.'
-          : 'Brisk walking or recovery pace — ideal for daily step goals & low-impact cardio.';
-
-  return {
-    secPerKm,
-    secPerMi,
-    kmPerH: r1(kmPerH),
-    miPerH: r1(miPerH),
-    splits,
-    interpretation,
   };
 }
