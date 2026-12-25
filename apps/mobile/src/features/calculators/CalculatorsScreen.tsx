@@ -11,7 +11,7 @@ import {
   Scale,
   Timer,
 } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -110,6 +110,47 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
   const [distanceStr, setDistanceStr] = useState('5');
   const [paceMinStr, setPaceMinStr] = useState('27');
   const [paceSecStr, setPaceSecStr] = useState('30');
+
+  // Keep calculator inputs automatically synced whenever profile body metrics or unitSystem change
+  const prevUnitRef = useRef(profile.unitSystem);
+  useEffect(() => {
+    setGender(profile.gender);
+    setAgeStr(String(profile.age));
+    setWeightStr(defaultWeight);
+    setHeightStr(defaultHeight);
+    setWaistStr(defaultWaist);
+
+    if (prevUnitRef.current !== profile.unitSystem) {
+      const toMetric = profile.unitSystem === 'metric';
+      setNeckStr((cur) => {
+        const v = parseFloat(cur);
+        return Number.isNaN(v) ? cur : String(round1(toMetric ? inToCm(v) : cmToIn(v)));
+      });
+      setHipStr((cur) => {
+        const v = parseFloat(cur);
+        return Number.isNaN(v) ? cur : String(round1(toMetric ? inToCm(v) : cmToIn(v)));
+      });
+      setLiftWeightStr((cur) => {
+        const v = parseFloat(cur);
+        return Number.isNaN(v) ? cur : String(round1(toMetric ? lbToKg(v) : kgToLb(v)));
+      });
+      setDistanceStr((cur) => {
+        const v = parseFloat(cur);
+        return Number.isNaN(v) ? cur : String(round1(toMetric ? v * 1.609344 : v / 1.609344));
+      });
+      prevUnitRef.current = profile.unitSystem;
+    }
+  }, [
+    profile.gender,
+    profile.age,
+    profile.weightKg,
+    profile.heightCm,
+    profile.waistCm,
+    profile.unitSystem,
+    defaultWeight,
+    defaultHeight,
+    defaultWaist,
+  ]);
 
   const toKg = (s: string) => {
     const v = parseFloat(s);

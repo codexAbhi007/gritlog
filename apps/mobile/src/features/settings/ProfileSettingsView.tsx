@@ -174,6 +174,61 @@ export function ProfileSettingsView({
     void refreshCounts();
   }, [refreshCounts]);
 
+  // Keep form fields synced if profile updates externally (e.g., JSON backup restore)
+  useEffect(() => {
+    const imp = profile.unitSystem === 'imperial';
+    setAvatarUri(profile.avatarUri ?? null);
+    setFirstName(profile.firstName);
+    setLastName(profile.lastName);
+    setHomeGym(profile.homeGym ?? '');
+    setAge(String(profile.age));
+    setGender(profile.gender);
+    setUnitSystem(profile.unitSystem);
+    setWeekStartsOn(profile.weekStartsOn);
+    setDailyStepsGoal(String(profile.dailyStepsGoal ?? 10000));
+    setWeight(String(round1(imp ? kgToLb(profile.weightKg) : profile.weightKg)));
+    setTargetWeight(String(round1(imp ? kgToLb(profile.targetWeightKg) : profile.targetWeightKg)));
+    setHeight(String(imp ? round1(cmToIn(profile.heightCm)) : Math.round(profile.heightCm)));
+    setWaist(
+      profile.waistCm !== null
+        ? String(round1(imp ? cmToIn(profile.waistCm) : profile.waistCm))
+        : '',
+    );
+    setCalories(String(profile.targets.dailyCalories));
+    setProtein(String(profile.targets.proteinGrams));
+    setCarbs(String(profile.targets.carbsGrams));
+    setFat(String(profile.targets.fatGrams));
+    setHydration(String(profile.targets.hydrationMl));
+    setSelectedGoals(
+      profile.secondaryGoals && profile.secondaryGoals.length > 0
+        ? profile.secondaryGoals
+        : [profile.goal],
+    );
+    setActivityLevel(profile.activityLevel);
+    setTrainingDays(profile.trainingDaysPerWeek);
+  }, [
+    profile.firstName,
+    profile.lastName,
+    profile.homeGym,
+    profile.age,
+    profile.gender,
+    profile.unitSystem,
+    profile.weekStartsOn,
+    profile.dailyStepsGoal,
+    profile.weightKg,
+    profile.targetWeightKg,
+    profile.heightCm,
+    profile.waistCm,
+    profile.activityLevel,
+    profile.goal,
+    profile.trainingDaysPerWeek,
+    profile.targets.dailyCalories,
+    profile.targets.proteinGrams,
+    profile.targets.carbsGrams,
+    profile.targets.fatGrams,
+    profile.targets.hydrationMl,
+  ]);
+
   const weightLabel = unitSystem === 'imperial' ? 'lb' : 'kg';
   const lengthLabel = unitSystem === 'imperial' ? 'in' : 'cm';
 
