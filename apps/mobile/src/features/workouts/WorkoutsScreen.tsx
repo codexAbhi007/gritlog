@@ -27,6 +27,7 @@ import type { UnitSystem } from '../../domain/profile';
 import {
   formatTimer,
   formatVolume,
+  getSetTypeStyle,
   type WorkoutSessionDetail,
   type WorkoutSessionSummary,
 } from '../../domain/routine';
@@ -198,15 +199,31 @@ export function WorkoutsScreen({
                 groupLogsByExercise(detail).map((group) => (
                   <View key={group.name} style={styles.groupCard}>
                     <Text style={styles.groupName}>{group.name}</Text>
-                    {group.sets.map((s, idx) => (
-                      <View key={s.id} style={styles.detailSetRow}>
-                        <Text style={styles.detailSetIdx}>{idx + 1}</Text>
-                        <Text style={styles.detailSetVal}>
-                          {formatSessionLog(s, units)}
-                        </Text>
-                        <Text style={styles.detailSetType}>{s.setType.toUpperCase()}</Text>
-                      </View>
-                    ))}
+                    {group.sets.map((s, idx) => {
+                      const tStyle = getSetTypeStyle(
+                        s.setType,
+                        colors.accentVolt,
+                        colors.accentVoltSoft,
+                      );
+                      return (
+                        <View key={s.id} style={styles.detailSetRow}>
+                          <Text style={styles.detailSetIdx}>{idx + 1}</Text>
+                          <Text style={styles.detailSetVal}>
+                            {formatSessionLog(s, units)}
+                          </Text>
+                          <View
+                            style={[
+                              styles.detailSetBadge,
+                              { backgroundColor: tStyle.bg, borderColor: tStyle.border },
+                            ]}
+                          >
+                            <Text style={[styles.detailSetType, { color: tStyle.text }]}>
+                              {tStyle.label}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
                   </View>
                 ))}
             </ScrollView>
@@ -452,10 +469,15 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     fontSize: 13.5,
     fontVariant: ['tabular-nums'],
   },
+  detailSetBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
   detailSetType: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.monoMedium,
-    fontSize: 9.5,
+    fontFamily: fonts.monoBold,
+    fontSize: 9,
     letterSpacing: 0.6,
   },
 });

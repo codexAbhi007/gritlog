@@ -28,6 +28,7 @@ import { TextField } from '../../components/TextField';
 import { createClientId, TRACKING_META_MAP, type Exercise } from '../../domain/exercise';
 import type { UnitSystem, WeekStart } from '../../domain/profile';
 import {
+  getSetTypeStyle,
   getWeekdayOrder,
   makeDefaultSet,
   SET_TYPES,
@@ -183,13 +184,32 @@ export function RoutineEditorModal({
     patchActiveDay({ exercises: activeDay.exercises.filter((_, i) => i !== exIdx) });
   };
 
-  const patchSet = (exIdx: number, setIdx: number, patch: Partial<PlannedSet>) => {
+  const patchSet = (exIdx: number, setIdx: number, patch: Partial<PlannedSet>, cascade = true) => {
     if (!activeDay) return;
     const copy = activeDay.exercises.map((ex, i) => {
       if (i !== exIdx) return ex;
       return {
         ...ex,
-        sets: ex.sets.map((s, j) => (j === setIdx ? { ...s, ...patch } : s)),
+        sets: ex.sets.map((s, j) => {
+          // Smart cascade: editing row i updates row i and all consecutive rows below it
+          if (cascade ? j >= setIdx : j === setIdx) {
+            return { ...s, ...patch };
+          }
+          return s;
+        }),
+      };
+    });
+    patchActiveDay({ exercises: copy });
+  };
+
+  const toggleExerciseLoadMode = (exIdx: number, nextMode: 'weight' | 'pin') => {
+    if (!activeDay) return;
+    void Haptics.selectionAsync();
+    const copy = activeDay.exercises.map((ex, i) => {
+      if (i !== exIdx) return ex;
+      return {
+        ...ex,
+        sets: ex.sets.map((s) => ({ ...s, targetLoadMode: nextMode })),
       };
     });
     patchActiveDay({ exercises: copy });
@@ -414,6 +434,7 @@ export function RoutineEditorModal({
                     ) : (
                       activeDay.exercises.map((item, exIdx) => {
                         const meta = TRACKING_META_MAP[item.exercise.trackingType];
+                        const curLoadMode = item.sets[0]?.targetLoadMode ?? (item.exercise.isPinLoaded ? item.exercise.defaultLoadMode : 'weight');
                         return (
                           <View key={item.id} style={styles.exCard}>
                             <View style={styles.exHead}>
@@ -436,12 +457,40 @@ export function RoutineEditorModal({
                               </View>
                             </View>
 
+                            {/* KG / PIN segmented switch for pin-loaded machines */}
+                            {meta.needsLoad && item.exercise.isPinLoaded && (
+                              <View style={styles.loadSwitch}>
+                                {(['weight', 'pin'] as const).map((m) => {
+                                  const active = curLoadMode === m;
+                                  return (
+                                    <Pressable
+                                      key={m}
+                                      onPress={() => toggleExerciseLoadMode(exIdx, m)}
+                                      style={[
+                                        styles.loadSwitchBtn,
+                                        active && styles.loadSwitchBtnActive,
+                                      ]}
+                                    >
+                                      <Text
+                                        style={[
+                                          styles.loadSwitchText,
+                                          active && styles.loadSwitchTextActive,
+                                        ]}
+                                      >
+                                        {m === 'pin' ? 'PIN #' : weightUnit}
+                                      </Text>
+                                    </Pressable>
+                                  );
+                                })}
+                              </View>
+                            )}
+
                             {/* Planned Sets */}
                             <View style={styles.setHeader}>
-                              <Text style={[styles.setColLbl, { width: 28 }]}>#</Text>
+                              <Text style={[styles.setColLbl, { width: 24 }]}>#</Text>
                               {meta.needsLoad && (
                                 <Text style={[styles.setColLbl, { flex: 1 }]}>
-                                  {item.exercise.isPinLoaded ? `${weightUnit}/PIN` : weightUnit}
+                                  {curLoadMode === 'pin' ? 'PIN' : weightUnit}
                                 </Text>
                               )}
                               {meta.needsReps && (
@@ -450,72 +499,83 @@ export function RoutineEditorModal({
                               {meta.needsTime && (
                                 <Text style={[styles.setColLbl, { flex: 1 }]}>SEC</Text>
                               )}
-                              <Text style={[styles.setColLbl, { width: 58 }]}>TYPE</Text>
+                              <Text style={[styles.setColLbl, { width: 62 }]}>TYPE</Text>
                               <View style={{ width: 22 }} />
                             </View>
 
-                            {item.sets.map((s, setIdx) => (
-                              <View key={s.id} style={styles.setRow}>
-                                <Text style={styles.setIdx}>{setIdx + 1}</Text>
-                                {meta.needsLoad && (
-                                  <TextInput
-                                    value={s.targetLoad}
-                                    onChangeText={(v) =>
-                                      patchSet(exIdx, setIdx, { targetLoad: v.replace(/[^0-9.]/g, '') })
-                                    }
-                                    placeholder={item.exercise.isPinLoaded ? 'Pin' : '0'}
-                                    placeholderTextColor={colors.inkMuted}
-                                    keyboardType="decimal-pad"
-                                    style={styles.setInput}
-                                  />
-                                )}
-                                {meta.needsReps && (
-                                  <TextInput
-                                    value={s.targetReps}
-                                    onChangeText={(v) =>
-                                      patchSet(exIdx, setIdx, { targetReps: v.replace(/[^0-9]/g, '') })
-                                    }
-                                    placeholder="10"
-                                    placeholderTextColor={colors.inkMuted}
-                                    keyboardType="number-pad"
-                                    style={styles.setInput}
-                                  />
-                                )}
-                                {meta.needsTime && (
-                                  <TextInput
-                                    value={s.targetTimeSec}
-                                    onChangeText={(v) =>
-                                      patchSet(exIdx, setIdx, { targetTimeSec: v.replace(/[^0-9]/g, '') })
-                                    }
-                                    placeholder="60"
-                                    placeholderTextColor={colors.inkMuted}
-                                    keyboardType="number-pad"
-                                    style={styles.setInput}
-                                  />
-                                )}
-                                <Pressable
-                                  onPress={() => cycleSetType(exIdx, setIdx, s.setType)}
-                                  style={styles.typePill}
-                                >
-                                  <Text style={styles.typePillText}>
-                                    {s.setType === 'warmup'
-                                      ? 'WARM'
-                                      : s.setType === 'drop'
-                                        ? 'DROP'
-                                        : s.setType === 'failure'
-                                          ? 'FAIL'
-                                          : 'WORK'}
-                                  </Text>
-                                </Pressable>
-                                <Pressable
-                                  onPress={() => removeSet(exIdx, setIdx)}
-                                  style={styles.delSet}
-                                  hitSlop={6}
-                                >
-                                  <Trash2 size={13} color={colors.inkMuted} />
-                                </Pressable>
-                              </View>
-                            ))}
+                            {item.sets.map((s, setIdx) => {
+                              const typeStyle = getSetTypeStyle(
+                                s.setType,
+                                colors.accentVolt,
+                                colors.accentVoltSoft,
+                              );
+                              return (
+                                <View key={s.id} style={styles.setRow}>
+                                  <View style={[styles.setIdxDot, { borderColor: typeStyle.border }]}>
+                                    <Text style={[styles.setIdx, { color: typeStyle.text }]}>
+                                      {setIdx + 1}
+                                    </Text>
+                                  </View>
+                                  {meta.needsLoad && (
+                                    <TextInput
+                                      value={s.targetLoad}
+                                      onChangeText={(v) =>
+                                        patchSet(exIdx, setIdx, { targetLoad: v.replace(/[^0-9.]/g, '') })
+                                      }
+                                      placeholder={curLoadMode === 'pin' ? 'Pin' : '0'}
+                                      placeholderTextColor={colors.inkMuted}
+                                      keyboardType="decimal-pad"
+                                      style={styles.setInput}
+                                    />
+                                  )}
+                                  {meta.needsReps && (
+                                    <TextInput
+                                      value={s.targetReps}
+                                      onChangeText={(v) =>
+                                        patchSet(exIdx, setIdx, { targetReps: v.replace(/[^0-9]/g, '') })
+                                      }
+                                      placeholder="10"
+                                      placeholderTextColor={colors.inkMuted}
+                                      keyboardType="number-pad"
+                                      style={styles.setInput}
+                                    />
+                                  )}
+                                  {meta.needsTime && (
+                                    <TextInput
+                                      value={s.targetTimeSec}
+                                      onChangeText={(v) =>
+                                        patchSet(exIdx, setIdx, { targetTimeSec: v.replace(/[^0-9]/g, '') })
+                                      }
+                                      placeholder="60"
+                                      placeholderTextColor={colors.inkMuted}
+                                      keyboardType="number-pad"
+                                      style={styles.setInput}
+                                    />
+                                  )}
+                                  <Pressable
+                                    onPress={() => cycleSetType(exIdx, setIdx, s.setType)}
+                                    style={[
+                                      styles.typePill,
+                                      {
+                                        backgroundColor: typeStyle.bg,
+                                        borderColor: typeStyle.border,
+                                      },
+                                    ]}
+                                  >
+                                    <Text style={[styles.typePillText, { color: typeStyle.text }]}>
+                                      {typeStyle.label}
+                                    </Text>
+                                  </Pressable>
+                                  <Pressable
+                                    onPress={() => removeSet(exIdx, setIdx)}
+                                    style={styles.delSet}
+                                    hitSlop={6}
+                                  >
+                                    <Trash2 size={13} color={colors.inkMuted} />
+                                  </Pressable>
+                                </View>
+                              );
+                            })}
 
                             <Pressable onPress={() => addSet(exIdx)} style={styles.addSetBtn}>
                               <Plus size={13} color={colors.accentVolt} strokeWidth={2.6} />
@@ -857,12 +917,45 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  setIdxDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   setIdx: {
-    width: 28,
+    fontFamily: fonts.monoBold,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
+  loadSwitch: {
+    flexDirection: 'row',
+    backgroundColor: colors.bgElevated,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: 3,
+    gap: 3,
+    alignSelf: 'flex-start',
+  },
+  loadSwitchBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 7,
+  },
+  loadSwitchBtnActive: {
+    backgroundColor: colors.accentVolt,
+  },
+  loadSwitchText: {
     color: colors.inkSecondary,
     fontFamily: fonts.monoBold,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
+    fontSize: 10.5,
+    letterSpacing: 0.6,
+  },
+  loadSwitchTextActive: {
+    color: colors.accentVoltInk,
   },
   setInput: {
     flex: 1,
@@ -878,20 +971,17 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   typePill: {
-    width: 58,
+    width: 62,
     minHeight: 38,
     borderRadius: radius.sm,
-    backgroundColor: colors.bgElevated,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderWidth: 1.2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   typePillText: {
-    color: colors.inkPrimary,
     fontFamily: fonts.monoBold,
     fontSize: 9.5,
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   delSet: {
     width: 22,

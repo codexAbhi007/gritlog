@@ -10,6 +10,43 @@ export const SET_TYPES: { value: SetType; label: string; short: string }[] = [
   { value: 'failure', label: 'Failure', short: 'F' },
 ];
 
+export function getSetTypeStyle(
+  setType: SetType,
+  accent: string,
+  accentSoft: string,
+): { text: string; bg: string; border: string; label: string } {
+  switch (setType) {
+    case 'warmup':
+      return {
+        text: '#F7B955',
+        bg: 'rgba(247, 185, 85, 0.14)',
+        border: '#F7B955',
+        label: 'WARM',
+      };
+    case 'drop':
+      return {
+        text: '#5CE1E6',
+        bg: 'rgba(92, 225, 230, 0.14)',
+        border: '#5CE1E6',
+        label: 'DROP',
+      };
+    case 'failure':
+      return {
+        text: '#FF5A36',
+        bg: 'rgba(255, 90, 54, 0.15)',
+        border: '#FF5A36',
+        label: 'FAIL',
+      };
+    default:
+      return {
+        text: accent,
+        bg: accentSoft,
+        border: accent,
+        label: 'WORK',
+      };
+  }
+}
+
 export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export const WEEKDAY_LABELS: Record<WeekdayKey, { short: string; full: string }> = {

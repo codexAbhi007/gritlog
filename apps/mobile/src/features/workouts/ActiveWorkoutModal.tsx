@@ -27,6 +27,8 @@ import { createClientId, TRACKING_META_MAP, type Exercise, type LoadMode } from 
 import type { UnitSystem } from '../../domain/profile';
 import {
   formatTimer,
+  getSetTypeStyle,
+  SET_TYPES,
   type ActiveWorkoutExerciseDraft,
   type Routine,
   type RoutineDay,
@@ -147,17 +149,34 @@ export function ActiveWorkoutModal({
     ]);
   };
 
-  const patchSet = (bIdx: number, sIdx: number, patch: Partial<ActiveWorkoutExerciseDraft['sets'][number]>) => {
+  const patchSet = (
+    bIdx: number,
+    sIdx: number,
+    patch: Partial<ActiveWorkoutExerciseDraft['sets'][number]>,
+    cascade = false,
+  ) => {
     setBlocks((prev) =>
       prev.map((b, i) =>
         i !== bIdx
           ? b
           : {
               ...b,
-              sets: b.sets.map((s, j) => (j !== sIdx ? s : { ...s, ...patch })),
+              sets: b.sets.map((s, j) => {
+                if (j === sIdx) return { ...s, ...patch };
+                // Cascade forward only to uncompleted consecutive sets below so checked sets stay locked
+                if (cascade && j > sIdx && !s.completed) return { ...s, ...patch };
+                return s;
+              }),
             },
       ),
     );
+  };
+
+  const cycleSetType = (bIdx: number, sIdx: number, current: SetType) => {
+    void Haptics.selectionAsync();
+    const idx = SET_TYPES.findIndex((t) => t.value === current);
+    const next = SET_TYPES[(idx + 1) % SET_TYPES.length].value;
+    patchSet(bIdx, sIdx, { setType: next }, true);
   };
 
   const toggleBlockLoadMode = (bIdx: number) => {
@@ -339,22 +358,33 @@ export function ActiveWorkoutModal({
                       <Text style={[styles.colLbl, { width: 42, textAlign: 'center' }]}>✓</Text>
                     </View>
 
-                    {block.sets.map((s, sIdx) => (
+                    {block.sets.map((s, sIdx) => {
+                      const tStyle = getSetTypeStyle(
+                        s.setType,
+                        colors.accentVolt,
+                        colors.accentVoltSoft,
+                      );
+                      return (
                       <View
                         key={s.id}
                         style={[styles.setRow, s.completed && styles.setRowDone]}
                       >
                         <Pressable
+                          onPress={() => cycleSetType(bIdx, sIdx, s.setType)}
                           onLongPress={() => removeSet(bIdx, sIdx)}
-                          style={styles.setIdxWrap}
+                          style={[
+                            styles.setIdxWrap,
+                            { backgroundColor: tStyle.bg, borderColor: tStyle.border },
+                          ]}
+                          accessibilityLabel={`Set ${sIdx + 1} ${tStyle.label}. Tap to cycle type.`}
                         >
-                          <Text style={styles.setIdx}>{sIdx + 1}</Text>
+                          <Text style={[styles.setIdx, { color: tStyle.text }]}>{sIdx + 1}</Text>
                         </Pressable>
                         {meta.needsLoad && (
                           <TextInput
                             value={s.loadValue}
                             onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') })
+                              patchSet(bIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
                             }
                             placeholder={curMode === 'pin' ? 'Pin' : '0'}
                             placeholderTextColor={colors.inkMuted}
@@ -366,7 +396,7 @@ export function ActiveWorkoutModal({
                           <TextInput
                             value={s.reps}
                             onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') })
+                              patchSet(bIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
                             }
                             placeholder="10"
                             placeholderTextColor={colors.inkMuted}
@@ -378,7 +408,7 @@ export function ActiveWorkoutModal({
                           <TextInput
                             value={s.durationSec}
                             onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { durationSec: v.replace(/[^0-9]/g, '') })
+                              patchSet(bIdx, sIdx, { durationSec: v.replace(/[^0-9]/g, '') }, true)
                             }
                             placeholder="60"
                             placeholderTextColor={colors.inkMuted}
@@ -390,7 +420,7 @@ export function ActiveWorkoutModal({
                           <TextInput
                             value={s.distanceM}
                             onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { distanceM: v.replace(/[^0-9.]/g, '') })
+                              patchSet(bIdx, sIdx, { distanceM: v.replace(/[^0-9.]/g, '') }, true)
                             }
                             placeholder="500"
                             placeholderTextColor={colors.inkMuted}
@@ -405,7 +435,7 @@ export function ActiveWorkoutModal({
                                 ? Haptics.ImpactFeedbackStyle.Light
                                 : Haptics.ImpactFeedbackStyle.Medium,
                             );
-                            patchSet(bIdx, sIdx, { completed: !s.completed });
+                            patchSet(bIdx, sIdx, { completed: !s.completed }, false);
                           }}
                           style={[styles.checkBtn, s.completed && styles.checkBtnDone]}
                         >
@@ -416,7 +446,8 @@ export function ActiveWorkoutModal({
                           />
                         </Pressable>
                       </View>
-                    ))}
+                      );
+                    })}
 
                     <Pressable onPress={() => addSet(bIdx)} style={styles.addSetBtn}>
                       <Plus size={13} color={colors.accentVolt} strokeWidth={2.6} />
@@ -590,7 +621,11 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   },
   setIdxWrap: {
     width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   setIdx: {
     color: colors.inkSecondary,
