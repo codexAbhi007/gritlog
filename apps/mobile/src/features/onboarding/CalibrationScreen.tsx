@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, Droplets, Flame, Layers, Target } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,7 +13,10 @@ import {
   type UserProfile,
 } from '../../domain/profile';
 import { buildProgramBlueprint } from '../../domain/programEngine';
-import { generateAndSaveProgram } from '../../storage/programRepository';
+import {
+  generateAndSaveProgram,
+  setActiveProgram,
+} from '../../storage/programRepository';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 
@@ -27,7 +30,7 @@ const CALIBRATION_STEPS = [
   'Filtering 897 offline exercises for safety & equipment',
   'Designing split architecture & weekly volume',
   'Building periodized phase routines & RIR targets',
-  'Activating your starter program locally',
+  'Saving your starter program locally',
 ] as const;
 
 export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScreenProps) {
@@ -36,6 +39,9 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [stageMessage, setStageMessage] = useState<string>(CALIBRATION_STEPS[0]);
   const [ready, setReady] = useState(false);
+  const [generatedProgramId, setGeneratedProgramId] = useState<string | null>(null);
+  const [activateProgram, setActivateProgram] = useState(false);
+  const [entering, setEntering] = useState(false);
   const hasRunRef = useRef(false);
 
   const blueprint = buildProgramBlueprint({
@@ -59,7 +65,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
       setStageMessage(CALIBRATION_STEPS[1]);
 
       try {
-        await generateAndSaveProgram(
+        const createdId = await generateAndSaveProgram(
           {
             goal: profile.goal,
             experience: profile.experienceLevel ?? 'beginner',
@@ -70,7 +76,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
             healthLimitations: (profile.healthLimitations ?? []).filter((l) => l !== 'none'),
           },
           {
-            activate: true,
+            activate: false,
             onStage: (msg) => {
               if (!active) return;
               setStageMessage(msg);
@@ -80,6 +86,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
             },
           },
         );
+        if (active) setGeneratedProgramId(createdId);
       } catch {
         // Non-fatal: dashboard still loads even if program seed is skipped
       }
@@ -219,7 +226,9 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
         >
           <View style={styles.heroTop}>
             <Layers size={15} color={colors.accent} strokeWidth={2.3} />
-            <Text style={styles.milestoneTag}>ACTIVE PROGRAM GENERATED</Text>
+            <Text style={styles.milestoneTag}>
+              {activateProgram ? 'PROGRAM WILL BE ACTIVE' : 'STARTER PROGRAM READY'}
+            </Text>
           </View>
           <Text style={styles.milestoneText}>{blueprint.programName}</Text>
           <Text style={styles.programMeta}>
@@ -245,6 +254,26 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
               </View>
             ))}
           </View>
+
+          {generatedProgramId && (
+            <View style={styles.activateRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.activateTitle}>Set as active program?</Text>
+                <Text style={styles.activateSub}>
+                  Turn on to show this program&apos;s workouts on Today.
+                </Text>
+              </View>
+              <Switch
+                value={activateProgram}
+                onValueChange={setActivateProgram}
+                trackColor={{
+                  false: colors.bgElevated,
+                  true: withAlpha(colors.accent, 0.45),
+                }}
+                thumbColor={activateProgram ? colors.accent : colors.inkMuted}
+              />
+            </View>
+          )}
         </Animated.View>
 
         {profile.milestoneNote ? (
@@ -261,7 +290,18 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
       <View style={styles.footer}>
         <Button3D
           label="Enter Gritlog"
-          onPress={onEnterDashboard}
+          loading={entering}
+          onPress={async () => {
+            setEntering(true);
+            try {
+              if (generatedProgramId && activateProgram) {
+                await setActiveProgram(generatedProgramId, true);
+              }
+            } finally {
+              setEntering(false);
+              onEnterDashboard();
+            }
+          }}
           rightIcon={<ArrowRight size={18} strokeWidth={2.8} color={colors.accentVoltInk} />}
         />
         <Text style={styles.disclaimer}>
@@ -495,6 +535,25 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     color: colors.accent,
     fontFamily: fonts.monoMedium,
     fontSize: 10.5,
+  },
+  activateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 8,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
+  },
+  activateTitle: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 13.5,
+  },
+  activateSub: {
+    color: colors.inkMuted,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 11.5,
   },
   footer: {
     paddingHorizontal: spacing.lg,
