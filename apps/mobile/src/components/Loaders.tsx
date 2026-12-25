@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -12,11 +12,10 @@ import Animated, {
 import Svg, { Circle } from 'react-native-svg';
 
 import { useTheme, useThemedStyles, type ThemePalette } from '../theme/ThemeContext';
-
-const BRAND_LOGO = require('../../assets/brand-logo.jpg');
+import { GritLogo } from './GritLogo';
 
 /**
- * Branded Gritlog orbital spinner: official G mark framed inside a clean UI-thread rotating ring.
+ * Branded Gritlog orbital spinner: dynamic-theme G mark framed inside a clean UI-thread rotating ring.
  */
 export function GritSpinner({
   size = 84,
@@ -83,16 +82,7 @@ export function GritSpinner({
       </Animated.View>
 
       <Animated.View style={coreStyle}>
-        <Image
-          source={BRAND_LOGO}
-          style={{
-            width: logoSize,
-            height: logoSize,
-            borderRadius: logoSize * 0.24,
-          }}
-          resizeMode="cover"
-          accessibilityLabel="gritlog logo"
-        />
+        <GritLogo size={logoSize} color={ringColor} />
       </Animated.View>
     </View>
   );

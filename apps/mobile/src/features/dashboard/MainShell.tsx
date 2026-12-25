@@ -18,7 +18,6 @@ import {
 } from 'lucide-react-native';
 import { useState } from 'react';
 import {
-  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -32,6 +31,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GritLogo } from '../../components/GritLogo';
 import type { UserProfile } from '../../domain/profile';
 import type { Routine, RoutineDay } from '../../domain/routine';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
@@ -42,8 +42,6 @@ import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
 import { WorkoutsScreen } from '../workouts/WorkoutsScreen';
 import { FuelTab, ProfileTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
-
-const BRAND_LOGO = require('../../../assets/brand-logo.jpg');
 
 type TabKey = 'today' | 'workouts' | 'routines' | 'exercises';
 
@@ -114,12 +112,7 @@ export function MainShell({
           accessibilityRole="button"
           accessibilityLabel="gritlog home"
         >
-          <Image
-            source={BRAND_LOGO}
-            style={styles.brandLogo}
-            resizeMode="cover"
-            accessibilityIgnoresInvertColors
-          />
+          <GritLogo size={30} />
           <Text style={[styles.brandWordmark, { color: palette.inkPrimary }]}>gritlog</Text>
         </Pressable>
 
