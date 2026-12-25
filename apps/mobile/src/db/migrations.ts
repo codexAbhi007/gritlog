@@ -88,4 +88,87 @@ export const MIGRATIONS: Migration[] = [
       ADD COLUMN images_json TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    version: 3,
+    name: '0003_create_routines_and_workouts',
+    sql: `
+      CREATE TABLE IF NOT EXISTS routines (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT,
+        is_active INTEGER NOT NULL DEFAULT 0,
+        weekly_schedule_json TEXT NOT NULL DEFAULT '{}',
+        source TEXT NOT NULL DEFAULT 'custom',
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_routines_active
+        ON routines (is_active);
+
+      CREATE TABLE IF NOT EXISTS routine_days (
+        id TEXT PRIMARY KEY NOT NULL,
+        routine_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        focus_areas TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        deleted_at TEXT,
+        FOREIGN KEY (routine_id) REFERENCES routines (id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_routine_days_routine
+        ON routine_days (routine_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS routine_exercises (
+        id TEXT PRIMARY KEY NOT NULL,
+        routine_day_id TEXT NOT NULL,
+        exercise_id TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        sets_json TEXT NOT NULL DEFAULT '[]',
+        notes TEXT,
+        deleted_at TEXT,
+        FOREIGN KEY (routine_day_id) REFERENCES routine_days (id),
+        FOREIGN KEY (exercise_id) REFERENCES exercises (id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_routine_exercises_day
+        ON routine_exercises (routine_day_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS workout_sessions (
+        id TEXT PRIMARY KEY NOT NULL,
+        routine_id TEXT,
+        routine_day_id TEXT,
+        title TEXT NOT NULL,
+        started_at_utc TEXT NOT NULL,
+        finished_at_utc TEXT,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        local_date TEXT NOT NULL,
+        total_sets INTEGER NOT NULL DEFAULT 0,
+        completed_sets INTEGER NOT NULL DEFAULT 0,
+        total_volume_grams INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_workout_sessions_date
+        ON workout_sessions (started_at_utc DESC);
+      CREATE INDEX IF NOT EXISTS idx_workout_sessions_local_date
+        ON workout_sessions (local_date);
+
+      ALTER TABLE exercise_logs ADD COLUMN session_id TEXT;
+      ALTER TABLE exercise_logs ADD COLUMN set_type TEXT NOT NULL DEFAULT 'normal';
+      ALTER TABLE exercise_logs ADD COLUMN set_order INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE exercise_logs ADD COLUMN completed INTEGER NOT NULL DEFAULT 1;
+
+      CREATE INDEX IF NOT EXISTS idx_exercise_logs_session
+        ON exercise_logs (session_id, set_order);
+    `,
+  },
 ];

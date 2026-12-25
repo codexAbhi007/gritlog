@@ -1,7 +1,7 @@
 # Gritlog — User Flows & Interaction Architecture
 
-> **Status:** v0.2.0 Implemented Flow (Intro → 6-Step Setup → Dashboard + Exercises Library)
-> **Note:** Active workout set-logging (`Log Set`) is intentionally decoupled from the **`Exercises`** library tab and will live inside the dedicated **Workouts** logger in the next milestone.
+> **Status:** v0.3.0 Implemented Flow (Intro → 6-Step Setup → Today + Workouts + Routines + Exercises + More)
+> **Note:** Active set-logging lives inside the dedicated **Active Workout Modal** (launched from `Today`, `Routines`, or `Workouts`). Completed sessions persist atomically to `workout_sessions` + `exercise_logs`.
 
 ---
 
@@ -30,10 +30,10 @@ flowchart TD
     SignIn -.->|"Sync & Hydrate"| Home
     Check -->|"Yes (Returning User)"| Home
 
+    Home --> Workouts["Workouts History + Live Active Workout Logger"]
+    Home --> Routines["Routines & Splits (Active Toggle, Weekly Schedule, Base Templates)"]
     Home --> Exercises["Exercises Library (897 Offline + Custom + Pin-Loaded)"]
-    Home --> Fuel["Nutrition & Macro Logger (Upcoming)"]
-    Home --> Progress["Progress, Trends & RPG Ranks (Upcoming)"]
-    Home --> Settings["Profile, Settings & Reset Onboarding"]
+    Home --> More["More Sheet (Fuel, Stats, Profile/Settings, Roadmap)"]
 ```
 
 ---

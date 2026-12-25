@@ -1,49 +1,92 @@
 import * as Haptics from 'expo-haptics';
 import {
+  Calendar,
   Droplets,
   Dumbbell,
   Flame,
   Play,
-  Plus,
   Scale,
   Shield,
   Utensils,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
-import { formatWeight, GOAL_LABELS, type UserProfile } from '../../domain/profile';
+import { formatWeight, type UserProfile } from '../../domain/profile';
+import {
+  countRoutineDaySets,
+  WEEKDAY_LABELS,
+  type Routine,
+  type RoutineDay,
+  type WeekdayKey,
+} from '../../domain/routine';
+import {
+  getTodayScheduledSession,
+  getWeeklyWorkoutStats,
+} from '../../storage/routineRepository';
 import { colors, fonts, radius, spacing } from '../../theme/tokens';
 
 interface TodayTabProps {
   profile: UserProfile;
-  onNavigateTab: (tab: 'exercises' | 'fuel' | 'progress') => void;
+  refreshToken: number;
+  onStartScheduled: (routine: Routine, day: RoutineDay) => void;
+  onStartEmptyWorkout: () => void;
+  onNavigateTab: (tab: 'workouts' | 'routines' | 'exercises') => void;
+  onOpenFuel: () => void;
 }
 
 const MONDAY_WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const SUNDAY_WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export function TodayTab({ profile, onNavigateTab }: TodayTabProps) {
+export function TodayTab({
+  profile,
+  refreshToken,
+  onStartScheduled,
+  onStartEmptyWorkout,
+  onNavigateTab,
+  onOpenFuel,
+}: TodayTabProps) {
   const [waterGlasses, setWaterGlasses] = useState(0);
+  const [scheduled, setScheduled] = useState<{
+    routine: Routine | null;
+    day: RoutineDay | null;
+    weekday: WeekdayKey | null;
+  }>({ routine: null, day: null, weekday: null });
+  const [stats, setStats] = useState({ thisWeek: 0, allTime: 0 });
+
   const { targets } = profile;
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const [sched, wk] = await Promise.all([
+        getTodayScheduledSession(),
+        getWeeklyWorkoutStats(profile.weekStartsOn),
+      ]);
+      if (!active) return;
+      setScheduled(sched);
+      setStats(wk);
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [profile.weekStartsOn, refreshToken]);
 
   const weekLabels = profile.weekStartsOn === 'monday' ? MONDAY_WEEK : SUNDAY_WEEK;
   const now = new Date();
-  const jsDay = now.getDay(); // 0=Sun..6=Sat
+  const jsDay = now.getDay();
   const todayIdx = profile.weekStartsOn === 'monday' ? (jsDay + 6) % 7 : jsDay;
 
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.scroll}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Top Greeting + Streak */}
-      <Animated.View entering={FadeInDown.duration(360)} style={styles.headerRow}>
+    <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      {/* Greeting + Streak */}
+      <Animated.View entering={FadeInDown.duration(320)} style={styles.headerRow}>
         <View style={styles.greetCol}>
           <Text style={styles.greetSub}>{greeting.toUpperCase()}</Text>
           <Text style={styles.greetTitle}>{profile.firstName}</Text>
@@ -51,12 +94,12 @@ export function TodayTab({ profile, onNavigateTab }: TodayTabProps) {
 
         <View style={styles.streakPill}>
           <Flame size={15} color={colors.signalBurn} strokeWidth={2.6} fill={colors.signalBurnSoft} />
-          <Text style={styles.streakText}>DAY 1</Text>
+          <Text style={styles.streakText}>{stats.allTime > 0 ? `${stats.allTime} LOGS` : 'DAY 1'}</Text>
         </View>
       </Animated.View>
 
       {/* Week Strip (Honors Monday / Sunday choice) */}
-      <Animated.View entering={FadeInDown.delay(60).duration(360)} style={styles.weekCard}>
+      <Animated.View entering={FadeInDown.delay(45).duration(320)} style={styles.weekCard}>
         <View style={styles.weekRow}>
           {weekLabels.map((lbl, idx) => {
             const isToday = idx === todayIdx;
@@ -70,8 +113,94 @@ export function TodayTab({ profile, onNavigateTab }: TodayTabProps) {
         </View>
       </Animated.View>
 
-      {/* Rank / RPG Teaser Banner */}
-      <Animated.View entering={FadeInDown.delay(110).duration(360)} style={styles.rankCard}>
+      {/* Compact Stats Row */}
+      <Animated.View entering={FadeInDown.delay(85).duration(320)} style={styles.statsRow}>
+        <Pressable onPress={() => onNavigateTab('workouts')} style={styles.statCard}>
+          <Text style={styles.statLabel}>THIS WEEK</Text>
+          <Text style={styles.statValue}>{stats.thisWeek}</Text>
+          <Text style={styles.statMeta}>{stats.allTime} total sessions</Text>
+        </Pressable>
+        <View style={styles.statCard}>
+          <Text style={styles.statLabel}>BODY WEIGHT</Text>
+          <Text style={styles.statValue}>
+            {formatWeight(profile.weightKg, profile.unitSystem)}
+          </Text>
+          <Text style={styles.statMeta}>
+            Target {formatWeight(profile.targetWeightKg, profile.unitSystem)}
+          </Text>
+        </View>
+      </Animated.View>
+
+      {/* Today's Scheduled Routine Session Hero */}
+      <Animated.View entering={FadeInDown.delay(130).duration(320)} style={styles.heroCard}>
+        <View style={styles.heroTopRow}>
+          <View style={styles.heroIconWrap}>
+            {scheduled.day ? (
+              <Dumbbell size={18} color={colors.accentVolt} strokeWidth={2.6} />
+            ) : (
+              <Calendar size={18} color={colors.accentVolt} strokeWidth={2.5} />
+            )}
+          </View>
+          <Text style={styles.heroTag}>
+            {scheduled.weekday ? `${WEEKDAY_LABELS[scheduled.weekday].short} · ` : ''}
+            {scheduled.routine ? scheduled.routine.name.toUpperCase() : 'NO ACTIVE ROUTINE'}
+          </Text>
+        </View>
+
+        {scheduled.routine && scheduled.day ? (
+          <>
+            <View style={{ gap: 4 }}>
+              <Text style={styles.heroTitle}>{scheduled.day.title}</Text>
+              <Text style={styles.heroDesc}>
+                {scheduled.day.exercises.length} exercises · {countRoutineDaySets(scheduled.day)} sets
+                {scheduled.day.focusAreas ? ` · ${scheduled.day.focusAreas}` : ''}
+              </Text>
+            </View>
+            <Button3D
+              label={`Start ${scheduled.day.title}`}
+              onPress={() => onStartScheduled(scheduled.routine!, scheduled.day!)}
+              leftIcon={
+                <Play
+                  size={16}
+                  strokeWidth={2.8}
+                  color={colors.accentVoltInk}
+                  fill={colors.accentVoltInk}
+                />
+              }
+            />
+          </>
+        ) : scheduled.routine ? (
+          <>
+            <View style={{ gap: 4 }}>
+              <Text style={styles.heroTitle}>Rest Day</Text>
+              <Text style={styles.heroDesc}>
+                Recovery is part of your split. Start a freestyle session anytime.
+              </Text>
+            </View>
+            <Button3D
+              label="Start Freestyle Workout"
+              variant="secondary"
+              onPress={onStartEmptyWorkout}
+            />
+          </>
+        ) : (
+          <>
+            <View style={{ gap: 4 }}>
+              <Text style={styles.heroTitle}>Pick your split</Text>
+              <Text style={styles.heroDesc}>
+                Activate a routine to see today&apos;s session here automatically.
+              </Text>
+            </View>
+            <Button3D
+              label="Open Routines"
+              onPress={() => onNavigateTab('routines')}
+            />
+          </>
+        )}
+      </Animated.View>
+
+      {/* Rank / RPG Teaser */}
+      <Animated.View entering={FadeInDown.delay(175).duration(320)} style={styles.rankCard}>
         <View style={styles.rankBadge}>
           <Shield size={18} color={colors.inkPrimary} strokeWidth={2.4} />
         </View>
@@ -82,36 +211,12 @@ export function TodayTab({ profile, onNavigateTab }: TodayTabProps) {
               <Text style={styles.soonText}>RPG SOON</Text>
             </View>
           </View>
-          <Text style={styles.rankSub}>
-            Log sessions &amp; hit macros to unlock XP, quests, and rank tiers.
-          </Text>
+          <Text style={styles.rankSub}>Earn XP from logged workouts &amp; streaks.</Text>
         </View>
       </Animated.View>
 
-      {/* Hero Workout Card */}
-      <Animated.View entering={FadeInDown.delay(160).duration(360)} style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View style={styles.heroIconWrap}>
-            <Dumbbell size={18} color={colors.accentVolt} strokeWidth={2.6} />
-          </View>
-          <Text style={styles.heroTag}>NEXT SESSION · {GOAL_LABELS[profile.goal].toUpperCase()}</Text>
-        </View>
-
-        <Text style={styles.heroTitle}>Ready to train?</Text>
-        <Text style={styles.heroDesc}>
-          Target rhythm: {profile.trainingDaysPerWeek} days / week. Browse all 897 exercises or add
-          custom pin-loaded machines.
-        </Text>
-
-        <Button3D
-          label="Open Exercises"
-          onPress={() => onNavigateTab('exercises')}
-          leftIcon={<Play size={16} strokeWidth={2.8} color={colors.accentVoltInk} fill={colors.accentVoltInk} />}
-        />
-      </Animated.View>
-
-      {/* Daily Fuel / Macros Card */}
-      <Animated.View entering={FadeInDown.delay(210).duration(360)} style={styles.fuelCard}>
+      {/* Daily Fuel / Macros */}
+      <Animated.View entering={FadeInDown.delay(210).duration(320)} style={styles.fuelCard}>
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>Daily Fuel</Text>
           <Text style={styles.calRemain}>
@@ -126,20 +231,20 @@ export function TodayTab({ profile, onNavigateTab }: TodayTabProps) {
         </View>
       </Animated.View>
 
-      {/* Quick Add Grid */}
-      <Animated.View entering={FadeInDown.delay(260).duration(360)} style={styles.quickGrid}>
+      {/* Quick Actions */}
+      <Animated.View entering={FadeInDown.delay(250).duration(320)} style={styles.quickGrid}>
         <Pressable
           style={styles.quickTile}
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onNavigateTab('fuel');
+            onOpenFuel();
           }}
         >
           <View style={styles.quickIcon}>
             <Utensils size={17} color={colors.macroCarbs} strokeWidth={2.4} />
           </View>
-          <Text style={styles.quickLabel}>Add Meal</Text>
-          <Text style={styles.quickMeta}>Fuel tab</Text>
+          <Text style={styles.quickLabel}>Fuel Log</Text>
+          <Text style={styles.quickMeta}>Soon</Text>
         </Pressable>
 
         <Pressable
@@ -162,26 +267,16 @@ export function TodayTab({ profile, onNavigateTab }: TodayTabProps) {
           style={styles.quickTile}
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onNavigateTab('progress');
+            onNavigateTab('exercises');
           }}
         >
           <View style={styles.quickIcon}>
             <Scale size={17} color={colors.accentVolt} strokeWidth={2.4} />
           </View>
-          <Text style={styles.quickLabel}>Weigh-In</Text>
-          <Text style={styles.quickMeta}>
-            {formatWeight(profile.weightKg, profile.unitSystem)}
-          </Text>
+          <Text style={styles.quickLabel}>Exercises</Text>
+          <Text style={styles.quickMeta}>897 offline</Text>
         </Pressable>
       </Animated.View>
-
-      {/* Local-first footer note */}
-      <View style={styles.localNote}>
-        <Plus size={12} color={colors.inkMuted} strokeWidth={2.5} />
-        <Text style={styles.localNoteText}>
-          Local-first v0 · Saved on device · Optional account &amp; sync later
-        </Text>
-      </View>
     </ScrollView>
   );
 }
@@ -221,7 +316,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: 118,
-    gap: 14,
+    gap: 13,
   },
   headerRow: {
     flexDirection: 'row',
@@ -240,15 +335,15 @@ const styles = StyleSheet.create({
   greetTitle: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 32,
-    letterSpacing: -1,
+    fontSize: 30,
+    letterSpacing: -0.9,
   },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: radius.pill,
     backgroundColor: colors.signalBurnSoft,
     borderWidth: 1.5,
@@ -257,8 +352,8 @@ const styles = StyleSheet.create({
   streakText: {
     color: colors.signalBurn,
     fontFamily: fonts.monoBold,
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontSize: 10.5,
+    letterSpacing: 0.7,
     fontVariant: ['tabular-nums'],
   },
   weekCard: {
@@ -275,7 +370,7 @@ const styles = StyleSheet.create({
   dayCell: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: radius.sm,
     gap: 5,
   },
@@ -299,6 +394,77 @@ const styles = StyleSheet.create({
   dayDotActive: {
     backgroundColor: colors.accentVoltInk,
   },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    padding: 14,
+    gap: 3,
+  },
+  statLabel: {
+    color: colors.inkMuted,
+    fontFamily: fonts.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.8,
+  },
+  statValue: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.displayBold,
+    fontSize: 24,
+    fontVariant: ['tabular-nums'],
+  },
+  statMeta: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.monoMedium,
+    fontSize: 10.5,
+    fontVariant: ['tabular-nums'],
+  },
+  heroCard: {
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.lg,
+    padding: 18,
+    gap: 13,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  heroIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.sm,
+    backgroundColor: colors.accentVoltSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroTag: {
+    flex: 1,
+    color: colors.accentVolt,
+    fontFamily: fonts.monoBold,
+    fontSize: 10.5,
+    letterSpacing: 0.8,
+  },
+  heroTitle: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.displayBold,
+    fontSize: 25,
+    letterSpacing: -0.7,
+  },
+  heroDesc: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
   rankCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -307,11 +473,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
     borderRadius: radius.md,
-    padding: 14,
+    padding: 13,
   },
   rankBadge: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: radius.sm,
     backgroundColor: colors.bgElevated,
     borderWidth: 1.5,
@@ -321,7 +487,7 @@ const styles = StyleSheet.create({
   },
   rankCopy: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   rankTitleRow: {
     flexDirection: 'row',
@@ -331,8 +497,7 @@ const styles = StyleSheet.create({
   rankTitle: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 15,
-    letterSpacing: 0.4,
+    fontSize: 14.5,
   },
   soonPill: {
     paddingHorizontal: 7,
@@ -352,54 +517,14 @@ const styles = StyleSheet.create({
     color: colors.inkSecondary,
     fontFamily: fonts.bodyRegular,
     fontSize: 12,
-    lineHeight: 16,
-  },
-  heroCard: {
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.lg,
-    padding: 18,
-    gap: 12,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  heroIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.sm,
-    backgroundColor: colors.accentVoltSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTag: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 10.5,
-    letterSpacing: 0.9,
-  },
-  heroTitle: {
-    color: colors.inkPrimary,
-    fontFamily: fonts.displayBold,
-    fontSize: 26,
-    letterSpacing: -0.7,
-  },
-  heroDesc: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 13.5,
-    lineHeight: 19,
   },
   fuelCard: {
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
     borderRadius: radius.lg,
-    padding: 18,
-    gap: 14,
+    padding: 16,
+    gap: 12,
   },
   sectionHead: {
     flexDirection: 'row',
@@ -409,12 +534,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 18,
+    fontSize: 17,
   },
   calRemain: {
     color: colors.accentVolt,
     fontFamily: fonts.monoBold,
-    fontSize: 15,
+    fontSize: 14.5,
     fontVariant: ['tabular-nums'],
   },
   calUnit: {
@@ -423,10 +548,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.monoMedium,
   },
   macroList: {
-    gap: 12,
+    gap: 10,
   },
   macroRow: {
-    gap: 6,
+    gap: 5,
   },
   macroTop: {
     flexDirection: 'row',
@@ -444,7 +569,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   macroTrack: {
-    height: 8,
+    height: 7,
     borderRadius: radius.pill,
     backgroundColor: colors.bgElevated,
     overflow: 'hidden',
@@ -464,11 +589,11 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderRadius: radius.md,
     padding: 12,
-    gap: 7,
+    gap: 6,
   },
   quickIcon: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: radius.sm,
     backgroundColor: colors.bgElevated,
     alignItems: 'center',
@@ -477,24 +602,12 @@ const styles = StyleSheet.create({
   quickLabel: {
     color: colors.inkPrimary,
     fontFamily: fonts.bodyBold,
-    fontSize: 13,
+    fontSize: 12.5,
   },
   quickMeta: {
     color: colors.inkSecondary,
     fontFamily: fonts.monoMedium,
-    fontSize: 10.5,
+    fontSize: 10,
     fontVariant: ['tabular-nums'],
-  },
-  localNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingTop: 4,
-  },
-  localNoteText: {
-    color: colors.inkMuted,
-    fontFamily: fonts.monoMedium,
-    fontSize: 10.5,
   },
 });

@@ -1,6 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import {
+  Calendar,
   ChevronRight,
+  ClipboardList,
   Cloud,
   Download,
   Dumbbell,
@@ -31,20 +33,24 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { UserProfile } from '../../domain/profile';
+import type { Routine, RoutineDay } from '../../domain/routine';
 import { colors, fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
+import { RoutinesScreen } from '../routines/RoutinesScreen';
+import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
+import { WorkoutsScreen } from '../workouts/WorkoutsScreen';
 import { FuelTab, ProfileTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
 
 const BRAND_LOGO = require('../../../assets/brand-logo.jpg');
 
-type TabKey = 'today' | 'exercises' | 'fuel' | 'progress';
+type TabKey = 'today' | 'workouts' | 'routines' | 'exercises';
 
 const TABS: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'today', label: 'Today', icon: Home },
+  { key: 'workouts', label: 'Workouts', icon: ClipboardList },
+  { key: 'routines', label: 'Routines', icon: Calendar },
   { key: 'exercises', label: 'Exercises', icon: Dumbbell },
-  { key: 'fuel', label: 'Fuel', icon: Utensils },
-  { key: 'progress', label: 'Stats', icon: TrendingUp },
 ];
 
 export function MainShell({
@@ -56,8 +62,16 @@ export function MainShell({
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [moreOpen, setMoreOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [overlayModal, setOverlayModal] = useState<'settings' | 'fuel' | 'stats' | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [workoutRoutine, setWorkoutRoutine] = useState<Routine | null>(null);
+  const [workoutDay, setWorkoutDay] = useState<RoutineDay | null>(null);
+
   const insets = useSafeAreaInsets();
+
+  const bumpRefresh = () => setRefreshToken((n) => n + 1);
 
   const handleSwitch = (next: TabKey) => {
     if (next === activeTab) return;
@@ -65,10 +79,22 @@ export function MainShell({
     setActiveTab(next);
   };
 
-  const openSettings = () => {
+  const openOverlay = (kind: 'settings' | 'fuel' | 'stats') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoreOpen(false);
-    setSettingsOpen(true);
+    setOverlayModal(kind);
+  };
+
+  const startScheduledWorkout = (routine: Routine, day: RoutineDay) => {
+    setWorkoutRoutine(routine);
+    setWorkoutDay(day);
+    setWorkoutOpen(true);
+  };
+
+  const startEmptyWorkout = () => {
+    setWorkoutRoutine(null);
+    setWorkoutDay(null);
+    setWorkoutOpen(true);
   };
 
   return (
@@ -91,7 +117,7 @@ export function MainShell({
         </Pressable>
 
         <Pressable
-          onPress={openSettings}
+          onPress={() => openOverlay('settings')}
           style={styles.settingsBtn}
           accessibilityRole="button"
           accessibilityLabel="Open settings"
@@ -103,14 +129,35 @@ export function MainShell({
       {/* Main Content */}
       <View style={styles.body}>
         {activeTab === 'today' && (
-          <TodayTab profile={profile} onNavigateTab={handleSwitch} />
+          <TodayTab
+            profile={profile}
+            refreshToken={refreshToken}
+            onStartScheduled={startScheduledWorkout}
+            onStartEmptyWorkout={startEmptyWorkout}
+            onNavigateTab={handleSwitch}
+            onOpenFuel={() => openOverlay('fuel')}
+          />
+        )}
+        {activeTab === 'workouts' && (
+          <WorkoutsScreen
+            units={profile.unitSystem}
+            refreshToken={refreshToken}
+            onStartEmptyWorkout={startEmptyWorkout}
+            onDataChanged={bumpRefresh}
+          />
+        )}
+        {activeTab === 'routines' && (
+          <RoutinesScreen
+            units={profile.unitSystem}
+            weekStartsOn={profile.weekStartsOn}
+            onStartDay={startScheduledWorkout}
+            onDataChanged={bumpRefresh}
+          />
         )}
         {activeTab === 'exercises' && <ExercisesScreen units={profile.unitSystem} />}
-        {activeTab === 'fuel' && <FuelTab />}
-        {activeTab === 'progress' && <ProgressTab />}
       </View>
 
-      {/* Floating Pill Bottom Nav Bar (with 3-dots More button) */}
+      {/* Floating Pill Bottom Nav Bar */}
       <View style={[styles.navHost, { bottom: Math.max(14, insets.bottom + 8) }]}>
         <View style={styles.navPill}>
           {TABS.map((tab) => (
@@ -134,6 +181,19 @@ export function MainShell({
         </View>
       </View>
 
+      {/* Live Active Workout Session Modal */}
+      <ActiveWorkoutModal
+        visible={workoutOpen}
+        routine={workoutRoutine}
+        day={workoutDay}
+        units={profile.unitSystem}
+        onClose={() => setWorkoutOpen(false)}
+        onFinished={() => {
+          bumpRefresh();
+          setActiveTab('workouts');
+        }}
+      />
+
       {/* More Options Bottom Sheet */}
       <Modal
         visible={moreOpen}
@@ -152,16 +212,24 @@ export function MainShell({
 
             <View style={styles.menuList}>
               <MenuRow
-                icon={User}
-                title="Profile & Targets"
-                subtitle={`${profile.firstName} · Local snapshot`}
-                onPress={openSettings}
+                icon={Utensils}
+                title="Fuel & Macros"
+                subtitle="Nutrition logger"
+                badge="SOON"
+                onPress={() => openOverlay('fuel')}
               />
               <MenuRow
-                icon={Settings}
-                title="Settings"
-                subtitle="Preferences & replay onboarding"
-                onPress={openSettings}
+                icon={TrendingUp}
+                title="Stats & Progress"
+                subtitle="Trends & e1RM charts"
+                badge="SOON"
+                onPress={() => openOverlay('stats')}
+              />
+              <MenuRow
+                icon={User}
+                title="Profile & Settings"
+                subtitle={`${profile.firstName} · Preferences`}
+                onPress={() => openOverlay('settings')}
               />
               <MenuRow
                 icon={Shield}
@@ -173,48 +241,58 @@ export function MainShell({
               <MenuRow
                 icon={Cloud}
                 title="Cloud Sync & Web"
-                subtitle="Optional backup to Vercel dashboard"
+                subtitle="Optional backup to Vercel"
                 badge="SOON"
                 disabled
               />
               <MenuRow
                 icon={Download}
                 title="Export Local Backup"
-                subtitle="JSON snapshot of workouts & profile"
+                subtitle="JSON snapshot"
                 badge="SOON"
                 disabled
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.2.0 · Offline-first · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.3.0 · Offline SQLite v3 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
         </Pressable>
       </Modal>
 
-      {/* Settings / Profile Modal */}
+      {/* Secondary Overlay Modal (Settings / Fuel / Stats) */}
       <Modal
-        visible={settingsOpen}
+        visible={overlayModal !== null}
         animationType="slide"
         transparent
-        onRequestClose={() => setSettingsOpen(false)}
+        onRequestClose={() => setOverlayModal(null)}
       >
         <View style={styles.fullModal}>
           <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
             <View style={styles.modalHeader}>
-              <Text style={styles.sheetTitle}>Profile &amp; Settings</Text>
-              <Pressable onPress={() => setSettingsOpen(false)} style={styles.closeBtn}>
+              <Text style={styles.sheetTitle}>
+                {overlayModal === 'settings'
+                  ? 'Profile & Settings'
+                  : overlayModal === 'fuel'
+                    ? 'Fuel & Macros'
+                    : 'Stats & Progress'}
+              </Text>
+              <Pressable onPress={() => setOverlayModal(null)} style={styles.closeBtn}>
                 <X size={18} color={colors.inkSecondary} strokeWidth={2.5} />
               </Pressable>
             </View>
-            <ProfileTab
-              profile={profile}
-              onResetOnboarding={() => {
-                setSettingsOpen(false);
-                onResetOnboarding();
-              }}
-            />
+            {overlayModal === 'settings' && (
+              <ProfileTab
+                profile={profile}
+                onResetOnboarding={() => {
+                  setOverlayModal(null);
+                  onResetOnboarding();
+                }}
+              />
+            )}
+            {overlayModal === 'fuel' && <FuelTab />}
+            {overlayModal === 'stats' && <ProgressTab />}
           </SafeAreaView>
         </View>
       </Modal>
@@ -300,7 +378,7 @@ function NavButton({
     >
       <Animated.View style={[styles.navInner, active && styles.navInnerActive, animStyle]}>
         <Icon
-          size={20}
+          size={19}
           strokeWidth={active ? 2.6 : 2.1}
           color={active ? colors.accentVoltInk : colors.inkSecondary}
         />
@@ -356,8 +434,8 @@ const styles = StyleSheet.create({
   },
   navHost: {
     position: 'absolute',
-    left: 16,
-    right: 16,
+    left: 14,
+    right: 14,
     alignItems: 'center',
   },
   navPill: {
@@ -387,8 +465,8 @@ const styles = StyleSheet.create({
   navLabel: {
     color: colors.inkSecondary,
     fontFamily: fonts.monoBold,
-    fontSize: 9.5,
-    letterSpacing: 0.3,
+    fontSize: 9,
+    letterSpacing: 0.2,
   },
   navLabelActive: {
     color: colors.accentVoltInk,
