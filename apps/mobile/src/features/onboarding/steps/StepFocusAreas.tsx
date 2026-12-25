@@ -25,7 +25,6 @@ const FOCUS_ORDER: FocusArea[] = [
   'shoulders',
   'abs',
   'legs',
-  'glutes',
 ];
 
 export function StepFocusAreas({ draft, errors, updateDraft }: StepProps) {
@@ -73,7 +72,7 @@ export function StepFocusAreas({ draft, errors, updateDraft }: StepProps) {
               </Text>
 
               <View style={styles.artWrap}>
-                <MuscleIcon area={area} size={46} active={isSelected} />
+                <MuscleIcon area={area} size={50} active={isSelected} />
               </View>
             </Pressable>
           );
@@ -107,13 +106,13 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 62,
+    minHeight: 68,
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
     borderRadius: radius.md,
     paddingLeft: 16,
-    paddingRight: 10,
+    paddingRight: 8,
     gap: 14,
   },
   rowSelected: {
