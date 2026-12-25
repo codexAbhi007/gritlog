@@ -10,7 +10,7 @@ import {
   Utensils,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
@@ -145,6 +145,13 @@ export function TodayTab({
     >
       {/* Clean Greeting (date is shown directly in the 7-day strip below) */}
       <Animated.View entering={FadeInDown.duration(260)} style={styles.headerBlock}>
+        {profile.avatarUri ? (
+          <Image
+            source={{ uri: profile.avatarUri }}
+            style={styles.greetingAvatar}
+            accessibilityLabel="Profile avatar"
+          />
+        ) : null}
         <Text style={styles.greetingHeadline}>{profile.firstName}</Text>
       </Animated.View>
 
@@ -442,7 +449,16 @@ const makeStyles = (colors: ThemePalette) =>
       gap: 14,
     },
     headerBlock: {
-      gap: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 11,
+    },
+    greetingAvatar: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      borderWidth: 1.5,
+      borderColor: withAlpha(colors.accent, 0.55),
     },
     greetingHeadline: {
       color: colors.inkPrimary,
