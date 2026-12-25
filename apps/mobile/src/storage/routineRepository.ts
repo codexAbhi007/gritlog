@@ -406,10 +406,66 @@ async function resolveSeedExerciseIds(preferredNames: string[]): Promise<string[
   return found;
 }
 
-export async function loadBaseRoutines(): Promise<number> {
+export interface BaseRoutineTemplateMeta {
+  id: string;
+  name: string;
+  daysPerWeek: number;
+  description: string;
+  tag: string;
+}
+
+export const BASE_ROUTINE_TEMPLATES: BaseRoutineTemplateMeta[] = [
+  {
+    id: 'ppl_6',
+    name: '6 Day PPL',
+    daysPerWeek: 6,
+    description: 'High-frequency Push · Pull · Legs split with Sunday rest.',
+    tag: 'HYPERTROPHY',
+  },
+  {
+    id: 'ppl_3',
+    name: '3 Day PPL',
+    daysPerWeek: 3,
+    description: 'Minimalist Push · Pull · Legs on Mon, Wed, Fri.',
+    tag: 'BEGINNER',
+  },
+  {
+    id: 'upper_lower',
+    name: 'Upper Lower Split',
+    daysPerWeek: 4,
+    description: 'Classic 4-day athletic upper/lower progression split.',
+    tag: 'BALANCED',
+  },
+  {
+    id: 'full_body_3',
+    name: 'Full Body 3x',
+    daysPerWeek: 3,
+    description: 'Compound-first full-body sessions with full recovery days.',
+    tag: 'STRENGTH',
+  },
+  {
+    id: 'bro_split_5',
+    name: 'Bro Split (5 Day)',
+    daysPerWeek: 5,
+    description: 'Dedicated day for Chest, Back, Shoulders, Arms, and Legs.',
+    tag: 'CLASSIC',
+  },
+  {
+    id: 'arnold_6',
+    name: 'Arnold Split',
+    daysPerWeek: 6,
+    description: 'Chest & Back · Shoulders & Arms · Legs, twice per week.',
+    tag: 'ADVANCED',
+  },
+];
+
+export async function loadSelectedBaseRoutines(templateIds: string[]): Promise<number> {
+  if (templateIds.length === 0) return 0;
+  const selectedSet = new Set(templateIds);
   const existing = await listRoutines();
   const names = new Set(existing.map((r) => r.name.toLowerCase()));
   let created = 0;
+  let hasActive = existing.some((r) => r.isActive);
 
   const mkSets = (reps = '10', count = 3): PlannedSet[] =>
     Array.from({ length: count }).map((_, idx) => ({
@@ -422,158 +478,189 @@ export async function loadBaseRoutines(): Promise<number> {
       setType: idx === 0 && count >= 4 ? 'warmup' : 'normal',
     }));
 
-  if (!names.has('6 day ppl')) {
-    const pushIds = await resolveSeedExerciseIds([
-      'Barbell Bench Press - Medium Grip',
-      'Incline Dumbbell Press',
-      'Standing Military Press',
-      'Side Lateral Raise',
-      'Triceps Pushdown',
-    ]);
-    const pullIds = await resolveSeedExerciseIds([
-      'Wide-Grip Lat Pulldown',
-      'Bent Over Barbell Row',
-      'Seated Cable Rows',
-      'Face Pull',
-      'Barbell Curl',
-    ]);
-    const legIds = await resolveSeedExerciseIds([
-      'Barbell Squat',
-      'Romanian Deadlift',
-      'Leg Press',
-      'Leg Extensions',
-      'Standing Calf Raises',
-    ]);
+  const maybeActivate = () => {
+    if (!hasActive) {
+      hasActive = true;
+      return true;
+    }
+    return false;
+  };
 
-    const dPushA = 'tmp_ppl_pa';
-    const dPullA = 'tmp_ppl_pla';
-    const dLegsA = 'tmp_ppl_la';
-    const dPushB = 'tmp_ppl_pb';
-    const dPullB = 'tmp_ppl_plb';
-    const dLegsB = 'tmp_ppl_lb';
+  const pushNames = [
+    'Barbell Bench Press - Medium Grip',
+    'Incline Dumbbell Press',
+    'Standing Military Press',
+    'Side Lateral Raise',
+    'Triceps Pushdown',
+  ];
+  const pullNames = [
+    'Wide-Grip Lat Pulldown',
+    'Bent Over Barbell Row',
+    'Seated Cable Rows',
+    'Face Pull',
+    'Barbell Curl',
+  ];
+  const legNames = [
+    'Barbell Squat',
+    'Romanian Deadlift',
+    'Leg Press',
+    'Leg Extensions',
+    'Standing Calf Raises',
+  ];
 
+  if (selectedSet.has('ppl_6') && !names.has('6 day ppl')) {
+    const [pushIds, pullIds, legIds] = await Promise.all([
+      resolveSeedExerciseIds(pushNames),
+      resolveSeedExerciseIds(pullNames),
+      resolveSeedExerciseIds(legNames),
+    ]);
+    const [dPA, dPlA, dLA, dPB, dPlB, dLB] = [
+      'tmp_ppl6_pa',
+      'tmp_ppl6_pla',
+      'tmp_ppl6_la',
+      'tmp_ppl6_pb',
+      'tmp_ppl6_plb',
+      'tmp_ppl6_lb',
+    ];
     await saveRoutine({
       name: '6 Day PPL',
-      description: 'Push · Pull · Legs split built for strength & hypertrophy.',
-      isActive: existing.length === 0,
+      description: 'High-frequency Push · Pull · Legs split with Sunday rest.',
+      isActive: maybeActivate(),
       source: 'template',
-      weeklySchedule: {
-        mon: dPushA,
-        tue: dPullA,
-        wed: dLegsA,
-        thu: dPushB,
-        fri: dPullB,
-        sat: dLegsB,
-        sun: null,
-      },
+      weeklySchedule: { mon: dPA, tue: dPlA, wed: dLA, thu: dPB, fri: dPlB, sat: dLB, sun: null },
       days: [
-        {
-          id: dPushA,
-          title: 'Push A',
-          focusAreas: 'Chest, Shoulders, Triceps',
-          exercises: pushIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 4) })),
-        },
-        {
-          id: dPullA,
-          title: 'Pull A',
-          focusAreas: 'Back, Rear Delts, Biceps',
-          exercises: pullIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })),
-        },
-        {
-          id: dLegsA,
-          title: 'Legs A',
-          focusAreas: 'Quads, Hamstrings, Calves',
-          exercises: legIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })),
-        },
-        {
-          id: dPushB,
-          title: 'Push B',
-          focusAreas: 'Incline Chest, Delts, Triceps',
-          exercises: pushIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })),
-        },
-        {
-          id: dPullB,
-          title: 'Pull B',
-          focusAreas: 'Lats, Thickness, Arms',
-          exercises: pullIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })),
-        },
-        {
-          id: dLegsB,
-          title: 'Legs B',
-          focusAreas: 'Posterior Chain & Calves',
-          exercises: legIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })),
-        },
+        { id: dPA, title: 'Push A', focusAreas: 'Chest, Shoulders, Triceps', exercises: pushIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 4) })) },
+        { id: dPlA, title: 'Pull A', focusAreas: 'Back, Rear Delts, Biceps', exercises: pullIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dLA, title: 'Legs A', focusAreas: 'Quads, Hamstrings, Calves', exercises: legIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dPB, title: 'Push B', focusAreas: 'Incline Chest, Delts, Triceps', exercises: pushIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dPlB, title: 'Pull B', focusAreas: 'Lats, Thickness, Arms', exercises: pullIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dLB, title: 'Legs B', focusAreas: 'Posterior Chain & Calves', exercises: legIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })) },
       ],
     });
     created++;
   }
 
-  if (!names.has('upper lower split')) {
-    const upperIds = await resolveSeedExerciseIds([
-      'Barbell Bench Press - Medium Grip',
-      'Bent Over Barbell Row',
-      'Dumbbell Shoulder Press',
-      'Wide-Grip Lat Pulldown',
-      'Barbell Curl',
+  if (selectedSet.has('ppl_3') && !names.has('3 day ppl')) {
+    const [pushIds, pullIds, legIds] = await Promise.all([
+      resolveSeedExerciseIds(pushNames),
+      resolveSeedExerciseIds(pullNames),
+      resolveSeedExerciseIds(legNames),
     ]);
-    const lowerIds = await resolveSeedExerciseIds([
-      'Barbell Squat',
-      'Romanian Deadlift',
-      'Leg Press',
-      'Seated Leg Curl',
-      'Standing Calf Raises',
+    const [dPush, dPull, dLegs] = ['tmp_ppl3_p', 'tmp_ppl3_pl', 'tmp_ppl3_l'];
+    await saveRoutine({
+      name: '3 Day PPL',
+      description: 'Minimalist Push · Pull · Legs on Mon, Wed, Fri.',
+      isActive: maybeActivate(),
+      source: 'template',
+      weeklySchedule: { mon: dPush, tue: null, wed: dPull, thu: null, fri: dLegs, sat: null, sun: null },
+      days: [
+        { id: dPush, title: 'Push', focusAreas: 'Chest, Shoulders, Triceps', exercises: pushIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dPull, title: 'Pull', focusAreas: 'Back, Rear Delts, Biceps', exercises: pullIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dLegs, title: 'Legs', focusAreas: 'Quads, Hamstrings, Calves', exercises: legIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+      ],
+    });
+    created++;
+  }
+
+  if (selectedSet.has('upper_lower') && !names.has('upper lower split')) {
+    const [upperIds, lowerIds] = await Promise.all([
+      resolveSeedExerciseIds(['Barbell Bench Press - Medium Grip', 'Bent Over Barbell Row', 'Dumbbell Shoulder Press', 'Wide-Grip Lat Pulldown', 'Barbell Curl']),
+      resolveSeedExerciseIds(['Barbell Squat', 'Romanian Deadlift', 'Leg Press', 'Seated Leg Curl', 'Standing Calf Raises']),
     ]);
-
-    const dUA = 'tmp_ul_ua';
-    const dLA = 'tmp_ul_la';
-    const dUB = 'tmp_ul_ub';
-    const dLB = 'tmp_ul_lb';
-
+    const [dUA, dLA, dUB, dLB] = ['tmp_ul_ua', 'tmp_ul_la', 'tmp_ul_ub', 'tmp_ul_lb'];
     await saveRoutine({
       name: 'Upper Lower Split',
       description: 'Classic 4-day athletic upper/lower progression split.',
-      isActive: false,
+      isActive: maybeActivate(),
       source: 'template',
-      weeklySchedule: {
-        mon: dUA,
-        tue: dLA,
-        wed: null,
-        thu: dUB,
-        fri: dLB,
-        sat: null,
-        sun: null,
-      },
+      weeklySchedule: { mon: dUA, tue: dLA, wed: null, thu: dUB, fri: dLB, sat: null, sun: null },
       days: [
-        {
-          id: dUA,
-          title: 'Upper A',
-          focusAreas: 'Chest, Back, Arms',
-          exercises: upperIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 4) })),
-        },
-        {
-          id: dLA,
-          title: 'Lower A',
-          focusAreas: 'Quads, Hamstrings, Calves',
-          exercises: lowerIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 4) })),
-        },
-        {
-          id: dUB,
-          title: 'Upper B',
-          focusAreas: 'Shoulders, Lats, Arms',
-          exercises: upperIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })),
-        },
-        {
-          id: dLB,
-          title: 'Lower B',
-          focusAreas: 'Hinge, Hypertrophy, Calves',
-          exercises: lowerIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })),
-        },
+        { id: dUA, title: 'Upper A', focusAreas: 'Chest, Back, Arms', exercises: upperIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 4) })) },
+        { id: dLA, title: 'Lower A', focusAreas: 'Quads, Hamstrings, Calves', exercises: lowerIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 4) })) },
+        { id: dUB, title: 'Upper B', focusAreas: 'Shoulders, Lats, Arms', exercises: upperIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dLB, title: 'Lower B', focusAreas: 'Hinge, Hypertrophy, Calves', exercises: lowerIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })) },
+      ],
+    });
+    created++;
+  }
+
+  if (selectedSet.has('full_body_3') && !names.has('full body 3x')) {
+    const [fbAIds, fbBIds] = await Promise.all([
+      resolveSeedExerciseIds(['Barbell Squat', 'Barbell Bench Press - Medium Grip', 'Bent Over Barbell Row', 'Side Lateral Raise', 'Plank']),
+      resolveSeedExerciseIds(['Romanian Deadlift', 'Incline Dumbbell Press', 'Wide-Grip Lat Pulldown', 'Barbell Curl', 'Standing Calf Raises']),
+    ]);
+    const [dA, dB, dC] = ['tmp_fb_a', 'tmp_fb_b', 'tmp_fb_c'];
+    await saveRoutine({
+      name: 'Full Body 3x',
+      description: 'Compound-first full-body sessions with full recovery days.',
+      isActive: maybeActivate(),
+      source: 'template',
+      weeklySchedule: { mon: dA, tue: null, wed: dB, thu: null, fri: dC, sat: null, sun: null },
+      days: [
+        { id: dA, title: 'Full Body A', focusAreas: 'Squat, Press, Row', exercises: fbAIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 3) })) },
+        { id: dB, title: 'Full Body B', focusAreas: 'Hinge, Incline, Pull', exercises: fbBIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: dC, title: 'Full Body C', focusAreas: 'Volume & Core', exercises: fbAIds.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+      ],
+    });
+    created++;
+  }
+
+  if (selectedSet.has('bro_split_5') && !names.has('bro split (5 day)')) {
+    const [chest, back, shoulders, arms, legs] = await Promise.all([
+      resolveSeedExerciseIds(['Barbell Bench Press - Medium Grip', 'Incline Dumbbell Press', 'Cable Crossover', 'Dumbbell Flyes']),
+      resolveSeedExerciseIds(['Wide-Grip Lat Pulldown', 'Bent Over Barbell Row', 'Seated Cable Rows', 'One-Arm Dumbbell Row']),
+      resolveSeedExerciseIds(['Standing Military Press', 'Side Lateral Raise', 'Face Pull', 'Front Dumbbell Raise']),
+      resolveSeedExerciseIds(['Barbell Curl', 'Triceps Pushdown', 'Hammer Curls', 'Overhead Triceps']),
+      resolveSeedExerciseIds(legNames),
+    ]);
+    const [d1, d2, d3, d4, d5] = ['tmp_bro_1', 'tmp_bro_2', 'tmp_bro_3', 'tmp_bro_4', 'tmp_bro_5'];
+    await saveRoutine({
+      name: 'Bro Split (5 Day)',
+      description: 'Dedicated day for Chest, Back, Shoulders, Arms, and Legs.',
+      isActive: maybeActivate(),
+      source: 'template',
+      weeklySchedule: { mon: d1, tue: d2, wed: d3, thu: d4, fri: d5, sat: null, sun: null },
+      days: [
+        { id: d1, title: 'Chest', focusAreas: 'Pecs & Front Delts', exercises: chest.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 4) })) },
+        { id: d2, title: 'Back', focusAreas: 'Lats, Traps, Rhomboids', exercises: back.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 4) })) },
+        { id: d3, title: 'Shoulders', focusAreas: 'All 3 Delt Heads', exercises: shoulders.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })) },
+        { id: d4, title: 'Arms', focusAreas: 'Biceps & Triceps', exercises: arms.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })) },
+        { id: d5, title: 'Legs', focusAreas: 'Quads, Hamstrings, Calves', exercises: legs.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+      ],
+    });
+    created++;
+  }
+
+  if (selectedSet.has('arnold_6') && !names.has('arnold split')) {
+    const [cb, sa, lg] = await Promise.all([
+      resolveSeedExerciseIds(['Barbell Bench Press - Medium Grip', 'Wide-Grip Lat Pulldown', 'Incline Dumbbell Press', 'Bent Over Barbell Row']),
+      resolveSeedExerciseIds(['Standing Military Press', 'Side Lateral Raise', 'Barbell Curl', 'Triceps Pushdown']),
+      resolveSeedExerciseIds(legNames),
+    ]);
+    const [d1, d2, d3, d4, d5, d6] = ['tmp_arn_1', 'tmp_arn_2', 'tmp_arn_3', 'tmp_arn_4', 'tmp_arn_5', 'tmp_arn_6'];
+    await saveRoutine({
+      name: 'Arnold Split',
+      description: 'Chest & Back · Shoulders & Arms · Legs, twice per week.',
+      isActive: maybeActivate(),
+      source: 'template',
+      weeklySchedule: { mon: d1, tue: d2, wed: d3, thu: d4, fri: d5, sat: d6, sun: null },
+      days: [
+        { id: d1, title: 'Chest & Back A', focusAreas: 'Antagonist Upper Volume', exercises: cb.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('8', 4) })) },
+        { id: d2, title: 'Shoulders & Arms A', focusAreas: 'Delts, Biceps, Triceps', exercises: sa.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 4) })) },
+        { id: d3, title: 'Legs A', focusAreas: 'Quads & Posterior', exercises: lg.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: d4, title: 'Chest & Back B', focusAreas: 'Hypertrophy & Stretch', exercises: cb.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('10', 3) })) },
+        { id: d5, title: 'Shoulders & Arms B', focusAreas: 'Pump & Isolation', exercises: sa.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })) },
+        { id: d6, title: 'Legs B', focusAreas: 'Calves & Volume', exercises: lg.map((exerciseId) => ({ id: createClientId('tmp'), exerciseId, sets: mkSets('12', 3) })) },
       ],
     });
     created++;
   }
 
   return created;
+}
+
+export async function loadBaseRoutines(): Promise<number> {
+  return loadSelectedBaseRoutines(['ppl_6', 'upper_lower']);
 }
 
 export async function getTodayScheduledSession(): Promise<{

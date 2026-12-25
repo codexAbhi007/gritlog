@@ -4,7 +4,6 @@ import {
   ChevronRight,
   Edit3,
   Layers,
-  Play,
   Plus,
   Trash2,
   X,
@@ -33,8 +32,9 @@ import {
   type RoutineDay,
 } from '../../domain/routine';
 import {
+  BASE_ROUTINE_TEMPLATES,
   listRoutines,
-  loadBaseRoutines,
+  loadSelectedBaseRoutines,
   saveRoutine,
   setActiveRoutine,
   softDeleteRoutine,
@@ -53,7 +53,6 @@ interface RoutinesScreenProps {
 export function RoutinesScreen({
   units,
   weekStartsOn,
-  onStartDay,
   onDataChanged,
 }: RoutinesScreenProps) {
   const [loading, setLoading] = useState(true);
@@ -61,7 +60,10 @@ export function RoutinesScreen({
   const [viewing, setViewing] = useState<Routine | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Routine | null>(null);
-  const [seedingTemplates, setSeedingTemplates] = useState(false);
+
+  const [tplPickerOpen, setTplPickerOpen] = useState(false);
+  const [tplSelected, setTplSelected] = useState<Record<string, boolean>>({});
+  const [loadingTpls, setLoadingTpls] = useState(false);
 
   const weekOrder = getWeekdayOrder(weekStartsOn);
 
@@ -76,23 +78,41 @@ export function RoutinesScreen({
     void refresh();
   }, [refresh]);
 
+  const existingNames = new Set(routines.map((r) => r.name.toLowerCase()));
+
+  const openTemplatePicker = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const initial: Record<string, boolean> = {};
+    for (const tpl of BASE_ROUTINE_TEMPLATES) {
+      initial[tpl.id] = false;
+    }
+    setTplSelected(initial);
+    setTplPickerOpen(true);
+  };
+
+  const selectedTplIds = Object.entries(tplSelected)
+    .filter(([, on]) => on)
+    .map(([id]) => id);
+
+  const handleLoadSelected = async () => {
+    if (selectedTplIds.length === 0) return;
+    setLoadingTpls(true);
+    try {
+      await loadSelectedBaseRoutines(selectedTplIds);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await refresh();
+      onDataChanged();
+      setTplPickerOpen(false);
+    } finally {
+      setLoadingTpls(false);
+    }
+  };
+
   const handleToggleActive = async (routine: Routine, next: boolean) => {
     void Haptics.selectionAsync();
     await setActiveRoutine(routine.id, next);
     await refresh();
     onDataChanged();
-  };
-
-  const handleLoadTemplates = async () => {
-    setSeedingTemplates(true);
-    try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await loadBaseRoutines();
-      await refresh();
-      onDataChanged();
-    } finally {
-      setSeedingTemplates(false);
-    }
   };
 
   const handleSave = async (input: SaveRoutineInput) => {
@@ -127,30 +147,20 @@ export function RoutinesScreen({
 
   return (
     <View style={styles.root}>
-      {/* Header */}
+      {/* Clean Header — only + New */}
       <View style={styles.header}>
         <Text style={styles.title}>Routines</Text>
-        <View style={styles.headActions}>
-          <Pressable
-            onPress={() => void handleLoadTemplates()}
-            disabled={seedingTemplates}
-            style={styles.tplBtn}
-          >
-            <Layers size={14} color={colors.inkPrimary} strokeWidth={2.3} />
-            <Text style={styles.tplText}>Templates</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setEditing(null);
-              setEditorOpen(true);
-            }}
-            style={styles.newBtn}
-          >
-            <Plus size={15} color={colors.accentVoltInk} strokeWidth={3} />
-            <Text style={styles.newText}>New</Text>
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setEditing(null);
+            setEditorOpen(true);
+          }}
+          style={styles.newBtn}
+        >
+          <Plus size={15} color={colors.accentVoltInk} strokeWidth={3} />
+          <Text style={styles.newText}>New</Text>
+        </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -159,23 +169,8 @@ export function RoutinesScreen({
             <Calendar size={28} color={colors.accentVolt} strokeWidth={2.2} />
             <Text style={styles.emptyTitle}>No routines yet</Text>
             <Text style={styles.emptySub}>
-              Load starter splits or build your own routine.
+              Pick from proven starter splits or build your own.
             </Text>
-            <View style={styles.emptyBtns}>
-              <Button3D
-                label="Load Base Routines"
-                onPress={() => void handleLoadTemplates()}
-                loading={seedingTemplates}
-              />
-              <Button3D
-                label="Create Custom Routine"
-                variant="secondary"
-                onPress={() => {
-                  setEditing(null);
-                  setEditorOpen(true);
-                }}
-              />
-            </View>
           </View>
         ) : (
           routines.map((routine, idx) => {
@@ -192,7 +187,6 @@ export function RoutinesScreen({
                   }}
                   style={[styles.card, routine.isActive && styles.cardActive]}
                 >
-                  {/* Top Row: Name + Badge + Toggle */}
                   <View style={styles.cardTop}>
                     <View style={styles.cardTitleCol}>
                       <View style={styles.nameRow}>
@@ -221,7 +215,6 @@ export function RoutinesScreen({
                     />
                   </View>
 
-                  {/* Breathable 7-Day Visual Strip */}
                   <View style={styles.dayDotRow}>
                     {weekOrder.map((wk) => {
                       const assigned = Boolean(routine.weeklySchedule[wk]);
@@ -243,7 +236,6 @@ export function RoutinesScreen({
                     })}
                   </View>
 
-                  {/* Minimal Footer Meta + Chevron */}
                   <View style={styles.cardMetaFoot}>
                     <Text style={styles.metaText}>
                       {routine.days.length} split days · {trainingDaysCount}/wk scheduled
@@ -258,9 +250,108 @@ export function RoutinesScreen({
             );
           })
         )}
+
+        {/* Always-clear primary actions: Load Base Routines + Create Custom Routine */}
+        <View style={styles.actionsBlock}>
+          <Button3D
+            label="Load Base Routines"
+            onPress={openTemplatePicker}
+            leftIcon={<Layers size={16} color={colors.accentVoltInk} strokeWidth={2.6} />}
+          />
+          <Button3D
+            label="Create Custom Routine"
+            variant="secondary"
+            onPress={() => {
+              setEditing(null);
+              setEditorOpen(true);
+            }}
+            leftIcon={<Plus size={17} color={colors.inkPrimary} strokeWidth={2.6} />}
+          />
+        </View>
       </ScrollView>
 
-      {/* Routine Detail Bottom Sheet (All Days + Start + Edit + Delete) */}
+      {/* Base Routine Template Picker Modal (with Toggles) */}
+      <Modal
+        visible={tplPickerOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setTplPickerOpen(false)}
+      >
+        <View style={styles.backdrop}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.sheetTitle}>Load Base Routines</Text>
+                <Text style={styles.cardDesc}>Toggle the splits you want to add.</Text>
+              </View>
+              <Pressable onPress={() => setTplPickerOpen(false)} style={styles.closeBtn}>
+                <X size={18} color={colors.inkSecondary} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+              {BASE_ROUTINE_TEMPLATES.map((tpl) => {
+                const alreadyLoaded = existingNames.has(tpl.name.toLowerCase());
+                const on = Boolean(tplSelected[tpl.id]);
+                return (
+                  <Pressable
+                    key={tpl.id}
+                    disabled={alreadyLoaded}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setTplSelected((prev) => ({ ...prev, [tpl.id]: !prev[tpl.id] }));
+                    }}
+                    style={[
+                      styles.tplCard,
+                      on && styles.tplCardActive,
+                      alreadyLoaded && styles.tplCardDisabled,
+                    ]}
+                  >
+                    <View style={styles.tplCopy}>
+                      <View style={styles.nameRow}>
+                        <Text style={styles.tplTitle}>{tpl.name}</Text>
+                        <View style={styles.tplTag}>
+                          <Text style={styles.tplTagText}>
+                            {alreadyLoaded ? 'ADDED' : `${tpl.daysPerWeek}D · ${tpl.tag}`}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.cardDesc}>{tpl.description}</Text>
+                    </View>
+                    <Switch
+                      value={alreadyLoaded ? true : on}
+                      disabled={alreadyLoaded}
+                      onValueChange={(next) => {
+                        void Haptics.selectionAsync();
+                        setTplSelected((prev) => ({ ...prev, [tpl.id]: next }));
+                      }}
+                      trackColor={{ false: colors.borderStrong, true: colors.accentVolt }}
+                      thumbColor={colors.inkPrimary}
+                    />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <View style={styles.sheetFooter}>
+              <View style={{ flex: 1 }}>
+                <Button3D
+                  label={
+                    selectedTplIds.length === 0
+                      ? 'Select Routines'
+                      : `Load Selected (${selectedTplIds.length})`
+                  }
+                  disabled={selectedTplIds.length === 0}
+                  loading={loadingTpls}
+                  onPress={() => void handleLoadSelected()}
+                />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Routine Detail Bottom Sheet (Clean — no Start buttons inside!) */}
       <Modal
         visible={Boolean(viewing)}
         animationType="slide"
@@ -293,7 +384,6 @@ export function RoutinesScreen({
             </View>
 
             <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator={false}>
-              {/* Readable Weekly Schedule Pills */}
               {viewing && (
                 <View style={styles.schedSection}>
                   <Text style={styles.sectionTag}>WEEKLY SCHEDULE</Text>
@@ -331,7 +421,6 @@ export function RoutinesScreen({
                 </View>
               )}
 
-              {/* Split Days with Start Buttons */}
               {viewing && (
                 <View style={styles.schedSection}>
                   <Text style={styles.sectionTag}>DAYS</Text>
@@ -340,27 +429,13 @@ export function RoutinesScreen({
                       <View key={day.id} style={styles.dayRow}>
                         <View style={styles.dayInfo}>
                           <Text style={styles.dayTitle}>{day.title}</Text>
-                          <Text style={styles.dayMeta}>
-                            {day.exercises.length} exercises · {countRoutineDaySets(day)} sets
-                          </Text>
+                          {day.focusAreas ? (
+                            <Text style={styles.dayFocus}>{day.focusAreas}</Text>
+                          ) : null}
                         </View>
-                        <Pressable
-                          onPress={() => {
-                            const r = viewing;
-                            setViewing(null);
-                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            onStartDay(r, day);
-                          }}
-                          style={styles.startBtn}
-                        >
-                          <Play
-                            size={12}
-                            color={colors.accentVoltInk}
-                            fill={colors.accentVoltInk}
-                            strokeWidth={2.5}
-                          />
-                          <Text style={styles.startText}>Start</Text>
-                        </Pressable>
+                        <Text style={styles.dayMeta}>
+                          {day.exercises.length} ex · {countRoutineDaySets(day)} sets
+                        </Text>
                       </View>
                     ))}
                   </View>
@@ -436,27 +511,6 @@ const styles = StyleSheet.create({
     fontSize: 30,
     letterSpacing: -0.9,
   },
-  headActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  tplBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    borderRadius: radius.md,
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
-  },
-  tplText: {
-    color: colors.inkPrimary,
-    fontFamily: fonts.bodyBold,
-    fontSize: 12.5,
-  },
   newBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -464,14 +518,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentVolt,
     borderBottomWidth: 3.5,
     borderBottomColor: colors.accentVoltLip,
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: radius.md,
   },
   newText: {
     color: colors.accentVoltInk,
     fontFamily: fonts.displayBold,
-    fontSize: 13,
+    fontSize: 13.5,
   },
   scroll: {
     paddingHorizontal: spacing.lg,
@@ -480,14 +534,14 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   emptyCard: {
-    marginTop: 18,
+    marginTop: 12,
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
     borderRadius: radius.lg,
     padding: 24,
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   emptyTitle: {
     color: colors.inkPrimary,
@@ -500,10 +554,9 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     textAlign: 'center',
   },
-  emptyBtns: {
-    width: '100%',
+  actionsBlock: {
     gap: 10,
-    marginTop: 8,
+    paddingTop: 4,
   },
   card: {
     backgroundColor: colors.bgSurface,
@@ -530,6 +583,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexWrap: 'wrap',
   },
   cardName: {
     flexShrink: 1,
@@ -615,7 +669,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '86%',
+    maxHeight: '88%',
     backgroundColor: colors.bgCanvas,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
@@ -651,8 +705,48 @@ const styles = StyleSheet.create({
   },
   sheetScroll: {
     padding: spacing.lg,
-    gap: 20,
+    gap: 12,
     paddingBottom: 24,
+  },
+  tplCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    padding: 14,
+  },
+  tplCardActive: {
+    borderColor: colors.accentVolt,
+    backgroundColor: colors.bgElevated,
+  },
+  tplCardDisabled: {
+    opacity: 0.55,
+  },
+  tplCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  tplTitle: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.displayBold,
+    fontSize: 16.5,
+  },
+  tplTag: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  tplTagText: {
+    color: colors.accentVolt,
+    fontFamily: fonts.monoBold,
+    fontSize: 9,
+    letterSpacing: 0.5,
   },
   schedSection: {
     gap: 10,
@@ -704,8 +798,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+    gap: 12,
   },
   dayInfo: {
     flex: 1,
@@ -716,25 +811,16 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
     fontSize: 15,
   },
-  dayMeta: {
+  dayFocus: {
     color: colors.inkSecondary,
-    fontFamily: fonts.monoMedium,
-    fontSize: 11.5,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 12,
+  },
+  dayMeta: {
+    color: colors.accentVolt,
+    fontFamily: fonts.monoBold,
+    fontSize: 11,
     fontVariant: ['tabular-nums'],
-  },
-  startBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.accentVolt,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.sm,
-  },
-  startText: {
-    color: colors.accentVoltInk,
-    fontFamily: fonts.displayBold,
-    fontSize: 12.5,
   },
   sheetFooter: {
     flexDirection: 'row',
