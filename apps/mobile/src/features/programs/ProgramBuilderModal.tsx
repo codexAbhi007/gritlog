@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { ArrowRight, Check, CheckCircle2, Layers, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
+import { ArrowRight, Check, CheckCircle2, Layers, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -489,7 +489,7 @@ export function ProgramBuilderModal({
                 }}
                 style={[styles.segBtn, mode === 'engine' && styles.segBtnActive]}
               >
-                <Sparkles
+                <SlidersHorizontal
                   size={14}
                   color={mode === 'engine' ? palette.accentInk : palette.inkSecondary}
                 />
@@ -809,7 +809,7 @@ export function ProgramBuilderModal({
                   label="Generate Periodized Program"
                   onPress={() => void handleGenerate()}
                   leftIcon={
-                    <Sparkles size={16} color={palette.accentInk} strokeWidth={2.4} />
+                    <SlidersHorizontal size={16} color={palette.accentInk} strokeWidth={2.4} />
                   }
                 />
               ) : (

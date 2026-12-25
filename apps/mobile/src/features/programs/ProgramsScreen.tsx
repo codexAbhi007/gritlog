@@ -4,7 +4,7 @@ import {
   ChevronRight,
   Layers,
   Plus,
-  Sparkles,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react-native';
@@ -146,7 +146,7 @@ export function ProgramsScreen({
             }}
             style={styles.topActionPrimary}
           >
-            <Sparkles size={14} color={palette.accentInk} strokeWidth={2.4} />
+            <SlidersHorizontal size={14} color={palette.accentInk} strokeWidth={2.4} />
             <Text style={styles.topActionPrimaryText}>Generate</Text>
           </Pressable>
           <Pressable
@@ -177,7 +177,7 @@ export function ProgramsScreen({
                 setBuilderOpen(true);
               }}
               leftIcon={
-                <Sparkles size={15} color={palette.accentInk} strokeWidth={2.4} />
+                <SlidersHorizontal size={15} color={palette.accentInk} strokeWidth={2.4} />
               }
             />
           </View>
