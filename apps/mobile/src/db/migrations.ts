@@ -252,4 +252,49 @@ export const MIGRATIONS: Migration[] = [
         ON body_metrics_logs (local_date DESC);
     `,
   },
+  {
+    version: 7,
+    name: '0007_create_programs_and_phases',
+    sql: `
+      CREATE TABLE IF NOT EXISTS programs (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT,
+        is_active INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'engine',
+        goal TEXT NOT NULL DEFAULT 'build_muscle',
+        experience_level TEXT NOT NULL DEFAULT 'beginner',
+        equipment_access TEXT NOT NULL DEFAULT 'full_gym',
+        days_per_week INTEGER NOT NULL DEFAULT 4,
+        start_local_date TEXT NOT NULL,
+        total_weeks INTEGER NOT NULL DEFAULT 8,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_programs_active
+        ON programs (is_active);
+
+      CREATE TABLE IF NOT EXISTS program_phases (
+        id TEXT PRIMARY KEY NOT NULL,
+        program_id TEXT NOT NULL,
+        routine_id TEXT NOT NULL,
+        phase_name TEXT NOT NULL,
+        phase_order INTEGER NOT NULL DEFAULT 0,
+        duration_weeks INTEGER NOT NULL DEFAULT 4,
+        target_rir TEXT,
+        volume_multiplier REAL NOT NULL DEFAULT 1.0,
+        rep_range_hint TEXT,
+        deleted_at TEXT,
+        FOREIGN KEY (program_id) REFERENCES programs (id),
+        FOREIGN KEY (routine_id) REFERENCES routines (id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_program_phases_program
+        ON program_phases (program_id, phase_order);
+    `,
+  },
 ];

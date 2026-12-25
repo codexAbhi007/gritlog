@@ -37,12 +37,16 @@ import {
   ACTIVITY_LABELS,
   cmToIn,
   computeTargets,
+  EQUIPMENT_LABELS,
+  EXPERIENCE_LABELS,
   GOAL_LABELS,
   inToCm,
   kgToLb,
   lbToKg,
   round1,
   type ActivityLevel,
+  type EquipmentAccess,
+  type ExperienceLevel,
   type FitnessGoal,
   type Gender,
   type UnitSystem,
@@ -151,6 +155,12 @@ export function ProfileSettingsView({
   );
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>(profile.activityLevel);
   const [trainingDays, setTrainingDays] = useState<number>(profile.trainingDaysPerWeek);
+  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(
+    profile.experienceLevel ?? 'beginner',
+  );
+  const [equipmentAccess, setEquipmentAccess] = useState<EquipmentAccess>(
+    profile.equipmentAccess ?? 'full_gym',
+  );
 
   // Status & backup counts
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
@@ -210,6 +220,8 @@ export function ProfileSettingsView({
     );
     setActivityLevel(profile.activityLevel);
     setTrainingDays(profile.trainingDaysPerWeek);
+    setExperienceLevel(profile.experienceLevel ?? 'beginner');
+    setEquipmentAccess(profile.equipmentAccess ?? 'full_gym');
   }, [
     profile.firstName,
     profile.lastName,
@@ -226,6 +238,8 @@ export function ProfileSettingsView({
     profile.activityLevel,
     profile.goal,
     profile.trainingDaysPerWeek,
+    profile.experienceLevel,
+    profile.equipmentAccess,
     profile.targets.dailyCalories,
     profile.targets.proteinGrams,
     profile.targets.carbsGrams,
@@ -424,6 +438,8 @@ export function ProfileSettingsView({
       goal: selectedGoals[0] ?? profile.goal,
       secondaryGoals: selectedGoals,
       trainingDaysPerWeek: trainingDays,
+      experienceLevel,
+      equipmentAccess,
       targets: {
         ...profile.targets,
         dailyCalories: Math.max(1000, parseInt(calories, 10) || profile.targets.dailyCalories),
@@ -827,6 +843,48 @@ export function ProfileSettingsView({
                 >
                   <Text style={[styles.dayCircleText, active && styles.dayCircleTextActive]}>
                     {d}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Training Experience</Text>
+          <View style={styles.chipWrap}>
+            {(['beginner', 'intermediate', 'advanced'] as ExperienceLevel[]).map((exp) => {
+              const active = experienceLevel === exp;
+              return (
+                <Pressable
+                  key={exp}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setExperienceLevel(exp);
+                  }}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {EXPERIENCE_LABELS[exp].split(' ')[0]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Equipment Access</Text>
+          <View style={styles.chipWrap}>
+            {(['full_gym', 'dumbbells', 'bodyweight'] as EquipmentAccess[]).map((eq) => {
+              const active = equipmentAccess === eq;
+              return (
+                <Pressable
+                  key={eq}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setEquipmentAccess(eq);
+                  }}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {EQUIPMENT_LABELS[eq]}
                   </Text>
                 </Pressable>
               );

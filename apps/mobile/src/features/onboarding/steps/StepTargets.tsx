@@ -3,7 +3,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SelectCard3D } from '../../../components/SelectCard3D';
 import { TextField } from '../../../components/TextField';
-import type { OnboardingDraft, PacePreset } from '../../../domain/profile';
+import {
+  EQUIPMENT_LABELS,
+  EXPERIENCE_LABELS,
+  type EquipmentAccess,
+  type ExperienceLevel,
+  type OnboardingDraft,
+  type PacePreset,
+} from '../../../domain/profile';
 import type { StepErrors } from '../../../domain/validation';
 import { fonts, radius } from '../../../theme/tokens';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../../theme/ThemeContext';
@@ -13,6 +20,18 @@ interface StepProps {
   errors: StepErrors;
   updateDraft: (patch: Partial<OnboardingDraft>) => void;
 }
+
+const EXPERIENCE_OPTIONS: { id: ExperienceLevel; label: string }[] = [
+  { id: 'beginner', label: 'Beginner' },
+  { id: 'intermediate', label: 'Intermediate' },
+  { id: 'advanced', label: 'Advanced' },
+];
+
+const EQUIPMENT_OPTIONS: { id: EquipmentAccess; label: string }[] = [
+  { id: 'full_gym', label: 'Full Gym' },
+  { id: 'dumbbells', label: 'Dumbbells' },
+  { id: 'bodyweight', label: 'Bodyweight' },
+];
 
 const PACE_OPTIONS: { id: PacePreset; title: string; badge: string }[] = [
   { id: 'steady', title: 'Steady', badge: '0.25 KG/WK' },
@@ -84,6 +103,62 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
                   accessibilityLabel={`${day} days per week`}
                 >
                   <Text style={[styles.dayText, active && styles.dayTextActive]}>{day}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.labelRow}>
+            <Text style={styles.label}>Training Experience</Text>
+            <Text style={styles.daysBadge}>
+              {EXPERIENCE_LABELS[draft.experienceLevel ?? 'beginner'].split(' ')[0]}
+            </Text>
+          </View>
+          <View style={styles.pillRow}>
+            {EXPERIENCE_OPTIONS.map((opt) => {
+              const active = (draft.experienceLevel ?? 'beginner') === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    updateDraft({ experienceLevel: opt.id });
+                  }}
+                  style={[styles.pillOption, active && styles.pillOptionActive]}
+                >
+                  <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.labelRow}>
+            <Text style={styles.label}>Equipment Access</Text>
+            <Text style={styles.daysBadge}>
+              {EQUIPMENT_LABELS[draft.equipmentAccess ?? 'full_gym']}
+            </Text>
+          </View>
+          <View style={styles.pillRow}>
+            {EQUIPMENT_OPTIONS.map((opt) => {
+              const active = (draft.equipmentAccess ?? 'full_gym') === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    updateDraft({ equipmentAccess: opt.id });
+                  }}
+                  style={[styles.pillOption, active && styles.pillOptionActive]}
+                >
+                  <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                    {opt.label}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -167,5 +242,30 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   },
   dayTextActive: {
     color: colors.accentVoltInk,
+  },
+  pillRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  pillOption: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+  },
+  pillOptionActive: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
+  },
+  pillText: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 12.5,
+  },
+  pillTextActive: {
+    color: colors.accentInk,
   },
 });

@@ -3,8 +3,8 @@
 > **All-in-one, local-first fitness operating system.** Gym tracking, nutrition, macros, and progress — engineered to feel razor-sharp, offline-first, and effortlessly fast on Android, with an optional companion web platform on Next.js.
 
 ## Status
-**v0.4.0 — Local-First Mobile App: Routines v4, Rest Timers, Supersets, Rep Ranges & Gym Guide**
-- Universal SQLite ↔ PostgreSQL schema & append-only migrations (`v1`–`v4`) documented in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
+**v0.7.0 — Local-First Mobile App: Periodized Programs Engine (`DB v7`), Auto-Progression, Analysis & Zen Mode**
+- Universal SQLite ↔ PostgreSQL schema & append-only migrations (`v1`–`v7`) documented in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
 - Official **gritlog** geometric dynamic-theme SVG brand mark, persistent top header + settings modal, 20 live accent swatches + `System`/`Light`/`Dark` theme, and custom 3D intro/anatomy assets
 - Android-first Expo SDK 58 app in [`apps/mobile`](./apps/mobile):
   - Branded boot loader + 4-slide minimalist 3D feature intro (`Next` / `Skip`) + 7-step validated onboarding carousel (with studio 3D Focus Areas + Health & Joint Limitations)
@@ -67,12 +67,13 @@ pnpm --dir apps/web dev
 ## Roadmap
 - [x] Foundation docs, design system, ADRs, Git setup, separate Expo & Next.js scaffolds
 - [x] Mobile: Branded logo/loaders + minimalist 3D feature intro + 6-step validated onboarding carousel (with Focus Areas)
-- [x] Universal SQLite ↔ Postgres schema & append-only migrations (`v1`, `v2`, `v3`, `v4`) in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
+- [x] Universal SQLite ↔ Postgres schema & append-only migrations (`v1`–`v7`) in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
 - [x] Mobile: Offline **897-exercise** `Exercises` tab (search, muscle/pin filters, Start/Peak images, Add/Edit/Delete custom exercises, pin-loaded config, all 9 tracking types)
 - [x] Mobile: **Routines & Splits Manager** (Active toggle, 6 base templates picker, Universal/Custom Rest Timers, Supersets, Rep Ranges, `Select Set Type` & `⋮` sheets, Gym Guide)
 - [x] Mobile: **Dual-Mode Workout Logger & Zen Focus Mode ("Discipline Mode")** — choose **Live Zen Mode** (one exercise at a time, spring progress bar, auto rest countdown, celebration payoff, Pause-to-browse floating resume bar) or **Log Past Workout** (date, location, start/end time with auto-calculated duration)
 - [x] Mobile: **Body Metrics Calculators** (`BMI & Gauge`, `Body Fat %`, `BMR & Burn`, `Ideal Weight`, `Lean Mass & FFMI`, `1-Rep Max`, `Target Heart Rate`) with offline SVG charts, `?` formula guides & interpretations
 - [x] Mobile: **Analysis (Statistical Engine)** — Composition trends, Training Volume bars, Muscle Distribution, e1RM Strength Curves, Body Metrics logging synced to profile (`DB v6`), and **Branded HTML/PDF Report Export**
+- [x] Mobile: **Periodized Programs Engine (`DB v7`)** — Automated expert rule-based multi-phase program generator (goal, experience, equipment, gender, focus areas & joint-safety filters across 897 offline exercises + fallback custom creation), **Custom Program builder** chaining existing `Routines`, animated post-onboarding generator, **`Phase Volume Curve`** graph, **Auto-Progression** overload suggestions (`+2.5 kg` / `+5 lb` / `+1 pin`), and single-active program takeover on **`Today`**
 - [x] Mobile: **Utilities & Customizable Reminders** (`Drink Water` template synced to profile hydration goal + SQLite water logging + custom daily/interval phone notifications via `expo-notifications`, DB `v5`)
 - [ ] Mobile: Nutrition & hydration logger (meals, macros, quick-add)
 - [ ] Mobile: RPG & Rank engine (`IRON → BRONZE → SILVER → GOLD → OBSIDIAN → TITAN`)

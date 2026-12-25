@@ -10,6 +10,7 @@ import {
   Dumbbell,
   Home,
   Info,
+  Layers,
   MoreHorizontal,
   Play,
   Settings,
@@ -43,6 +44,7 @@ import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { AnalysisScreen } from '../analysis/AnalysisScreen';
 import { CalculatorsScreen } from '../calculators/CalculatorsScreen';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
+import { ProgramsScreen } from '../programs/ProgramsScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
 import { UtilitiesScreen } from '../utilities/UtilitiesScreen';
 import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
@@ -81,7 +83,7 @@ export function MainShell({
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [moreOpen, setMoreOpen] = useState(false);
   const [overlayModal, setOverlayModal] = useState<
-    'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | null
+    'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'programs' | null
   >(null);
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -120,7 +122,9 @@ export function MainShell({
     setActiveTab(next);
   };
 
-  const openOverlay = (kind: 'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities') => {
+  const openOverlay = (
+    kind: 'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'programs',
+  ) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoreOpen(false);
     setOverlayModal(kind);
@@ -333,6 +337,12 @@ export function MainShell({
 
             <View style={styles.menuList}>
               <MenuRow
+                icon={Layers}
+                title="Programs"
+                subtitle="Periodized multi-routine engine"
+                onPress={() => openOverlay('programs')}
+              />
+              <MenuRow
                 icon={Bell}
                 title="Utilities"
                 subtitle="Drink water & custom reminders"
@@ -385,7 +395,7 @@ export function MainShell({
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.6.0 · Offline SQLite v6 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.7.0 · Offline SQLite v7 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
@@ -408,13 +418,15 @@ export function MainShell({
               <Text style={[styles.sheetTitle, { color: palette.inkPrimary }]}>
                 {overlayModal === 'settings'
                   ? 'Profile & Settings'
-                  : overlayModal === 'utilities'
-                    ? 'Utilities'
-                    : overlayModal === 'calculators'
-                      ? 'Calculators'
-                      : overlayModal === 'fuel'
-                        ? 'Fuel & Macros'
-                        : 'Analysis'}
+                  : overlayModal === 'programs'
+                    ? 'Programs'
+                    : overlayModal === 'utilities'
+                      ? 'Utilities'
+                      : overlayModal === 'calculators'
+                        ? 'Calculators'
+                        : overlayModal === 'fuel'
+                          ? 'Fuel & Macros'
+                          : 'Analysis'}
               </Text>
               <Pressable
                 onPress={() => setOverlayModal(null)}
@@ -441,6 +453,13 @@ export function MainShell({
                   setOverlayModal(null);
                   onResetOnboarding();
                 }}
+              />
+            )}
+            {overlayModal === 'programs' && (
+              <ProgramsScreen
+                profile={profile}
+                refreshToken={refreshToken}
+                onDataChanged={bumpRefresh}
               />
             )}
             {overlayModal === 'utilities' && (

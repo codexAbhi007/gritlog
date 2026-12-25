@@ -27,9 +27,10 @@ import {
   getHydrationForDate,
   listReminders,
 } from '../../storage/reminderRepository';
+import type { ActiveProgramPosition } from '../../domain/programEngine';
+import { getTodayProgramOrRoutine } from '../../storage/programRepository';
 import {
   getDailyWorkoutHeatmap,
-  getTodayScheduledSession,
   getWeeklyWorkoutStats,
   type DailyHeatmapStats,
 } from '../../storage/routineRepository';
@@ -72,10 +73,11 @@ export function TodayTab({
   const [waterMl, setWaterMl] = useState(0);
   const [waterGoalOverrideMl, setWaterGoalOverrideMl] = useState<number | null>(null);
   const [scheduled, setScheduled] = useState<{
+    programPos: ActiveProgramPosition | null;
     routine: Routine | null;
     day: RoutineDay | null;
     weekday: WeekdayKey | null;
-  }>({ routine: null, day: null, weekday: null });
+  }>({ programPos: null, routine: null, day: null, weekday: null });
   const [stats, setStats] = useState({ thisWeek: 0, allTime: 0, streakDays: 0 });
   const [heatmap, setHeatmap] = useState<Record<string, DailyHeatmapStats>>({});
 
@@ -85,7 +87,7 @@ export function TodayTab({
     let active = true;
     async function load() {
       const [sched, wk, hyd, rems, hmap] = await Promise.all([
-        getTodayScheduledSession(),
+        getTodayProgramOrRoutine(),
         getWeeklyWorkoutStats(profile.weekStartsOn),
         getHydrationForDate(),
         listReminders(),
@@ -188,11 +190,33 @@ export function TodayTab({
               <Calendar size={16} color={palette.accent} strokeWidth={2.3} />
             )}
           </View>
-          <Text style={styles.heroTag}>
-            {scheduled.weekday ? `${WEEKDAY_LABELS[scheduled.weekday].short} · ` : ''}
-            {scheduled.routine ? scheduled.routine.name.toUpperCase() : 'FREESTYLE'}
+          <Text style={styles.heroTag} numberOfLines={1}>
+            {scheduled.programPos
+              ? `${scheduled.programPos.program.name.toUpperCase()} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
+              : `${scheduled.weekday ? `${WEEKDAY_LABELS[scheduled.weekday].short} · ` : ''}${scheduled.routine ? scheduled.routine.name.toUpperCase() : 'FREESTYLE'}`}
           </Text>
         </View>
+
+        {scheduled.programPos && scheduled.programPos.currentPhase && (
+          <View style={styles.progRailWrap}>
+            <View style={styles.progRailHead}>
+              <Text style={styles.progRailLabel}>
+                Phase {scheduled.programPos.phaseIndex + 1}: {scheduled.programPos.currentPhase.phaseName}
+              </Text>
+              <Text style={styles.progRailMeta}>
+                {scheduled.programPos.currentPhase.repRangeHint} · {scheduled.programPos.currentPhase.targetRir}
+              </Text>
+            </View>
+            <View style={styles.progRailTrack}>
+              <View
+                style={[
+                  styles.progRailFill,
+                  { width: `${Math.max(4, scheduled.programPos.progressPct)}%` },
+                ]}
+              />
+            </View>
+          </View>
+        )}
 
         {scheduled.routine && scheduled.day ? (
           <>
@@ -476,6 +500,36 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.monoBold,
       fontSize: 10.5,
       letterSpacing: 0.7,
+    },
+    progRailWrap: {
+      gap: 5,
+    },
+    progRailHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    progRailLabel: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12,
+    },
+    progRailMeta: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10.5,
+    },
+    progRailTrack: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.bgElevated,
+      overflow: 'hidden',
+    },
+    progRailFill: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.accent,
     },
     heroTitle: {
       color: colors.inkPrimary,

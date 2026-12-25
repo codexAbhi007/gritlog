@@ -4,6 +4,20 @@ export type WeekStart = 'monday' | 'sunday';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very' | 'athlete';
 export type FitnessGoal = 'build_muscle' | 'lose_fat' | 'get_stronger' | 'recomp' | 'general';
 export type PacePreset = 'steady' | 'balanced' | 'focused';
+export type ExperienceLevel = 'beginner' | 'intermediate' | 'advanced';
+export type EquipmentAccess = 'full_gym' | 'dumbbells' | 'bodyweight';
+
+export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
+  beginner: 'Beginner (< 1 yr)',
+  intermediate: 'Intermediate (1–3 yrs)',
+  advanced: 'Advanced (3+ yrs)',
+};
+
+export const EQUIPMENT_LABELS: Record<EquipmentAccess, string> = {
+  full_gym: 'Full Gym',
+  dumbbells: 'Dumbbells / Home',
+  bodyweight: 'Bodyweight Only',
+};
 export type HealthLimitation =
   | 'none'
   | 'lower_back'
@@ -76,6 +90,8 @@ export interface OnboardingDraft {
   targetWeight: string; // in active unitSystem
   pace: PacePreset;
   trainingDaysPerWeek: number;
+  experienceLevel?: ExperienceLevel;
+  equipmentAccess?: EquipmentAccess;
   milestoneNote: string; // optional user milestone (e.g. "Bench 100kg", "Run 10K")
 }
 
@@ -111,6 +127,8 @@ export interface UserProfile {
   targetWeightKg: number;
   pace: PacePreset;
   trainingDaysPerWeek: number;
+  experienceLevel?: ExperienceLevel;
+  equipmentAccess?: EquipmentAccess;
   milestoneNote: string;
   homeGym?: string;
   dailyStepsGoal?: number;
@@ -139,6 +157,8 @@ export const INITIAL_DRAFT: OnboardingDraft = {
   targetWeight: '',
   pace: 'balanced',
   trainingDaysPerWeek: 4,
+  experienceLevel: 'beginner',
+  equipmentAccess: 'full_gym',
   milestoneNote: '',
 };
 
@@ -348,6 +368,8 @@ export function buildUserProfile(draft: OnboardingDraft): UserProfile {
     targetWeightKg: round1(targetWeightKg),
     pace: draft.pace,
     trainingDaysPerWeek: draft.trainingDaysPerWeek,
+    experienceLevel: draft.experienceLevel ?? 'beginner',
+    equipmentAccess: draft.equipmentAccess ?? 'full_gym',
     milestoneNote: draft.milestoneNote.trim(),
     homeGym: '',
     dailyStepsGoal: 10000,

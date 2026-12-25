@@ -1,70 +1,139 @@
-import { ArrowRight, CheckCircle2, Droplets, Flame, Target } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { ArrowRight, CheckCircle2, Droplets, Flame, Layers, Target } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button3D } from '../../components/Button3D';
 import { GritSpinner, PulseBars } from '../../components/Loaders';
-import { formatWeight, GOAL_LABELS, type UserProfile } from '../../domain/profile';
+import {
+  EXPERIENCE_LABELS,
+  formatWeight,
+  GOAL_LABELS,
+  type UserProfile,
+} from '../../domain/profile';
+import { buildProgramBlueprint } from '../../domain/programEngine';
+import { generateAndSaveProgram } from '../../storage/programRepository';
 import { fonts, radius, spacing } from '../../theme/tokens';
-import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 
 interface CalibrationScreenProps {
   profile: UserProfile;
   onEnterDashboard: () => void;
 }
 
-const CALIBRATION_MESSAGES = [
-  'Checking baseline body metrics…',
-  'Calculating daily energy & macros…',
-  'Locking your local-first workspace…',
+const CALIBRATION_STEPS = [
+  'Calculating daily energy & macros',
+  'Filtering 897 offline exercises for safety & equipment',
+  'Designing split architecture & weekly volume',
+  'Building periodized phase routines & RIR targets',
+  'Activating your starter program locally',
 ] as const;
 
 export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScreenProps) {
   const { palette: colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [phaseIndex, setPhaseIndex] = useState(0);
+  const [stageMessage, setStageMessage] = useState<string>(CALIBRATION_STEPS[0]);
   const [ready, setReady] = useState(false);
+  const hasRunRef = useRef(false);
+
+  const blueprint = buildProgramBlueprint({
+    goal: profile.goal,
+    experience: profile.experienceLevel ?? 'beginner',
+    equipment: profile.equipmentAccess ?? 'full_gym',
+    daysPerWeek: profile.trainingDaysPerWeek,
+    gender: profile.gender,
+    focusAreas: profile.focusAreas ?? [],
+    healthLimitations: (profile.healthLimitations ?? []).filter((l) => l !== 'none'),
+  });
 
   useEffect(() => {
-    const t1 = setTimeout(() => setPhaseIndex(1), 650);
-    const t2 = setTimeout(() => setPhaseIndex(2), 1300);
-    const t3 = setTimeout(() => setReady(true), 2000);
+    if (hasRunRef.current) return;
+    hasRunRef.current = true;
+    let active = true;
+    async function runEngine() {
+      await new Promise((r) => setTimeout(r, 550));
+      if (!active) return;
+      setPhaseIndex(1);
+      setStageMessage(CALIBRATION_STEPS[1]);
+
+      try {
+        await generateAndSaveProgram(
+          {
+            goal: profile.goal,
+            experience: profile.experienceLevel ?? 'beginner',
+            equipment: profile.equipmentAccess ?? 'full_gym',
+            daysPerWeek: profile.trainingDaysPerWeek,
+            gender: profile.gender,
+            focusAreas: profile.focusAreas ?? [],
+            healthLimitations: (profile.healthLimitations ?? []).filter((l) => l !== 'none'),
+          },
+          {
+            activate: true,
+            onStage: (msg) => {
+              if (!active) return;
+              setStageMessage(msg);
+              if (msg.toLowerCase().includes('split')) setPhaseIndex(2);
+              else if (msg.toLowerCase().includes('phase')) setPhaseIndex(3);
+              else if (msg.toLowerCase().includes('activat')) setPhaseIndex(4);
+            },
+          },
+        );
+      } catch {
+        // Non-fatal: dashboard still loads even if program seed is skipped
+      }
+
+      await new Promise((r) => setTimeout(r, 600));
+      if (!active) return;
+      setPhaseIndex(2);
+      setStageMessage(CALIBRATION_STEPS[2]);
+      await new Promise((r) => setTimeout(r, 480));
+      if (!active) return;
+      setPhaseIndex(3);
+      setStageMessage(CALIBRATION_STEPS[3]);
+      await new Promise((r) => setTimeout(r, 480));
+      if (!active) return;
+      setPhaseIndex(4);
+      setStageMessage(CALIBRATION_STEPS[4]);
+      await new Promise((r) => setTimeout(r, 420));
+      if (!active) return;
+      setReady(true);
+    }
+
+    void runEngine();
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
+      active = false;
     };
-  }, []);
+  }, [profile]);
 
   if (!ready) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingWrap}>
-          <GritSpinner size={96} />
+          <GritSpinner size={96} color={colors.accent} />
           <View style={styles.loadingTextBlock}>
-            <Text style={styles.loadingTitle}>Setting up your plan</Text>
+            <Text style={styles.loadingTitle}>Building your program</Text>
             <Animated.Text
-              key={phaseIndex}
+              key={stageMessage}
               entering={FadeIn.duration(220)}
               style={styles.loadingSub}
             >
-              {CALIBRATION_MESSAGES[phaseIndex]}
+              {stageMessage}
             </Animated.Text>
           </View>
-          <PulseBars />
+          <PulseBars color={colors.accent} />
 
           <View style={styles.checkList}>
-            {CALIBRATION_MESSAGES.map((msg, idx) => (
+            {CALIBRATION_STEPS.map((msg, idx) => (
               <View key={msg} style={styles.checkRow}>
                 <CheckCircle2
                   size={16}
                   strokeWidth={2.4}
-                  color={idx <= phaseIndex ? colors.accentVolt : colors.inkMuted}
+                  color={idx <= phaseIndex ? colors.accent : colors.inkMuted}
                 />
                 <Text style={[styles.checkText, idx <= phaseIndex && styles.checkTextActive]}>
-                  {msg.replace('…', '')}
+                  {msg}
                 </Text>
               </View>
             ))}
@@ -141,6 +210,40 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
             <Droplets size={18} color={colors.hydration} strokeWidth={2.4} />
             <Text style={styles.metaLabel}>HYDRATION</Text>
             <Text style={styles.metaVal}>{(targets.hydrationMl / 1000).toFixed(1)} L</Text>
+          </View>
+        </Animated.View>
+
+        <Animated.View
+          entering={FadeInUp.delay(220).springify().mass(0.85).damping(16)}
+          style={styles.milestoneCard}
+        >
+          <View style={styles.heroTop}>
+            <Layers size={15} color={colors.accent} strokeWidth={2.3} />
+            <Text style={styles.milestoneTag}>ACTIVE PROGRAM GENERATED</Text>
+          </View>
+          <Text style={styles.milestoneText}>{blueprint.programName}</Text>
+          <Text style={styles.programMeta}>
+            {EXPERIENCE_LABELS[profile.experienceLevel ?? 'beginner'].split(' ')[0]} ·{' '}
+            {blueprint.phases.reduce((a, p) => a + p.durationWeeks, 0)} weeks ·{' '}
+            {blueprint.phases.length} phases
+          </Text>
+          <View style={styles.phasePreviewRow}>
+            {blueprint.phases.map((ph) => (
+              <View
+                key={ph.phaseName}
+                style={[
+                  styles.phasePreviewPill,
+                  {
+                    backgroundColor: withAlpha(colors.accent, 0.12),
+                    borderColor: withAlpha(colors.accent, 0.35),
+                  },
+                ]}
+              >
+                <Text style={styles.phasePreviewText}>
+                  {ph.phaseName} · {ph.durationWeeks}w
+                </Text>
+              </View>
+            ))}
           </View>
         </Animated.View>
 
@@ -370,6 +473,28 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     color: colors.inkPrimary,
     fontFamily: fonts.bodySemiBold,
     fontSize: 15,
+  },
+  programMeta: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.monoMedium,
+    fontSize: 11.5,
+  },
+  phasePreviewRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
+  },
+  phasePreviewPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  phasePreviewText: {
+    color: colors.accent,
+    fontFamily: fonts.monoMedium,
+    fontSize: 10.5,
   },
   footer: {
     paddingHorizontal: spacing.lg,

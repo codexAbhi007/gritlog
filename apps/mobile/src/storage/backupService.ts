@@ -19,7 +19,7 @@ export interface BackupSummaryCounts {
 export interface BackupPayload {
   format: 'gritlog-backup';
   schemaVersion: 1;
-  dbVersion: 6;
+  dbVersion: 7;
   exportedAtUtc: string;
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
@@ -29,6 +29,8 @@ export interface BackupPayload {
     routines: Record<string, unknown>[];
     routineDays: Record<string, unknown>[];
     routineExercises: Record<string, unknown>[];
+    programs?: Record<string, unknown>[];
+    programPhases?: Record<string, unknown>[];
     workoutSessions: Record<string, unknown>[];
     exerciseLogs: Record<string, unknown>[];
     reminders?: Record<string, unknown>[];
@@ -62,7 +64,7 @@ export async function exportFullBackup(): Promise<{
   counts: BackupSummaryCounts & { logs: number };
 }> {
   const db = await getDatabase();
-  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, totalExRow] =
+  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, programs, programPhases, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, totalExRow] =
     await Promise.all([
       loadProfile(),
       AsyncStorage.getItem(THEME_STORAGE_KEY),
@@ -72,6 +74,8 @@ export async function exportFullBackup(): Promise<{
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM routines'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM routine_days'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM routine_exercises'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM programs'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM program_phases'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM workout_sessions'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM exercise_logs'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM reminders'),
@@ -106,7 +110,7 @@ export async function exportFullBackup(): Promise<{
   const payload: BackupPayload = {
     format: 'gritlog-backup',
     schemaVersion: 1,
-    dbVersion: 6,
+    dbVersion: 7,
     exportedAtUtc: new Date().toISOString(),
     counts,
     profile,
@@ -116,6 +120,8 @@ export async function exportFullBackup(): Promise<{
       routines,
       routineDays,
       routineExercises,
+      programs,
+      programPhases,
       workoutSessions,
       exerciseLogs,
       reminders,
@@ -192,6 +198,8 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
     await db.execAsync(`
       DELETE FROM exercise_logs;
       DELETE FROM workout_sessions;
+      DELETE FROM program_phases;
+      DELETE FROM programs;
       DELETE FROM routine_exercises;
       DELETE FROM routine_days;
       DELETE FROM routines;
@@ -463,6 +471,55 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
         ],
       );
     }
+    // 10. Programs & Program Phases (optional in older v4–v6 backups)
+    for (const p of data.programs ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO programs (
+          id, name, description, is_active, source, goal, experience_level,
+          equipment_access, days_per_week, start_local_date, total_weeks,
+          version, sync_status, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(p.id),
+          String(p.name ?? 'Program'),
+          (p.description as string | null) ?? null,
+          Number(p.is_active ?? 0),
+          String(p.source ?? 'engine'),
+          String(p.goal ?? 'build_muscle'),
+          String(p.experience_level ?? 'beginner'),
+          String(p.equipment_access ?? 'full_gym'),
+          Number(p.days_per_week ?? 4),
+          String(p.start_local_date ?? new Date().toISOString().slice(0, 10)),
+          Number(p.total_weeks ?? 8),
+          Number(p.version ?? 1),
+          String(p.sync_status ?? 'local_only'),
+          String(p.created_at ?? new Date().toISOString()),
+          String(p.updated_at ?? new Date().toISOString()),
+          (p.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
+
+    for (const ph of data.programPhases ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO program_phases (
+          id, program_id, routine_id, phase_name, phase_order, duration_weeks,
+          target_rir, volume_multiplier, rep_range_hint, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(ph.id),
+          String(ph.program_id),
+          String(ph.routine_id),
+          String(ph.phase_name ?? 'Phase'),
+          Number(ph.phase_order ?? 0),
+          Number(ph.duration_weeks ?? 4),
+          (ph.target_rir as string | null) ?? '1–2 RIR',
+          Number(ph.volume_multiplier ?? 1),
+          (ph.rep_range_hint as string | null) ?? '8–12',
+          (ph.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
   });
 
   if (payload.profile) {
@@ -481,6 +538,8 @@ export async function resetAllUserData(): Promise<void> {
     await db.execAsync(`
       DELETE FROM exercise_logs;
       DELETE FROM workout_sessions;
+      DELETE FROM program_phases;
+      DELETE FROM programs;
       DELETE FROM routine_exercises;
       DELETE FROM routine_days;
       DELETE FROM routines;
