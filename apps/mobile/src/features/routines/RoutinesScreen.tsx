@@ -3,7 +3,7 @@ import {
   Calendar,
   ChevronRight,
   Edit3,
-  Info,
+  HelpCircle,
   Layers,
   Plus,
   Timer,
@@ -167,7 +167,7 @@ export function RoutinesScreen({
             style={styles.infoBtn}
             accessibilityLabel="Gym and routine guide"
           >
-            <Info size={19} color={colors.accentVolt} strokeWidth={2.4} />
+            <HelpCircle size={19} color={colors.accentVolt} strokeWidth={2.3} />
           </Pressable>
           <Pressable
             onPress={() => {

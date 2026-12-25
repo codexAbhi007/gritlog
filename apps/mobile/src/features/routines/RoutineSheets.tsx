@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   HelpCircle,
   Link2,
   RefreshCw,
@@ -468,6 +469,93 @@ export function ExerciseNoteSheet({
   );
 }
 
+interface ScheduleDaySheetProps {
+  visible: boolean;
+  weekdayFull: string;
+  selectedDayId: string | null;
+  days: { id: string; title: string; focusAreas: string }[];
+  onSelect: (dayId: string | null) => void;
+  onClose: () => void;
+}
+
+export function ScheduleDaySheet({
+  visible,
+  weekdayFull,
+  selectedDayId,
+  days,
+  onSelect,
+  onClose,
+}: ScheduleDaySheetProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={() => {}}>
+          <View style={styles.handle} />
+          <Text style={styles.sheetTitle}>Assign {weekdayFull}</Text>
+
+          <View style={styles.list}>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                onSelect(null);
+                onClose();
+              }}
+              style={[styles.rowBtn, !selectedDayId && { backgroundColor: colors.bgElevated }]}
+            >
+              <Text
+                style={[
+                  styles.rowTitle,
+                  !selectedDayId && { color: colors.inkPrimary, fontFamily: fonts.bodyBold },
+                ]}
+              >
+                Rest Day
+              </Text>
+              {!selectedDayId && (
+                <Check size={18} color={colors.inkSecondary} strokeWidth={2.6} />
+              )}
+            </Pressable>
+
+            {days.map((d) => {
+              const active = selectedDayId === d.id;
+              return (
+                <Pressable
+                  key={d.id}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    onSelect(d.id);
+                    onClose();
+                  }}
+                  style={[styles.rowBtn, active && { backgroundColor: colors.accentVoltSoft }]}
+                >
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Text
+                      style={[
+                        styles.rowTitle,
+                        active && { color: colors.accentVolt, fontFamily: fonts.bodyBold },
+                      ]}
+                    >
+                      {d.title}
+                    </Text>
+                    {d.focusAreas ? (
+                      <Text style={styles.schedOptionSub} numberOfLines={1}>
+                        {d.focusAreas}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {active && <Check size={18} color={colors.accentVolt} strokeWidth={2.6} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     backdrop: {
@@ -667,5 +755,10 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.error,
       fontFamily: fonts.bodyBold,
       fontSize: 14,
+    },
+    schedOptionSub: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12,
     },
   });

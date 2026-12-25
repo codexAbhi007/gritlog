@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import {
   Check,
+  ChevronDown,
   Clock,
   Link2,
   Plus,
@@ -360,16 +361,6 @@ export function ActiveWorkoutModal({
                           </View>
                         )}
                       </View>
-                      {meta.needsLoad && block.exercise.isPinLoaded && (
-                        <Pressable
-                          onPress={() => toggleBlockLoadMode(bIdx)}
-                          style={styles.modeChip}
-                        >
-                          <Text style={styles.modeChipText}>
-                            {curMode === 'pin' ? 'PIN #' : weightUnit}
-                          </Text>
-                        </Pressable>
-                      )}
                       <Pressable
                         onPress={() => setBlocks((p) => p.filter((_, i) => i !== bIdx))}
                         hitSlop={6}
@@ -386,11 +377,22 @@ export function ActiveWorkoutModal({
 
                     <View style={styles.colHead}>
                       <Text style={[styles.colLbl, { width: 24 }]}>#</Text>
-                      {meta.needsLoad && (
-                        <Text style={[styles.colLbl, { flex: 1 }]}>
-                          {curMode === 'pin' ? 'PIN' : weightUnit}
-                        </Text>
-                      )}
+                      {meta.needsLoad &&
+                        (block.exercise.isPinLoaded ? (
+                          <Pressable
+                            onPress={() => toggleBlockLoadMode(bIdx)}
+                            style={styles.colToggle}
+                          >
+                            <Text style={styles.colToggleText}>
+                              {curMode === 'pin' ? 'PIN' : weightUnit}
+                            </Text>
+                            <ChevronDown size={11} color={colors.accentVolt} strokeWidth={2.6} />
+                          </Pressable>
+                        ) : (
+                          <Text style={[styles.colLbl, { flex: 1, textAlign: 'center' }]}>
+                            {weightUnit}
+                          </Text>
+                        ))}
                       {meta.needsReps && (
                         <Text style={[styles.colLbl, { flex: 1 }]}>REPS</Text>
                       )}
@@ -683,6 +685,20 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     fontFamily: fonts.monoBold,
     fontSize: 9.5,
     letterSpacing: 0.7,
+  },
+  colToggle: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 2,
+  },
+  colToggleText: {
+    color: colors.accentVolt,
+    fontFamily: fonts.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.6,
   },
   setRow: {
     flexDirection: 'row',

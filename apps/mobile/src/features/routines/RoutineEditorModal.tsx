@@ -4,7 +4,6 @@ import {
   ChevronDown,
   Dumbbell,
   FileText,
-  Info,
   Link2,
   MoreVertical,
   Plus,
@@ -40,17 +39,18 @@ import {
   type PlannedSet,
   type Routine,
   type SetType,
+  type WeekdayKey,
   type WeeklySchedule,
 } from '../../domain/routine';
 import type { SaveRoutineInput } from '../../storage/routineRepository';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { ExercisePickerModal } from './ExercisePickerModal';
-import { GymGuideModal } from './GymGuideModal';
 import {
   CustomRestSheet,
   ExerciseNoteSheet,
   ExerciseOptionsSheet,
+  ScheduleDaySheet,
   SetTypeSheet,
 } from './RoutineSheets';
 
@@ -109,11 +109,11 @@ export function RoutineEditorModal({
   // Modals & sheets
   const [pickerOpen, setPickerOpen] = useState(false);
   const [replacingExIdx, setReplacingExIdx] = useState<number | null>(null);
-  const [guideOpen, setGuideOpen] = useState(false);
   const [setTypeTarget, setSetTypeTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const [exOptionsIdx, setExOptionsIdx] = useState<number | null>(null);
   const [restSheetIdx, setRestSheetIdx] = useState<number | null>(null);
   const [noteSheetIdx, setNoteSheetIdx] = useState<number | null>(null);
+  const [schedulePickerWk, setSchedulePickerWk] = useState<WeekdayKey | null>(null);
 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -121,7 +121,6 @@ export function RoutineEditorModal({
   const weekOrder = getWeekdayOrder(weekStartsOn);
   const weightUnit = units === 'imperial' ? 'LB' : 'KG';
   const universalDefaultSetsSec = restEnabled ? parseInt(restSetsInput, 10) || 0 : 0;
-  const universalDefaultExSec = restEnabled ? parseInt(restExInput, 10) || 0 : 0;
 
   useEffect(() => {
     if (!visible) return;
@@ -133,6 +132,7 @@ export function RoutineEditorModal({
     setExOptionsIdx(null);
     setRestSheetIdx(null);
     setNoteSheetIdx(null);
+    setSchedulePickerWk(null);
 
     const rangeInit: Record<string, boolean> = {};
     if (editingRoutine) {
@@ -445,21 +445,9 @@ export function RoutineEditorModal({
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>{editingRoutine ? 'Edit Routine' : 'Create Routine'}</Text>
-            <View style={styles.headerActions}>
-              <Pressable
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setGuideOpen(true);
-                }}
-                style={styles.iconBtn}
-                accessibilityLabel="Gym and routine guide"
-              >
-                <Info size={18} color={colors.accentVolt} strokeWidth={2.4} />
-              </Pressable>
-              <Pressable onPress={onClose} style={styles.iconBtn} accessibilityLabel="Close">
-                <X size={18} color={colors.inkSecondary} strokeWidth={2.5} />
-              </Pressable>
-            </View>
+            <Pressable onPress={onClose} style={styles.iconBtn} accessibilityLabel="Close">
+              <X size={18} color={colors.inkSecondary} strokeWidth={2.5} />
+            </Pressable>
           </View>
 
           <ScrollView
@@ -512,14 +500,7 @@ export function RoutineEditorModal({
                     color={restEnabled ? colors.accentVolt : colors.inkSecondary}
                     strokeWidth={2.4}
                   />
-                  <View>
-                    <Text style={styles.activeLabel}>Universal Rest Timer</Text>
-                    <Text style={styles.restSub}>
-                      {restEnabled
-                        ? `Sets: ${formatRestLabel(universalDefaultSetsSec)} · Exercises: ${formatRestLabel(universalDefaultExSec)}`
-                        : 'OFF (0s default) — override per exercise anytime'}
-                    </Text>
-                  </View>
+                  <Text style={styles.activeLabel}>Universal Rest Timer</Text>
                 </View>
                 <Switch
                   value={restEnabled}
@@ -779,33 +760,6 @@ export function RoutineEditorModal({
                                   Note
                                 </Text>
                               </Pressable>
-
-                              {meta.needsLoad && item.exercise.isPinLoaded && (
-                                <View style={styles.loadSwitch}>
-                                  {(['weight', 'pin'] as const).map((m) => {
-                                    const active = curLoadMode === m;
-                                    return (
-                                      <Pressable
-                                        key={m}
-                                        onPress={() => toggleExerciseLoadMode(exIdx, m)}
-                                        style={[
-                                          styles.loadSwitchBtn,
-                                          active && styles.loadSwitchBtnActive,
-                                        ]}
-                                      >
-                                        <Text
-                                          style={[
-                                            styles.loadSwitchText,
-                                            active && styles.loadSwitchTextActive,
-                                          ]}
-                                        >
-                                          {m === 'pin' ? 'PIN' : weightUnit}
-                                        </Text>
-                                      </Pressable>
-                                    );
-                                  })}
-                                </View>
-                              )}
                             </View>
 
                             {item.notes.length > 0 && (
@@ -819,11 +773,33 @@ export function RoutineEditorModal({
                               <Text style={[styles.setColLbl, { width: 32, textAlign: 'center' }]}>
                                 SET
                               </Text>
-                              {meta.needsLoad && (
-                                <Text style={[styles.setColLbl, { flex: 1, textAlign: 'center' }]}>
-                                  {curLoadMode === 'pin' ? 'PIN' : weightUnit}
-                                </Text>
-                              )}
+                              {meta.needsLoad &&
+                                (item.exercise.isPinLoaded ? (
+                                  <Pressable
+                                    onPress={() =>
+                                      toggleExerciseLoadMode(
+                                        exIdx,
+                                        curLoadMode === 'pin' ? 'weight' : 'pin',
+                                      )
+                                    }
+                                    style={styles.loadHeaderToggle}
+                                  >
+                                    <Text style={styles.repHeaderToggleText}>
+                                      {curLoadMode === 'pin' ? 'PIN' : weightUnit}
+                                    </Text>
+                                    <ChevronDown
+                                      size={11}
+                                      color={colors.accentVolt}
+                                      strokeWidth={2.6}
+                                    />
+                                  </Pressable>
+                                ) : (
+                                  <Text
+                                    style={[styles.setColLbl, { flex: 1, textAlign: 'center' }]}
+                                  >
+                                    {weightUnit}
+                                  </Text>
+                                ))}
                               {meta.needsReps && (
                                 <Pressable
                                   onPress={() => toggleRepRange(exIdx)}
@@ -973,70 +949,70 @@ export function RoutineEditorModal({
                 )}
               </View>
             ) : (
-              /* Weekly Assignment Tab */
-              <View style={styles.scheduleList}>
-                {weekOrder.map((wk) => {
-                  const assignedId = weeklySchedule[wk] ?? null;
-                  return (
-                    <View key={wk} style={styles.schedCard}>
-                      <View style={styles.schedHead}>
-                        <Text style={styles.schedDay}>{WEEKDAY_LABELS[wk].full}</Text>
-                        <Text
-                          style={[
-                            styles.schedStatus,
-                            assignedId ? { color: colors.accentVolt } : { color: colors.inkMuted },
-                          ]}
-                        >
-                          {assignedId ? 'WORKOUT' : 'REST'}
-                        </Text>
-                      </View>
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.schedChoices}
+              /* Compact Weekly Schedule Table (Tap row to assign) */
+              <View style={styles.scheduleWrap}>
+                <Text style={styles.schedSummary}>
+                  {weekOrder.filter((wk) => Boolean(weeklySchedule[wk])).length} training ·{' '}
+                  {weekOrder.filter((wk) => !weeklySchedule[wk]).length} rest
+                </Text>
+
+                <View style={styles.schedTable}>
+                  {weekOrder.map((wk, i) => {
+                    const assignedId = weeklySchedule[wk] ?? null;
+                    const assignedDay = assignedId
+                      ? days.find((d) => d.id === assignedId) ?? null
+                      : null;
+                    const isLast = i === weekOrder.length - 1;
+                    return (
+                      <Pressable
+                        key={wk}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setSchedulePickerWk(wk);
+                        }}
+                        style={[styles.schedRow, !isLast && styles.schedRowBorder]}
                       >
-                        <Pressable
-                          onPress={() => {
-                            void Haptics.selectionAsync();
-                            setWeeklySchedule((prev) => ({ ...prev, [wk]: null }));
-                          }}
-                          style={[styles.schedPill, !assignedId && styles.schedPillRest]}
+                        <View
+                          style={[
+                            styles.schedWkBadge,
+                            assignedDay && styles.schedWkBadgeActive,
+                          ]}
                         >
                           <Text
                             style={[
-                              styles.schedPillText,
-                              !assignedId && { color: colors.inkPrimary },
+                              styles.schedWkBadgeText,
+                              assignedDay && { color: colors.accentVolt },
                             ]}
                           >
-                            Rest
+                            {WEEKDAY_LABELS[wk].short}
                           </Text>
-                        </Pressable>
-                        {days.map((d) => {
-                          const active = assignedId === d.id;
-                          return (
-                            <Pressable
-                              key={d.id}
-                              onPress={() => {
-                                void Haptics.selectionAsync();
-                                setWeeklySchedule((prev) => ({ ...prev, [wk]: d.id }));
-                              }}
-                              style={[styles.schedPill, active && styles.schedPillActive]}
-                            >
-                              <Text
-                                style={[
-                                  styles.schedPillText,
-                                  active && { color: colors.accentVoltInk },
-                                ]}
-                              >
-                                {d.title}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </ScrollView>
-                    </View>
-                  );
-                })}
+                        </View>
+                        <Text style={styles.schedDay}>{WEEKDAY_LABELS[wk].full}</Text>
+                        <View
+                          style={[
+                            styles.schedValuePill,
+                            assignedDay && styles.schedValuePillActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.schedValueText,
+                              assignedDay && { color: colors.accentVoltInk },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {assignedDay ? assignedDay.title : 'Rest'}
+                          </Text>
+                          <ChevronDown
+                            size={13}
+                            color={assignedDay ? colors.accentVoltInk : colors.inkMuted}
+                            strokeWidth={2.5}
+                          />
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
             )}
           </ScrollView>
@@ -1124,8 +1100,19 @@ export function RoutineEditorModal({
         />
       )}
 
-      {/* Built-in Gym & Routine Guide */}
-      <GymGuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
+      {/* Weekly Schedule Day Picker Sheet */}
+      {schedulePickerWk && (
+        <ScheduleDaySheet
+          visible
+          weekdayFull={WEEKDAY_LABELS[schedulePickerWk].full}
+          selectedDayId={weeklySchedule[schedulePickerWk] ?? null}
+          days={days}
+          onSelect={(dayId) =>
+            setWeeklySchedule((prev) => ({ ...prev, [schedulePickerWk]: dayId }))
+          }
+          onClose={() => setSchedulePickerWk(null)}
+        />
+      )}
     </Modal>
   );
 }
@@ -1504,6 +1491,14 @@ const makeStyles = (colors: ThemePalette) =>
       fontSize: 9.5,
       letterSpacing: 0.7,
     },
+    loadHeaderToggle: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 3,
+      paddingVertical: 2,
+    },
     repHeaderToggle: {
       flex: 1.25,
       flexDirection: 'row',
@@ -1592,36 +1587,63 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.bodyBold,
       fontSize: 12.5,
     },
-    scheduleList: {
+    scheduleWrap: {
       gap: 10,
     },
-    schedCard: {
+    schedSummary: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 11,
+      letterSpacing: 0.4,
+    },
+    schedTable: {
       backgroundColor: colors.bgSurface,
       borderWidth: 1.5,
       borderColor: colors.borderSubtle,
       borderRadius: radius.md,
-      padding: 12,
-      gap: 9,
+      overflow: 'hidden',
     },
-    schedHead: {
+    schedRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+    },
+    schedRowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    schedWkBadge: {
+      width: 44,
+      paddingVertical: 4,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
       alignItems: 'center',
     },
-    schedDay: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodyBold,
-      fontSize: 14,
+    schedWkBadgeActive: {
+      backgroundColor: colors.accentVoltSoft,
+      borderColor: colors.accentVolt,
     },
-    schedStatus: {
+    schedWkBadgeText: {
+      color: colors.inkMuted,
       fontFamily: fonts.monoBold,
-      fontSize: 10,
-      letterSpacing: 0.8,
+      fontSize: 10.5,
+      letterSpacing: 0.4,
     },
-    schedChoices: {
-      gap: 6,
+    schedDay: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14.5,
     },
-    schedPill: {
+    schedValuePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      maxWidth: 150,
       paddingHorizontal: 12,
       paddingVertical: 7,
       borderRadius: radius.pill,
@@ -1629,17 +1651,15 @@ const makeStyles = (colors: ThemePalette) =>
       borderWidth: 1,
       borderColor: colors.borderSubtle,
     },
-    schedPillRest: {
-      borderColor: colors.borderStrong,
-    },
-    schedPillActive: {
+    schedValuePillActive: {
       backgroundColor: colors.accentVolt,
       borderColor: colors.accentVolt,
     },
-    schedPillText: {
-      color: colors.inkSecondary,
+    schedValueText: {
+      flexShrink: 1,
+      color: colors.inkMuted,
       fontFamily: fonts.bodyBold,
-      fontSize: 12,
+      fontSize: 12.5,
     },
     footer: {
       flexDirection: 'row',
