@@ -20,7 +20,6 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
-  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -172,16 +171,11 @@ export function MainShell({
           style={[
             styles.settingsBtn,
             { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
-            profile.avatarUri ? { overflow: 'hidden', borderColor: palette.accent } : undefined,
           ]}
           accessibilityRole="button"
           accessibilityLabel="Open settings"
         >
-          {profile.avatarUri ? (
-            <Image source={{ uri: profile.avatarUri }} style={styles.headerAvatar} />
-          ) : (
-            <Settings size={19} strokeWidth={2.3} color={palette.inkPrimary} />
-          )}
+          <Settings size={19} strokeWidth={2.3} color={palette.inkPrimary} />
         </Pressable>
       </View>
 
