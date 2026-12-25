@@ -8,7 +8,8 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { colors, fonts, radius, springConfigs } from '../theme/tokens';
+import { fonts, radius, springConfigs } from '../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../theme/ThemeContext';
 
 interface SelectCard3DProps {
   title: string;
@@ -35,6 +36,8 @@ export function SelectCard3D({
   compact = false,
   style,
 }: SelectCard3DProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -98,7 +101,7 @@ export function SelectCard3D({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   face: {
     flexDirection: 'row',
     alignItems: 'center',

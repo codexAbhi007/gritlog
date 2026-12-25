@@ -24,7 +24,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button3D } from '../../components/Button3D';
 import { CarouselDots } from '../../components/ProgressChrome';
-import { colors, fonts, spacing, springConfigs } from '../../theme/tokens';
+import { fonts, spacing, springConfigs } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const ART_SIZE = Math.min(SCREEN_WIDTH * 0.78, 320);
@@ -69,6 +70,8 @@ interface WelcomeScreenProps {
 }
 
 export function WelcomeScreen({ onGetStarted, hasDraft = false }: WelcomeScreenProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [index, setIndex] = useState(0);
   const floatY = useSharedValue(0);
   const isLast = index === SLIDES.length - 1;
@@ -153,7 +156,7 @@ export function WelcomeScreen({ onGetStarted, hasDraft = false }: WelcomeScreenP
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgCanvas,

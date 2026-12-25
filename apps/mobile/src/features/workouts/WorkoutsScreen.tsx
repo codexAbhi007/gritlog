@@ -35,7 +35,8 @@ import {
   listWorkoutSessions,
   softDeleteWorkoutSession,
 } from '../../storage/routineRepository';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 
 interface WorkoutsScreenProps {
   units: UnitSystem;
@@ -50,6 +51,8 @@ export function WorkoutsScreen({
   onStartEmptyWorkout,
   onDataChanged,
 }: WorkoutsScreenProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [search, setSearch] = useState('');
   const [sessions, setSessions] = useState<WorkoutSessionSummary[]>([]);
   const [detail, setDetail] = useState<WorkoutSessionDetail | null>(null);
@@ -239,7 +242,7 @@ function formatSessionLog(log: WorkoutSessionDetail['logs'][number], units: Unit
   return parts.join(' × ') || 'Completed';
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.bgCanvas,

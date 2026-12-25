@@ -5,7 +5,8 @@ import { SelectCard3D } from '../../../components/SelectCard3D';
 import { TextField } from '../../../components/TextField';
 import type { OnboardingDraft, PacePreset } from '../../../domain/profile';
 import type { StepErrors } from '../../../domain/validation';
-import { colors, fonts, radius } from '../../../theme/tokens';
+import { fonts, radius } from '../../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../../theme/ThemeContext';
 
 interface StepProps {
   draft: OnboardingDraft;
@@ -26,6 +27,8 @@ const cleanDecimal = (v: string) => {
 };
 
 export function StepTargets({ draft, errors, updateDraft }: StepProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const isMetric = draft.unitSystem === 'metric';
 
   return (
@@ -100,7 +103,7 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   root: {
     gap: 20,
     paddingTop: 6,

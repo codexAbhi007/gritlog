@@ -25,7 +25,8 @@ import {
   type LoadMode,
   type TrackingType,
 } from '../../domain/exercise';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 
 interface ExerciseFormModalProps {
   visible: boolean;
@@ -40,6 +41,8 @@ export function ExerciseFormModal({
   onClose,
   onSave,
 }: ExerciseFormModalProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [name, setName] = useState('');
   const [muscleGroup, setMuscleGroup] = useState<ExerciseMuscleGroup>('chest');
   const [trackingType, setTrackingType] = useState<TrackingType>('weight_reps');
@@ -321,7 +324,7 @@ export function ExerciseFormModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.72)',

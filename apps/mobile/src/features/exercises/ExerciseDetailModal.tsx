@@ -27,7 +27,8 @@ import {
   TRACKING_META_MAP,
   type Exercise,
 } from '../../domain/exercise';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 
 interface ExerciseDetailModalProps {
   exercise: Exercise | null;
@@ -42,6 +43,8 @@ export function ExerciseDetailModal({
   onEdit,
   onDelete,
 }: ExerciseDetailModalProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   if (!exercise) return null;
 
   const trackingLabel = TRACKING_META_MAP[exercise.trackingType]?.label ?? exercise.trackingType;
@@ -184,6 +187,8 @@ export function ExerciseDetailModal({
 }
 
 function ExercisePhotoCard({ uri, caption }: { uri: string; caption: string }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -221,6 +226,8 @@ function Chip({
   accent?: boolean;
   pin?: boolean;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <View
       style={[
@@ -243,7 +250,7 @@ function Chip({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.72)',

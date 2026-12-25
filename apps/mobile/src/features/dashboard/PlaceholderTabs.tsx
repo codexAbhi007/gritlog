@@ -19,8 +19,8 @@ import {
   HEALTH_LIMITATION_LABELS,
   type UserProfile,
 } from '../../domain/profile';
-import { useTheme } from '../../theme/ThemeContext';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { fonts, radius, spacing } from '../../theme/tokens';
 import { ThemePickerSection } from '../settings/ThemePickerSection';
 
 function ComingSoonModule({
@@ -38,6 +38,8 @@ function ComingSoonModule({
   accent: string;
   bullets: string[];
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
       <Animated.View entering={FadeInDown.duration(340)} style={styles.emptyCard}>
@@ -62,6 +64,8 @@ function ComingSoonModule({
 }
 
 export function TrainTab() {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <ComingSoonModule
       icon={Dumbbell}
@@ -80,6 +84,8 @@ export function TrainTab() {
 }
 
 export function FuelTab() {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <ComingSoonModule
       icon={Utensils}
@@ -98,6 +104,8 @@ export function FuelTab() {
 }
 
 export function ProgressTab() {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <ComingSoonModule
       icon={TrendingUp}
@@ -123,6 +131,8 @@ export function ProfileTab({
   onResetOnboarding: () => void;
 }) {
   const { palette } = useTheme();
+  const colors = palette;
+  const styles = useThemedStyles(makeStyles);
   const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ');
 
   return (
@@ -223,6 +233,8 @@ export function ProfileTab({
 
 function InfoRow({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   const { palette } = useTheme();
+  const colors = palette;
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={[styles.infoRow, { borderBottomColor: palette.borderSubtle }]}>
       <Text style={[styles.infoLabel, { color: palette.inkSecondary }]}>{label}</Text>
@@ -238,7 +250,7 @@ function InfoRow({ label, value, accent = false }: { label: string; value: strin
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   scroll: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

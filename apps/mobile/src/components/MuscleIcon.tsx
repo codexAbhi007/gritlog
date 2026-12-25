@@ -1,7 +1,8 @@
 import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
 import type { FocusArea } from '../domain/profile';
-import { colors, radius } from '../theme/tokens';
+import { radius } from '../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../theme/ThemeContext';
 
 const MUSCLE_IMAGES: Partial<Record<FocusArea, ImageSourcePropType>> = {
   full_body: require('../../assets/muscles/full_body.jpg'),
@@ -25,6 +26,8 @@ export function MuscleIcon({
   size?: number;
   active?: boolean;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const source = MUSCLE_IMAGES[area];
   if (!source) return null;
 
@@ -46,7 +49,7 @@ export function MuscleIcon({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   frame: {
     borderRadius: radius.sm,
     overflow: 'hidden',

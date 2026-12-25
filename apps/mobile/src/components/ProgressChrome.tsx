@@ -7,7 +7,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { colors, radius, springConfigs } from '../theme/tokens';
+import { radius, springConfigs } from '../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../theme/ThemeContext';
 
 /**
  * Top Duolingo-style chunky rounded progress rail with bright highlight stripe.
@@ -19,6 +20,8 @@ export function StepProgressBar({
   currentStep: number;
   totalSteps: number;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const progress = useSharedValue((currentStep + 1) / totalSteps);
 
   useEffect(() => {
@@ -48,6 +51,8 @@ export function CarouselDots({
   currentStep: number;
   totalSteps: number;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.dotsRow} accessibilityLabel={`Step ${currentStep + 1} of ${totalSteps}`}>
       {Array.from({ length: totalSteps }).map((_, idx) => (
@@ -58,6 +63,8 @@ export function CarouselDots({
 }
 
 function Dot({ active, completed }: { active: boolean; completed: boolean }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const width = useSharedValue(active ? 26 : 8);
   const opacity = useSharedValue(active ? 1 : completed ? 0.85 : 0.35);
 
@@ -75,7 +82,7 @@ function Dot({ active, completed }: { active: boolean; completed: boolean }) {
   return <Animated.View style={[styles.dot, dotStyle]} />;
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   track: {
     flex: 1,
     height: 12,

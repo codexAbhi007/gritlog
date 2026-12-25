@@ -28,7 +28,8 @@ import { CarouselDots, StepProgressBar } from '../../components/ProgressChrome';
 import type { OnboardingDraft } from '../../domain/profile';
 import { validateStep, type StepErrors } from '../../domain/validation';
 import { saveDraft } from '../../storage/localProfileStore';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { StepActivity } from './steps/StepActivity';
 import { StepBody } from './steps/StepBody';
 import { StepFocusAreas } from './steps/StepFocusAreas';
@@ -50,6 +51,8 @@ export function OnboardingCarousel({
   onExitToWelcome,
   onCompleteDraft,
 }: OnboardingCarouselProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState<'forward' | 'back'>('forward');
   const [draft, setDraft] = useState<OnboardingDraft>(initialDraft);
@@ -232,7 +235,7 @@ export function OnboardingCarousel({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgCanvas,

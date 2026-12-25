@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
-import { colors } from '../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../theme/ThemeContext';
 
 const BRAND_LOGO = require('../../assets/brand-logo.jpg');
 
@@ -20,11 +20,14 @@ const BRAND_LOGO = require('../../assets/brand-logo.jpg');
  */
 export function GritSpinner({
   size = 84,
-  color = colors.accentVolt,
+  color,
 }: {
   size?: number;
   color?: string;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const ringColor = color ?? colors.accentVolt;
   const rotation = useSharedValue(0);
   const pulse = useSharedValue(1);
 
@@ -70,7 +73,7 @@ export function GritSpinner({
             cx={32}
             cy={32}
             r={28}
-            stroke={color}
+            stroke={ringColor}
             strokeWidth={3.5}
             strokeLinecap="round"
             strokeDasharray="52 124"
@@ -98,18 +101,22 @@ export function GritSpinner({
 /**
  * Clean 4-bar kinetic loading indicator.
  */
-export function PulseBars({ color = colors.accentVolt }: { color?: string }) {
+export function PulseBars({ color }: { color?: string }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const barColor = color ?? colors.accentVolt;
   return (
     <View style={styles.barsRow}>
-      <AnimatedBar delay={0} color={color} />
-      <AnimatedBar delay={110} color={color} />
-      <AnimatedBar delay={220} color={color} />
-      <AnimatedBar delay={330} color={color} />
+      <AnimatedBar delay={0} color={barColor} />
+      <AnimatedBar delay={110} color={barColor} />
+      <AnimatedBar delay={220} color={barColor} />
+      <AnimatedBar delay={330} color={barColor} />
     </View>
   );
 }
 
 function AnimatedBar({ delay, color }: { delay: number; color: string }) {
+  const styles = useThemedStyles(makeStyles);
   const scaleY = useSharedValue(0.35);
 
   useEffect(() => {
@@ -133,7 +140,7 @@ function AnimatedBar({ delay, color }: { delay: number; color: string }) {
   return <Animated.View style={[styles.bar, { backgroundColor: color }, animStyle]} />;
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   spinnerWrap: {
     alignItems: 'center',
     justifyContent: 'center',

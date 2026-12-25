@@ -26,8 +26,8 @@ import {
   getTodayScheduledSession,
   getWeeklyWorkoutStats,
 } from '../../storage/routineRepository';
-import { useTheme } from '../../theme/ThemeContext';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { fonts, radius, spacing } from '../../theme/tokens';
 
 interface TodayTabProps {
   profile: UserProfile;
@@ -50,6 +50,8 @@ export function TodayTab({
   onOpenFuel,
 }: TodayTabProps) {
   const { palette } = useTheme();
+  const colors = palette;
+  const styles = useThemedStyles(makeStyles);
   const [waterGlasses, setWaterGlasses] = useState(0);
   const [scheduled, setScheduled] = useState<{
     routine: Routine | null;
@@ -368,6 +370,8 @@ function MacroBar({
   unit: string;
   color: string;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const pct = target > 0 ? Math.min(100, (current / target) * 100) : 0;
   return (
     <View style={styles.macroRow}>
@@ -385,7 +389,7 @@ function MacroBar({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   scroll: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

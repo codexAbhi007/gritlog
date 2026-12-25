@@ -38,7 +38,8 @@ import {
   type WeeklySchedule,
 } from '../../domain/routine';
 import type { SaveRoutineInput } from '../../storage/routineRepository';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { ExercisePickerModal } from './ExercisePickerModal';
 
 interface DraftExercise {
@@ -73,6 +74,8 @@ export function RoutineEditorModal({
   onClose,
   onSave,
 }: RoutineEditorModalProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(false);
@@ -618,7 +621,7 @@ export function RoutineEditorModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',

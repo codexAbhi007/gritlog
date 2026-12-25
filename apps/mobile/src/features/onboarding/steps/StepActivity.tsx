@@ -11,7 +11,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SelectCard3D } from '../../../components/SelectCard3D';
 import type { ActivityLevel, OnboardingDraft } from '../../../domain/profile';
 import type { StepErrors } from '../../../domain/validation';
-import { colors, fonts } from '../../../theme/tokens';
+import { fonts } from '../../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../../theme/ThemeContext';
 
 interface StepProps {
   draft: OnboardingDraft;
@@ -33,6 +34,8 @@ const ACTIVITY_OPTIONS: {
 ];
 
 export function StepActivity({ draft, errors, updateDraft }: StepProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.root}>
       <Text style={styles.title}>Activity level</Text>
@@ -70,7 +73,7 @@ export function StepActivity({ draft, errors, updateDraft }: StepProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   root: {
     gap: 20,
     paddingTop: 6,

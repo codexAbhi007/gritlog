@@ -37,7 +37,8 @@ import {
   MIN_WORKOUT_DURATION_SECONDS,
   saveCompletedWorkout,
 } from '../../storage/routineRepository';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { ExercisePickerModal } from '../routines/ExercisePickerModal';
 
 interface ActiveWorkoutModalProps {
@@ -57,6 +58,8 @@ export function ActiveWorkoutModal({
   onClose,
   onFinished,
 }: ActiveWorkoutModalProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [title, setTitle] = useState('Workout Session');
   const [startedAtUtc, setStartedAtUtc] = useState('');
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -450,7 +453,7 @@ export function ActiveWorkoutModal({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgCanvas,

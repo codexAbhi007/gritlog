@@ -5,7 +5,8 @@ import { SelectCard3D } from '../../../components/SelectCard3D';
 import { TextField } from '../../../components/TextField';
 import type { Gender, OnboardingDraft } from '../../../domain/profile';
 import type { StepErrors } from '../../../domain/validation';
-import { colors, fonts } from '../../../theme/tokens';
+import { fonts } from '../../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../../theme/ThemeContext';
 
 interface StepProps {
   draft: OnboardingDraft;
@@ -21,6 +22,8 @@ const GENDER_OPTIONS: { value: Gender; label: string }[] = [
 ];
 
 export function StepIdentity({ draft, errors, updateDraft }: StepProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.root}>
       <Text style={styles.title}>About you</Text>
@@ -89,7 +92,7 @@ export function StepIdentity({ draft, errors, updateDraft }: StepProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   root: {
     gap: 20,
     paddingTop: 6,

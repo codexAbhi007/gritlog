@@ -10,7 +10,8 @@ import {
   type WeekStart,
 } from '../../../domain/profile';
 import type { StepErrors } from '../../../domain/validation';
-import { colors, fonts, radius } from '../../../theme/tokens';
+import { fonts, radius } from '../../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../../theme/ThemeContext';
 
 interface StepProps {
   draft: OnboardingDraft;
@@ -26,6 +27,8 @@ const cleanDecimal = (v: string) => {
 };
 
 export function StepBody({ draft, errors, updateDraft, setDraft }: StepProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const isMetric = draft.unitSystem === 'metric';
 
   const handleUnitChange = (unit: UnitSystem) => {
@@ -166,7 +169,7 @@ export function StepBody({ draft, errors, updateDraft, setDraft }: StepProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   root: {
     gap: 20,
     paddingTop: 6,

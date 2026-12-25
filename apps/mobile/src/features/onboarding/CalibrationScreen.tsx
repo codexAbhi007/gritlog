@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { GritSpinner, PulseBars } from '../../components/Loaders';
 import { formatWeight, GOAL_LABELS, type UserProfile } from '../../domain/profile';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 
 interface CalibrationScreenProps {
   profile: UserProfile;
@@ -21,6 +22,8 @@ const CALIBRATION_MESSAGES = [
 ] as const;
 
 export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScreenProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [ready, setReady] = useState(false);
 
@@ -166,7 +169,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgCanvas,

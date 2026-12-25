@@ -22,7 +22,8 @@ import {
   type ExerciseMuscleGroup,
 } from '../../domain/exercise';
 import { queryExercises } from '../../storage/exerciseRepository';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 
 interface ExercisePickerModalProps {
   visible: boolean;
@@ -31,6 +32,8 @@ interface ExercisePickerModalProps {
 }
 
 export function ExercisePickerModal({ visible, onClose, onSelect }: ExercisePickerModalProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [search, setSearch] = useState('');
   const [muscle, setMuscle] = useState<ExerciseMuscleGroup | 'all'>('all');
   const [customOnly, setCustomOnly] = useState(false);
@@ -163,6 +166,8 @@ export function ExercisePickerModal({ visible, onClose, onSelect }: ExercisePick
 }
 
 function PickerThumb({ relPath }: { relPath: string | null }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [failed, setFailed] = useState(false);
   if (!relPath || failed) {
     return (
@@ -192,6 +197,8 @@ function Chip({
   onPress: () => void;
   amber?: boolean;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const accent = amber ? colors.macroCarbs : colors.accentVolt;
   return (
     <Pressable
@@ -206,7 +213,7 @@ function Chip({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',

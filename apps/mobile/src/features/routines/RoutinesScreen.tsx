@@ -40,7 +40,8 @@ import {
   softDeleteRoutine,
   type SaveRoutineInput,
 } from '../../storage/routineRepository';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { RoutineEditorModal } from './RoutineEditorModal';
 
 interface RoutinesScreenProps {
@@ -55,6 +56,8 @@ export function RoutinesScreen({
   weekStartsOn,
   onDataChanged,
 }: RoutinesScreenProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [loading, setLoading] = useState(true);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [viewing, setViewing] = useState<Routine | null>(null);
@@ -486,7 +489,7 @@ export function RoutinesScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.bgCanvas,

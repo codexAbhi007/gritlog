@@ -38,7 +38,8 @@ import {
   softDeleteExercise,
   updateExercise,
 } from '../../storage/exerciseRepository';
-import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { fonts, radius, spacing } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExerciseFormModal } from './ExerciseFormModal';
 
@@ -47,6 +48,8 @@ interface ExercisesScreenProps {
 }
 
 export function ExercisesScreen({ units: _units }: ExercisesScreenProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [initializing, setInitializing] = useState(true);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -287,6 +290,8 @@ export function ExercisesScreen({ units: _units }: ExercisesScreenProps) {
 }
 
 function ExerciseThumb({ relPath }: { relPath: string | null }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -322,6 +327,8 @@ function FilterChip({
   onPress: () => void;
   highlight?: 'amber';
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const accentColor = highlight === 'amber' ? colors.macroCarbs : colors.accentVolt;
   return (
     <Pressable
@@ -341,7 +348,7 @@ function FilterChip({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.bgCanvas,

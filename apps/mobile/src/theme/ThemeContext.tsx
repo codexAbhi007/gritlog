@@ -18,7 +18,7 @@ export interface AccentSwatch {
  * Every accent carries a hand-tuned darker bevel lip (for 3D buttons) and readable ink color.
  */
 export const ACCENT_SWATCHES: AccentSwatch[] = [
-  // Row 1 (Cool → Greens/Blues/Purples)
+  // Row 1
   { id: 'volt', name: 'Acid Volt', accent: '#C8F135', lip: '#8EAD1D', ink: '#0B0C0B', soft: 'rgba(200,241,53,0.14)' },
   { id: 'emerald', name: 'Emerald', accent: '#34D399', lip: '#199668', ink: '#0B0C0B', soft: 'rgba(52,211,153,0.14)' },
   { id: 'mint', name: 'Mint', accent: '#2DD4BF', lip: '#1A9889', ink: '#0B0C0B', soft: 'rgba(45,212,191,0.14)' },
@@ -29,7 +29,7 @@ export const ACCENT_SWATCHES: AccentSwatch[] = [
   { id: 'indigo', name: 'Indigo', accent: '#818CF8', lip: '#4E58C2', ink: '#0B0C0B', soft: 'rgba(129,140,248,0.16)' },
   { id: 'violet', name: 'Violet', accent: '#A78BFA', lip: '#7255C7', ink: '#0B0C0B', soft: 'rgba(167,139,250,0.16)' },
   { id: 'orchid', name: 'Orchid', accent: '#E879F9', lip: '#AC42BA', ink: '#0B0C0B', soft: 'rgba(232,121,249,0.15)' },
-  // Row 2 (Warm → Ambers/Oranges/Reds/Neutrals)
+  // Row 2
   { id: 'cream', name: 'Warm Sand', accent: '#FDE68A', lip: '#C5AD4B', ink: '#0B0C0B', soft: 'rgba(253,230,138,0.15)' },
   { id: 'amber', name: 'Amber Oats', accent: '#F7B955', lip: '#BE8425', ink: '#0B0C0B', soft: 'rgba(247,185,85,0.14)' },
   { id: 'orange', name: 'Solar Orange', accent: '#FB923C', lip: '#C25F14', ink: '#0B0C0B', soft: 'rgba(251,146,60,0.15)' },
@@ -57,6 +57,21 @@ export interface ThemePalette {
   accentLip: string;
   accentInk: string;
   accentSoft: string;
+  accentVolt: string;
+  accentVoltLip: string;
+  accentVoltInk: string;
+  accentVoltSoft: string;
+  surfaceLip: string;
+  elevatedLip: string;
+  signalBurn: string;
+  signalBurnLip: string;
+  signalBurnSoft: string;
+  macroProtein: string;
+  macroCarbs: string;
+  macroFat: string;
+  hydration: string;
+  error: string;
+  errorSoft: string;
   isDark: boolean;
 }
 
@@ -79,6 +94,8 @@ const DARK_BASE = {
   inkPrimary: '#F3F1EA',
   inkSecondary: '#9FA49B',
   inkMuted: '#666B63',
+  surfaceLip: '#050605',
+  elevatedLip: '#111311',
   isDark: true,
 };
 
@@ -90,20 +107,44 @@ const LIGHT_BASE = {
   borderStrong: '#C5C0B2',
   inkPrimary: '#111311',
   inkSecondary: '#555952',
-  inkMuted: '#868A81',
+  inkMuted: '#787C74',
+  surfaceLip: '#CFCBC0',
+  elevatedLip: '#D8D4C9',
   isDark: false,
 };
+
+const SEMANTIC = {
+  signalBurn: '#FF5A36',
+  signalBurnLip: '#BD3B1E',
+  signalBurnSoft: 'rgba(255, 90, 54, 0.14)',
+  macroProtein: '#5CE1E6',
+  macroCarbs: '#F7B955',
+  macroFat: '#FF7A8A',
+  hydration: '#6EA8FE',
+  error: '#FF6B57',
+  errorSoft: 'rgba(255, 107, 87, 0.12)',
+};
+
+function buildPalette(resolvedDark: boolean, swatch: AccentSwatch): ThemePalette {
+  const base = resolvedDark ? DARK_BASE : LIGHT_BASE;
+  return {
+    ...base,
+    ...SEMANTIC,
+    accent: swatch.accent,
+    accentLip: swatch.lip,
+    accentInk: swatch.ink,
+    accentSoft: swatch.soft,
+    accentVolt: swatch.accent,
+    accentVoltLip: swatch.lip,
+    accentVoltInk: swatch.ink,
+    accentVoltSoft: swatch.soft,
+  };
+}
 
 const ThemeContext = createContext<ThemeContextValue>({
   appearance: 'dark',
   accentId: DEFAULT_SWATCH.id,
-  palette: {
-    ...DARK_BASE,
-    accent: DEFAULT_SWATCH.accent,
-    accentLip: DEFAULT_SWATCH.lip,
-    accentInk: DEFAULT_SWATCH.ink,
-    accentSoft: DEFAULT_SWATCH.soft,
-  },
+  palette: buildPalette(true, DEFAULT_SWATCH),
   setAppearance: () => {},
   setAccentId: () => {},
 });
@@ -149,19 +190,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ThemeContextValue>(() => {
     const resolvedDark = appearance === 'system' ? osScheme !== 'light' : appearance === 'dark';
-    const base = resolvedDark ? DARK_BASE : LIGHT_BASE;
     const swatch = ACCENT_SWATCHES.find((s) => s.id === accentId) ?? DEFAULT_SWATCH;
-
     return {
       appearance,
       accentId: swatch.id,
-      palette: {
-        ...base,
-        accent: swatch.accent,
-        accentLip: swatch.lip,
-        accentInk: swatch.ink,
-        accentSoft: swatch.soft,
-      },
+      palette: buildPalette(resolvedDark, swatch),
       setAppearance,
       setAccentId,
     };
@@ -173,4 +206,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
+}
+
+export function useThemedStyles<T>(
+  factory: (colors: ThemePalette) => T,
+): T {
+  const { palette } = useTheme();
+  return useMemo(() => factory(palette), [palette, factory]);
 }

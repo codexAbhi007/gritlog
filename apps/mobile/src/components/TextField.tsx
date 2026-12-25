@@ -10,7 +10,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors, fonts, radius } from '../theme/tokens';
+import { fonts, radius } from '../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../theme/ThemeContext';
 
 interface TextFieldProps {
   label: string;
@@ -41,6 +42,8 @@ export function TextField({
   maxLength,
   containerStyle,
 }: TextFieldProps) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
 
   return (
@@ -93,7 +96,7 @@ export function TextField({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   container: {
     gap: 7,
   },

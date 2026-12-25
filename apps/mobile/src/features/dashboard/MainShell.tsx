@@ -34,8 +34,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { UserProfile } from '../../domain/profile';
 import type { Routine, RoutineDay } from '../../domain/routine';
-import { useTheme } from '../../theme/ThemeContext';
-import { colors, fonts, radius, spacing, springConfigs } from '../../theme/tokens';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
 import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
@@ -62,6 +62,8 @@ export function MainShell({
   onResetOnboarding: () => void;
 }) {
   const { palette } = useTheme();
+  const colors = palette;
+  const styles = useThemedStyles(makeStyles);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [moreOpen, setMoreOpen] = useState(false);
   const [overlayModal, setOverlayModal] = useState<'settings' | 'fuel' | 'stats' | null>(null);
@@ -337,6 +339,8 @@ function MenuRow({
   disabled?: boolean;
   onPress?: () => void;
 }) {
+  const { palette: colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
       onPress={disabled ? undefined : onPress}
@@ -379,6 +383,8 @@ function NavButton({
   onPress: () => void;
 }) {
   const { palette } = useTheme();
+  const colors = palette;
+  const styles = useThemedStyles(makeStyles);
   const scale = useSharedValue(1);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -424,7 +430,7 @@ function NavButton({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgCanvas,
