@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { Check, CheckCircle2, Layers, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
+import { ArrowRight, Check, CheckCircle2, Layers, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -32,6 +32,10 @@ import {
   type UserProfile,
 } from '../../domain/profile';
 import type { Routine } from '../../domain/routine';
+import {
+  buildProgramBlueprint,
+  type ProgramBlueprint,
+} from '../../domain/programEngine';
 import { generateAndSaveProgram, saveCustomProgram } from '../../storage/programRepository';
 import { listRoutines } from '../../storage/routineRepository';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
@@ -116,10 +120,17 @@ export function ProgramBuilderModal({
   );
   const [setActive, setSetActive] = useState(true);
 
-  // Generation animation state
+  // Generation animation & completion summary state
   const [generating, setGenerating] = useState(false);
   const [genStageIndex, setGenStageIndex] = useState(0);
   const [genStageText, setGenStageText] = useState('');
+  const [genSummary, setGenSummary] = useState<{
+    blueprint: ProgramBlueprint;
+    isActive: boolean;
+    equipment: EquipmentAccess;
+    experience: ExperienceLevel;
+    filteredCount: number;
+  } | null>(null);
 
   // Custom program builder state
   const [customName, setCustomName] = useState('');
@@ -143,6 +154,7 @@ export function ProgramBuilderModal({
     setSetActive(true);
     setGenerating(false);
     setGenStageIndex(0);
+    setGenSummary(null);
 
     void listRoutines().then((list) => {
       setRoutines(list);
@@ -187,8 +199,20 @@ export function ProgramBuilderModal({
   const handleGenerate = async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setGenerating(true);
+    setGenSummary(null);
     setGenStageIndex(0);
     setGenStageText(GENERATION_STEPS[0]);
+
+    const activeLimits = limitations.filter((l) => l !== 'none');
+    const bp = buildProgramBlueprint({
+      goal,
+      experience,
+      equipment,
+      daysPerWeek,
+      gender: profile.gender,
+      focusAreas,
+      healthLimitations: activeLimits,
+    });
 
     try {
       await generateAndSaveProgram(
@@ -199,7 +223,7 @@ export function ProgramBuilderModal({
           daysPerWeek,
           gender: profile.gender,
           focusAreas,
-          healthLimitations: limitations.filter((l) => l !== 'none'),
+          healthLimitations: activeLimits,
         },
         {
           activate: setActive,
@@ -212,14 +236,20 @@ export function ProgramBuilderModal({
         },
       );
 
-      // Give animation a deliberate beat so user sees the completed engine steps
-      await new Promise((r) => setTimeout(r, 900));
+      // Deliberate beat so user sees all steps turn complete before summary appears
+      await new Promise((r) => setTimeout(r, 700));
       setGenStageIndex(4);
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, 350));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setGenerating(false);
       onSaved();
-      onClose();
+      setGenerating(false);
+      setGenSummary({
+        blueprint: bp,
+        isActive: setActive,
+        equipment,
+        experience,
+        filteredCount: activeLimits.length,
+      });
     } catch (err) {
       setGenerating(false);
       gritAlert(
@@ -308,16 +338,98 @@ export function ProgramBuilderModal({
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>
-            {generating ? 'Building Program' : 'New Program'}
+            {generating
+              ? 'Building Program'
+              : genSummary
+                ? 'Program Ready'
+                : 'New Program'}
           </Text>
           {!generating && (
-            <Pressable onPress={onClose} style={styles.closeBtn}>
+            <Pressable
+              onPress={() => {
+                setGenSummary(null);
+                onClose();
+              }}
+              style={styles.closeBtn}
+            >
               <X size={18} color={palette.inkSecondary} strokeWidth={2.5} />
             </Pressable>
           )}
         </View>
 
-        {generating ? (
+        {genSummary ? (
+          <View style={{ flex: 1 }}>
+            <ScrollView contentContainerStyle={styles.summaryScroll} showsVerticalScrollIndicator={false}>
+              <View style={styles.summaryBadge}>
+                <CheckCircle2 size={14} color={palette.accent} strokeWidth={2.4} />
+                <Text style={styles.summaryBadgeText}>
+                  {genSummary.isActive ? 'ACTIVE ON TODAY' : 'SAVED TO PROGRAMS'}
+                </Text>
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={styles.summaryTitle}>{genSummary.blueprint.programName}</Text>
+                <Text style={styles.summarySub}>
+                  {EXPERIENCE_LABELS[genSummary.experience].split(' ')[0]} ·{' '}
+                  {EQUIPMENT_LABELS[genSummary.equipment]} ·{' '}
+                  {genSummary.blueprint.dayTemplates.length} days/wk ·{' '}
+                  {genSummary.blueprint.phases.reduce((a, p) => a + p.durationWeeks, 0)} weeks total
+                </Text>
+              </View>
+
+              {/* Phase Breakdown */}
+              <View style={styles.summaryCard}>
+                <Text style={styles.summarySectionLbl}>PHASES CREATED</Text>
+                {genSummary.blueprint.phases.map((ph, idx) => (
+                  <View key={ph.phaseName} style={styles.summaryPhaseRow}>
+                    <View style={styles.summaryPhaseDot} />
+                    <View style={{ flex: 1, gap: 1 }}>
+                      <Text style={styles.summaryPhaseName}>
+                        Phase {idx + 1}: {ph.phaseName}
+                      </Text>
+                      <Text style={styles.summaryPhaseMeta}>
+                        {ph.durationWeeks} wk{ph.durationWeeks > 1 ? 's' : ''} · {ph.repMin}–{ph.repMax} reps · {ph.targetRir}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+
+              {/* Clear explanation of what happened & how it works */}
+              <View style={styles.summaryCard}>
+                <Text style={styles.summarySectionLbl}>WHAT HAPPENED</Text>
+                <Text style={styles.summaryBody}>
+                  1. Filtered 897 offline exercises for{' '}
+                  {EQUIPMENT_LABELS[genSummary.equipment].toLowerCase()}
+                  {genSummary.filteredCount > 0
+                    ? ` and excluded ${genSummary.filteredCount} joint-safety contraindication filter${genSummary.filteredCount > 1 ? 's' : ''}`
+                    : ''}
+                  .
+                </Text>
+                <Text style={styles.summaryBody}>
+                  2. Built {genSummary.blueprint.phases.length} linked phase routines under the{' '}
+                  {genSummary.blueprint.splitName} split. These are managed inside Programs so they stay in sync.
+                </Text>
+                <Text style={styles.summaryBody}>
+                  3. {genSummary.isActive
+                    ? 'Activated this program — your Today screen now shows the active phase workout automatically.'
+                    : 'Saved without replacing your current active routine or program. Toggle it on anytime in Programs.'}
+                </Text>
+              </View>
+            </ScrollView>
+
+            <View style={styles.footer}>
+              <Button3D
+                label="Done · Go to Programs"
+                onPress={() => {
+                  setGenSummary(null);
+                  onClose();
+                }}
+                rightIcon={<ArrowRight size={16} color={palette.accentInk} strokeWidth={2.6} />}
+              />
+            </View>
+          </View>
+        ) : generating ? (
           <View style={styles.genWrap}>
             <GritSpinner size={92} color={palette.accent} />
             <View style={{ alignItems: 'center', gap: 6 }}>
@@ -1028,5 +1140,81 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.inkMuted,
       fontFamily: fonts.bodyRegular,
       fontSize: 12.5,
+    },
+    summaryScroll: {
+      padding: spacing.lg,
+      paddingBottom: 32,
+      gap: 14,
+    },
+    summaryBadge: {
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: radius.pill,
+      backgroundColor: withAlpha(colors.accent, 0.14),
+      borderWidth: 1,
+      borderColor: withAlpha(colors.accent, 0.4),
+    },
+    summaryBadgeText: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 10,
+      letterSpacing: 0.7,
+    },
+    summaryTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 24,
+      letterSpacing: -0.5,
+    },
+    summarySub: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13,
+    },
+    summaryCard: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      padding: 15,
+      gap: 10,
+    },
+    summarySectionLbl: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoBold,
+      fontSize: 10,
+      letterSpacing: 0.7,
+    },
+    summaryPhaseRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 2,
+    },
+    summaryPhaseDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: colors.accent,
+    },
+    summaryPhaseName: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13.5,
+    },
+    summaryPhaseMeta: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+    },
+    summaryBody: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12.5,
+      lineHeight: 18,
     },
   });

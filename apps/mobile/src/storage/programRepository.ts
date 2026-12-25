@@ -115,11 +115,53 @@ export async function getActiveProgram(): Promise<ActiveProgramPosition | null> 
   return getActiveProgramPosition(active);
 }
 
+export interface ProgramRoutineLink {
+  programId: string;
+  programName: string;
+  phaseName: string;
+  isProgramActive: boolean;
+}
+
+/**
+ * Maps routineId -> owning Program metadata for all non-deleted program phases.
+ * Used to lock program-generated/linked routines from standalone activation or accidental deletion.
+ */
+export async function getProgramRoutineLinkMap(): Promise<Record<string, ProgramRoutineLink>> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    routine_id: string;
+    program_id: string;
+    program_name: string;
+    phase_name: string;
+    is_active: number;
+  }>(
+    `SELECT pp.routine_id, p.id AS program_id, p.name AS program_name,
+            pp.phase_name, p.is_active
+     FROM program_phases pp
+     INNER JOIN programs p ON p.id = pp.program_id
+     WHERE pp.deleted_at IS NULL AND p.deleted_at IS NULL`,
+  );
+  const map: Record<string, ProgramRoutineLink> = {};
+  for (const r of rows) {
+    map[r.routine_id] = {
+      programId: r.program_id,
+      programName: r.program_name,
+      phaseName: r.phase_name,
+      isProgramActive: r.is_active === 1,
+    };
+  }
+  return map;
+}
+
 export async function setActiveProgram(programId: string, active: boolean): Promise<void> {
   const db = await getDatabase();
   const now = new Date().toISOString();
   await db.withTransactionAsync(async () => {
     if (active) {
+      await db.runAsync(
+        "UPDATE routines SET is_active = 0, updated_at = ?, sync_status = 'pending' WHERE is_active = 1 AND deleted_at IS NULL",
+        [now],
+      );
       await db.runAsync(
         "UPDATE programs SET is_active = 0, updated_at = ?, sync_status = 'pending' WHERE deleted_at IS NULL",
         [now],
@@ -178,6 +220,10 @@ export async function saveCustomProgram(input: SaveCustomProgramInput): Promise<
 
   await db.withTransactionAsync(async () => {
     if (input.isActive) {
+      await db.runAsync(
+        "UPDATE routines SET is_active = 0, updated_at = ? WHERE is_active = 1 AND deleted_at IS NULL",
+        [now],
+      );
       await db.runAsync(
         "UPDATE programs SET is_active = 0, updated_at = ? WHERE deleted_at IS NULL",
         [now],

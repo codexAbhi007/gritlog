@@ -27,6 +27,7 @@ import {
 } from 'react-native';
 
 import { Button3D } from '../../components/Button3D';
+import { gritAlert } from '../../components/GritDialog';
 import { TextField } from '../../components/TextField';
 import { createClientId, TRACKING_META_MAP, type Exercise } from '../../domain/exercise';
 import type { UnitSystem, WeekStart } from '../../domain/profile';
@@ -75,6 +76,8 @@ interface RoutineEditorModalProps {
   editingRoutine: Routine | null;
   units: UnitSystem;
   weekStartsOn: WeekStart;
+  activeProgramName?: string | null;
+  managedByProgramName?: string | null;
   onClose: () => void;
   onSave: (input: SaveRoutineInput) => Promise<void>;
 }
@@ -86,6 +89,8 @@ export function RoutineEditorModal({
   editingRoutine,
   units,
   weekStartsOn,
+  activeProgramName = null,
+  managedByProgramName = null,
   onClose,
   onSave,
 }: RoutineEditorModalProps) {
@@ -170,7 +175,7 @@ export function RoutineEditorModal({
       const d1 = `tmp_${createClientId('d')}`;
       setName('');
       setDescription('');
-      setIsActive(true);
+      setIsActive(!activeProgramName);
       setRestEnabled(false);
       setRestSetsInput('0');
       setRestExInput('0');
@@ -478,11 +483,46 @@ export function RoutineEditorModal({
             />
 
             {/* Active Toggle */}
-            <View style={styles.activeRow}>
-              <Text style={styles.activeLabel}>Set as Active Weekly Routine</Text>
+            <View style={[styles.activeRow, managedByProgramName ? { opacity: 0.6 } : undefined]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.activeLabel}>Set as Active Weekly Routine</Text>
+                {managedByProgramName ? (
+                  <Text style={{ color: colors.inkMuted, fontFamily: fonts.monoMedium, fontSize: 10.5 }}>
+                    Managed by {managedByProgramName}
+                  </Text>
+                ) : activeProgramName ? (
+                  <Text style={{ color: colors.inkMuted, fontFamily: fonts.monoMedium, fontSize: 10.5 }}>
+                    Active program: {activeProgramName}
+                  </Text>
+                ) : null}
+              </View>
               <Switch
-                value={isActive}
+                value={managedByProgramName ? false : isActive}
                 onValueChange={(v) => {
+                  if (managedByProgramName) {
+                    gritAlert(
+                      'Managed by Program',
+                      `This routine belongs to "${managedByProgramName}". Activate or switch it from the Programs page.`,
+                    );
+                    return;
+                  }
+                  if (v && activeProgramName) {
+                    gritAlert(
+                      'Program Currently Active',
+                      `"${activeProgramName}" is currently active on Today. Turn it off and activate this routine when you save?`,
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Turn Off Program',
+                          onPress: () => {
+                            void Haptics.selectionAsync();
+                            setIsActive(true);
+                          },
+                        },
+                      ],
+                    );
+                    return;
+                  }
                   void Haptics.selectionAsync();
                   setIsActive(v);
                 }}

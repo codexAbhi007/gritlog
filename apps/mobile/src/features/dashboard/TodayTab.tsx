@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import {
+  ArrowRight,
   Calendar,
   ChevronRight,
   Clock,
@@ -47,6 +48,7 @@ interface TodayTabProps {
   onOpenModePicker: () => void;
   onNavigateTab: (tab: 'workouts' | 'routines' | 'exercises') => void;
   onOpenFuel: () => void;
+  onOpenPrograms: () => void;
 }
 
 const WEEK_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -66,6 +68,7 @@ export function TodayTab({
   onOpenModePicker,
   onNavigateTab,
   onOpenFuel,
+  onOpenPrograms,
 }: TodayTabProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -195,6 +198,18 @@ export function TodayTab({
               ? `${scheduled.programPos.program.name.toUpperCase()} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
               : `${scheduled.weekday ? `${WEEKDAY_LABELS[scheduled.weekday].short} · ` : ''}${scheduled.routine ? scheduled.routine.name.toUpperCase() : 'FREESTYLE'}`}
           </Text>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              onOpenPrograms();
+            }}
+            style={styles.heroArrowBtn}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open Programs"
+          >
+            <ArrowRight size={16} color={palette.inkSecondary} strokeWidth={2.2} />
+          </Pressable>
         </View>
 
         {scheduled.programPos && scheduled.programPos.currentPhase && (
@@ -500,6 +515,16 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.monoBold,
       fontSize: 10.5,
       letterSpacing: 0.7,
+    },
+    heroArrowBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     progRailWrap: {
       gap: 5,

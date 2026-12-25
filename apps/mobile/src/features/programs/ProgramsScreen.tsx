@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import {
-  ArrowUpRight,
   Calendar,
   Layers,
   Plus,
@@ -31,16 +30,14 @@ import {
   type Program,
 } from '../../domain/programEngine';
 import {
-  getProgressionSuggestions,
   listPrograms,
   setActiveProgram,
   softDeleteProgram,
-  type ProgressionSuggestion,
 } from '../../storage/programRepository';
+import { listRoutines } from '../../storage/routineRepository';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { ProgramBuilderModal } from './ProgramBuilderModal';
-import { ProgramPhaseChart } from './ProgramCharts';
 
 interface ProgramsScreenProps {
   profile: UserProfile;
@@ -57,37 +54,43 @@ export function ProgramsScreen({
   const styles = useThemedStyles(makeStyles);
 
   const [programs, setPrograms] = useState<Program[]>([]);
-  const [suggestions, setSuggestions] = useState<ProgressionSuggestion[]>([]);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [builderMode, setBuilderMode] = useState<'engine' | 'custom'>('engine');
 
   const load = useCallback(async () => {
     const list = await listPrograms();
     setPrograms(list);
-
-    const active = list.find((p) => p.isActive);
-    if (active && active.phases.length > 0) {
-      const pos = getActiveProgramPosition(active);
-      if (pos.currentPhase?.routine) {
-        const nextHints = await getProgressionSuggestions(
-          pos.currentPhase.routine,
-          profile.unitSystem,
-        );
-        setSuggestions(nextHints.slice(0, 6));
-        return;
-      }
-    }
-    setSuggestions([]);
-  }, [profile.unitSystem]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load, refreshToken]);
 
-  const activeProg = programs.find((p) => p.isActive) ?? null;
-  const activePos = activeProg ? getActiveProgramPosition(activeProg) : null;
-
   const handleToggleActive = async (prog: Program, nextVal: boolean) => {
+    if (nextVal) {
+      const routines = await listRoutines();
+      const activeStandalone = routines.find((r) => r.isActive);
+      if (activeStandalone) {
+        gritAlert(
+          'Replace Active Routine?',
+          `"${activeStandalone.name}" is currently active on Today. Turn it off and activate "${prog.name}" instead?`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Activate Program',
+              onPress: async () => {
+                void Haptics.selectionAsync();
+                await setActiveProgram(prog.id, true);
+                await load();
+                onDataChanged();
+              },
+            },
+          ],
+        );
+        return;
+      }
+    }
+
     void Haptics.selectionAsync();
     await setActiveProgram(prog.id, nextVal);
     await load();
@@ -97,7 +100,7 @@ export function ProgramsScreen({
   const handleDelete = (prog: Program) => {
     gritAlert(
       'Delete Program?',
-      `Remove "${prog.name}"? Your underlying routines and workout history stay saved.`,
+      `Remove "${prog.name}"? Your workout history stays saved.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -146,56 +149,13 @@ export function ProgramsScreen({
           </Pressable>
         </View>
 
-        {/* Active Program Hero */}
-        {activeProg && activePos ? (
-          <Animated.View entering={FadeInDown.duration(260)} style={styles.heroCard}>
-            <View style={styles.heroHead}>
-              <View style={styles.activeBadge}>
-                <View style={styles.activeDot} />
-                <Text style={styles.activeBadgeText}>
-                  {activePos.isCompleted ? 'COMPLETED' : 'ACTIVE PROGRAM'}
-                </Text>
-              </View>
-              <Text style={styles.weekCounter}>
-                Wk {activePos.currentWeek}/{activePos.totalWeeks}
-              </Text>
-            </View>
-
-            <View style={{ gap: 3 }}>
-              <Text style={styles.heroTitle}>{activeProg.name}</Text>
-              {activePos.currentPhase && (
-                <Text style={styles.heroSub}>
-                  Phase {activePos.phaseIndex + 1}: {activePos.currentPhase.phaseName} ·{' '}
-                  {activePos.currentPhase.repRangeHint} · {activePos.currentPhase.targetRir}
-                </Text>
-              )}
-            </View>
-
-            {/* Thin Progress Rail */}
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${Math.max(4, activePos.progressPct)}%` },
-                ]}
-              />
-            </View>
-
-            {/* Animated Phase Volume Graph */}
-            <ProgramPhaseChart
-              phases={activeProg.phases}
-              currentWeek={activePos.currentWeek}
-              isActive
-            />
-          </Animated.View>
-        ) : (
+        {/* All Programs List */}
+        {programs.length === 0 ? (
           <View style={styles.emptyCard}>
             <Layers size={28} color={palette.accent} strokeWidth={2} />
-            <Text style={styles.emptyTitle}>
-              {programs.length === 0 ? 'No Programs Yet' : 'No Active Program'}
-            </Text>
+            <Text style={styles.emptyTitle}>No Programs Yet</Text>
             <Text style={styles.emptySub}>
-              Generate an evidence-based multi-phase program tailored to your goal, experience, and joint safety — or chain your existing routines into phases.
+              Generate a multi-phase program tailored to your goal, experience, and joint safety — or chain your existing routines into phases.
             </Text>
             <Button3D
               label="Generate Smart Program"
@@ -208,58 +168,43 @@ export function ProgramsScreen({
               }
             />
           </View>
-        )}
-
-        {/* Rule-Based Auto-Progression Suggestions */}
-        {suggestions.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(70).duration(260)} style={styles.card}>
-            <View style={styles.cardHead}>
-              <ArrowUpRight size={15} color={palette.accent} strokeWidth={2.4} />
-              <Text style={styles.cardTitle}>Auto-Progression Ready</Text>
-            </View>
-            <Text style={styles.cardSub}>
-              You hit the top of your rep range on these lifts — consider progressing load next session.
-            </Text>
-            <View style={styles.suggList}>
-              {suggestions.map((s) => (
-                <View key={s.exerciseId} style={styles.suggRow}>
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Text style={styles.suggName} numberOfLines={1}>
-                      {s.exerciseName}
-                    </Text>
-                    <Text style={styles.suggMeta}>
-                      Last: {s.lastLoadDisplay} · {s.reason}
-                    </Text>
-                  </View>
-                  <View style={styles.suggBadge}>
-                    <Text style={styles.suggBadgeText}>{s.suggestionText}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </Animated.View>
-        )}
-
-        {/* All Saved Programs */}
-        {programs.length > 0 && (
+        ) : (
           <View style={{ gap: 10 }}>
             <Text style={styles.listHeading}>All Programs ({programs.length})</Text>
-            {programs.map((prog) => {
+            {programs.map((prog, idx) => {
               const totalWeeks = prog.phases.reduce(
                 (a, p) => a + Math.max(1, p.durationWeeks),
                 0,
               );
+              const pos = prog.isActive ? getActiveProgramPosition(prog) : null;
+
               return (
-                <View key={prog.id} style={styles.progCard}>
+                <Animated.View
+                  key={prog.id}
+                  entering={FadeInDown.delay(idx * 40).duration(240)}
+                  style={[styles.progCard, prog.isActive && styles.progCardActive]}
+                >
                   <View style={styles.progHead}>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={styles.progTitle} numberOfLines={1}>
-                        {prog.name}
-                      </Text>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <View style={styles.titleRow}>
+                        <Text style={styles.progTitle} numberOfLines={1}>
+                          {prog.name}
+                        </Text>
+                        {prog.isActive && (
+                          <View style={styles.activeBadge}>
+                            <Text style={styles.activeBadgeText}>ACTIVE</Text>
+                          </View>
+                        )}
+                      </View>
                       <Text style={styles.progMeta}>
                         {GOAL_LABELS[prog.goal]} · {EXPERIENCE_LABELS[prog.experienceLevel].split(' ')[0]} ·{' '}
                         {prog.daysPerWeek}d/wk · {totalWeeks} wks
                       </Text>
+                      {pos && pos.currentPhase && (
+                        <Text style={styles.activePhaseNote}>
+                          Week {pos.currentWeek}/{pos.totalWeeks} · Phase {pos.phaseIndex + 1}: {pos.currentPhase.phaseName}
+                        </Text>
+                      )}
                     </View>
                     <Switch
                       value={prog.isActive}
@@ -273,11 +218,11 @@ export function ProgramsScreen({
                   </View>
 
                   <View style={styles.phaseChips}>
-                    {prog.phases.map((ph, idx) => (
-                      <View key={ph.id || `${prog.id}-${idx}`} style={styles.phaseChip}>
+                    {prog.phases.map((ph, pIdx) => (
+                      <View key={ph.id || `${prog.id}-${pIdx}`} style={styles.phaseChip}>
                         <Calendar size={10} color={palette.inkMuted} />
                         <Text style={styles.phaseChipText} numberOfLines={1}>
-                          {ph.phaseName} ({ph.durationWeeks}w) · {ph.routineName}
+                          {ph.phaseName} ({ph.durationWeeks}w) · {ph.repRangeHint} · {ph.targetRir}
                         </Text>
                       </View>
                     ))}
@@ -296,7 +241,7 @@ export function ProgramsScreen({
                       <Trash2 size={14} color={palette.inkMuted} />
                     </Pressable>
                   </View>
-                </View>
+                </Animated.View>
               );
             })}
           </View>
@@ -364,70 +309,6 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.bodyMedium,
       fontSize: 13.5,
     },
-    heroCard: {
-      backgroundColor: colors.bgSurface,
-      borderWidth: 1.5,
-      borderColor: colors.borderStrong,
-      borderRadius: radius.lg,
-      padding: 16,
-      gap: 12,
-    },
-    heroHead: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    activeBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 9,
-      paddingVertical: 4,
-      borderRadius: radius.pill,
-      backgroundColor: withAlpha(colors.accent, 0.14),
-      borderWidth: 1,
-      borderColor: withAlpha(colors.accent, 0.4),
-    },
-    activeDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-    },
-    activeBadgeText: {
-      color: colors.accent,
-      fontFamily: fonts.monoBold,
-      fontSize: 9.5,
-      letterSpacing: 0.7,
-    },
-    weekCounter: {
-      color: colors.inkSecondary,
-      fontFamily: fonts.monoMedium,
-      fontSize: 12,
-      fontVariant: ['tabular-nums'],
-    },
-    heroTitle: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.displayBold,
-      fontSize: 21,
-      letterSpacing: -0.4,
-    },
-    heroSub: {
-      color: colors.inkSecondary,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 12.5,
-    },
-    progressTrack: {
-      height: 5,
-      borderRadius: 3,
-      backgroundColor: colors.bgElevated,
-      overflow: 'hidden',
-    },
-    progressFill: {
-      height: 5,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-    },
     emptyCard: {
       backgroundColor: colors.bgSurface,
       borderWidth: 1.5,
@@ -450,72 +331,12 @@ const makeStyles = (colors: ThemePalette) =>
       textAlign: 'center',
       marginBottom: 4,
     },
-    card: {
-      backgroundColor: colors.bgSurface,
-      borderWidth: 1.5,
-      borderColor: colors.borderSubtle,
-      borderRadius: radius.lg,
-      padding: 15,
-      gap: 9,
-    },
-    cardHead: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    cardTitle: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-    },
-    cardSub: {
-      color: colors.inkMuted,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 12,
-    },
-    suggList: {
-      gap: 7,
-      marginTop: 2,
-    },
-    suggRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      padding: 10,
-      borderRadius: radius.sm,
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-    },
-    suggName: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodyMedium,
-      fontSize: 13,
-    },
-    suggMeta: {
-      color: colors.inkMuted,
-      fontFamily: fonts.monoMedium,
-      fontSize: 10.5,
-    },
-    suggBadge: {
-      paddingHorizontal: 9,
-      paddingVertical: 5,
-      borderRadius: radius.pill,
-      backgroundColor: withAlpha(colors.accent, 0.16),
-      borderWidth: 1,
-      borderColor: withAlpha(colors.accent, 0.4),
-    },
-    suggBadgeText: {
-      color: colors.accent,
-      fontFamily: fonts.monoBold,
-      fontSize: 11,
-    },
     listHeading: {
       color: colors.inkSecondary,
       fontFamily: fonts.monoMedium,
       fontSize: 11,
       letterSpacing: 0.6,
-      marginTop: 4,
+      marginTop: 2,
     },
     progCard: {
       backgroundColor: colors.bgSurface,
@@ -525,20 +346,48 @@ const makeStyles = (colors: ThemePalette) =>
       padding: 14,
       gap: 10,
     },
+    progCardActive: {
+      borderColor: withAlpha(colors.accent, 0.55),
+    },
     progHead: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
     },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
     progTitle: {
+      flexShrink: 1,
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
       fontSize: 16,
+    },
+    activeBadge: {
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: radius.pill,
+      backgroundColor: withAlpha(colors.accent, 0.16),
+      borderWidth: 1,
+      borderColor: withAlpha(colors.accent, 0.45),
+    },
+    activeBadgeText: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 8.5,
+      letterSpacing: 0.6,
     },
     progMeta: {
       color: colors.inkSecondary,
       fontFamily: fonts.bodyRegular,
       fontSize: 12,
+    },
+    activePhaseNote: {
+      color: colors.accent,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
     },
     phaseChips: {
       gap: 5,
@@ -564,7 +413,7 @@ const makeStyles = (colors: ThemePalette) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingTop: 4,
+      paddingTop: 6,
       borderTopWidth: 1,
       borderTopColor: colors.borderSubtle,
     },

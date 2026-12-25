@@ -35,6 +35,13 @@ import {
   type Routine,
   type RoutineDay,
 } from '../../domain/routine';
+import type { ActiveProgramPosition } from '../../domain/programEngine';
+import {
+  getActiveProgram,
+  getProgramRoutineLinkMap,
+  setActiveProgram,
+  type ProgramRoutineLink,
+} from '../../storage/programRepository';
 import {
   BASE_ROUTINE_TEMPLATES,
   listRoutines,
@@ -52,19 +59,25 @@ import { RoutineEditorModal } from './RoutineEditorModal';
 interface RoutinesScreenProps {
   units: UnitSystem;
   weekStartsOn: WeekStart;
+  refreshToken?: number;
   onStartDay: (routine: Routine, day: RoutineDay) => void;
+  onOpenPrograms?: () => void;
   onDataChanged: () => void;
 }
 
 export function RoutinesScreen({
   units,
   weekStartsOn,
+  refreshToken = 0,
+  onOpenPrograms,
   onDataChanged,
 }: RoutinesScreenProps) {
   const { palette: colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [loading, setLoading] = useState(true);
   const [routines, setRoutines] = useState<Routine[]>([]);
+  const [programLinks, setProgramLinks] = useState<Record<string, ProgramRoutineLink>>({});
+  const [activeProgram, setActiveProgramState] = useState<ActiveProgramPosition | null>(null);
   const [viewing, setViewing] = useState<Routine | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Routine | null>(null);
@@ -77,15 +90,21 @@ export function RoutinesScreen({
   const weekOrder = getWeekdayOrder(weekStartsOn);
 
   const refresh = useCallback(async () => {
-    const list = await listRoutines();
+    const [list, links, activeProg] = await Promise.all([
+      listRoutines(),
+      getProgramRoutineLinkMap(),
+      getActiveProgram(),
+    ]);
     setRoutines(list);
+    setProgramLinks(links);
+    setActiveProgramState(activeProg);
     setViewing((cur) => (cur ? list.find((r) => r.id === cur.id) ?? null : null));
     setLoading(false);
   }, []);
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, refreshToken]);
 
   const existingNames = new Set(routines.map((r) => r.name.toLowerCase()));
 
@@ -118,6 +137,42 @@ export function RoutinesScreen({
   };
 
   const handleToggleActive = async (routine: Routine, next: boolean) => {
+    const linked = programLinks[routine.id];
+    if (linked) {
+      gritAlert(
+        'Managed by Program',
+        `"${routine.name}" belongs to the program "${linked.programName}" (${linked.phaseName}). You cannot activate or disable program routines separately — manage them inside Programs.`,
+        onOpenPrograms
+          ? [
+              { text: 'Got It', style: 'cancel' },
+              { text: 'Open Programs', onPress: () => onOpenPrograms() },
+            ]
+          : [{ text: 'Got It', style: 'cancel' }],
+      );
+      return;
+    }
+
+    if (next && activeProgram) {
+      gritAlert(
+        'Program Currently Active',
+        `"${activeProgram.program.name}" is currently active on your Today screen. Turn off the active program before setting "${routine.name}" as active?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Turn Off Program',
+            onPress: async () => {
+              void Haptics.selectionAsync();
+              await setActiveProgram(activeProgram.program.id, false);
+              await setActiveRoutine(routine.id, true);
+              await refresh();
+              onDataChanged();
+            },
+          },
+        ],
+      );
+      return;
+    }
+
     void Haptics.selectionAsync();
     await setActiveRoutine(routine.id, next);
     await refresh();
@@ -125,12 +180,36 @@ export function RoutinesScreen({
   };
 
   const handleSave = async (input: SaveRoutineInput) => {
-    await saveRoutine(input);
+    const linked = input.id ? programLinks[input.id] : undefined;
+    const sanitized: SaveRoutineInput = linked
+      ? { ...input, isActive: false }
+      : input;
+
+    if (!linked && sanitized.isActive && activeProgram) {
+      await setActiveProgram(activeProgram.program.id, false);
+    }
+
+    await saveRoutine(sanitized);
     await refresh();
     onDataChanged();
   };
 
   const confirmDelete = (routine: Routine) => {
+    const linked = programLinks[routine.id];
+    if (linked) {
+      gritAlert(
+        'Cannot Delete Phase Routine',
+        `"${routine.name}" is currently linked to "${linked.programName}" (${linked.phaseName}). Delete that program in Programs instead.`,
+        onOpenPrograms
+          ? [
+              { text: 'OK', style: 'cancel' },
+              { text: 'Open Programs', onPress: () => onOpenPrograms() },
+            ]
+          : [{ text: 'OK', style: 'cancel' }],
+      );
+      return;
+    }
+
     gritAlert('Delete Routine', `Remove "${routine.name}"? Past workouts stay safe.`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -196,6 +275,7 @@ export function RoutinesScreen({
         ) : (
           routines.map((routine, idx) => {
             const trainingDaysCount = Object.values(routine.weeklySchedule).filter(Boolean).length;
+            const progLink = programLinks[routine.id];
             return (
               <Animated.View
                 key={routine.id}
@@ -206,7 +286,7 @@ export function RoutinesScreen({
                     void Haptics.selectionAsync();
                     setViewing(routine);
                   }}
-                  style={[styles.card, routine.isActive && styles.cardActive]}
+                  style={[styles.card, routine.isActive && !progLink && styles.cardActive]}
                 >
                   <View style={styles.cardTop}>
                     <View style={styles.cardTitleCol}>
@@ -214,26 +294,36 @@ export function RoutinesScreen({
                         <Text style={styles.cardName} numberOfLines={1}>
                           {routine.name}
                         </Text>
-                        {routine.isActive && (
+                        {progLink ? (
+                          <View style={styles.programBadge}>
+                            <Text style={styles.programBadgeText}>PROGRAM</Text>
+                          </View>
+                        ) : routine.isActive ? (
                           <View style={styles.activeBadge}>
                             <Text style={styles.activeBadgeText}>ACTIVE</Text>
                           </View>
-                        )}
+                        ) : null}
                       </View>
-                      {routine.description ? (
+                      {progLink ? (
+                        <Text style={styles.progLinkText} numberOfLines={1}>
+                          {progLink.programName} · {progLink.phaseName}
+                        </Text>
+                      ) : routine.description ? (
                         <Text style={styles.cardDesc} numberOfLines={2}>
                           {routine.description}
                         </Text>
                       ) : null}
                     </View>
 
-                    <Switch
-                      value={routine.isActive}
-                      onValueChange={(next) => void handleToggleActive(routine, next)}
-                      trackColor={{ false: colors.borderStrong, true: colors.accentVolt }}
-                      thumbColor={colors.inkPrimary}
-                      accessibilityLabel={`Set ${routine.name} as active`}
-                    />
+                    <View style={progLink ? { opacity: 0.45 } : undefined}>
+                      <Switch
+                        value={progLink ? false : routine.isActive}
+                        onValueChange={(next) => void handleToggleActive(routine, next)}
+                        trackColor={{ false: colors.borderStrong, true: colors.accentVolt }}
+                        thumbColor={colors.inkPrimary}
+                        accessibilityLabel={`Set ${routine.name} as active`}
+                      />
+                    </View>
                   </View>
 
                   <View style={styles.dayDotRow}>
@@ -531,6 +621,8 @@ export function RoutinesScreen({
         editingRoutine={editing}
         units={units}
         weekStartsOn={weekStartsOn}
+        activeProgramName={activeProgram?.program.name ?? null}
+        managedByProgramName={editing ? programLinks[editing.id]?.programName ?? null : null}
         onClose={() => {
           setEditorOpen(false);
           setEditing(null);
@@ -940,5 +1032,24 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     borderColor: colors.error,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  programBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  programBadgeText: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.monoBold,
+    fontSize: 8.5,
+    letterSpacing: 0.6,
+  },
+  progLinkText: {
+    color: colors.inkMuted,
+    fontFamily: fonts.monoMedium,
+    fontSize: 11,
   },
 });

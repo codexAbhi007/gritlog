@@ -198,6 +198,7 @@ export function MainShell({
             onOpenModePicker={() => openModePicker(null, null)}
             onNavigateTab={handleSwitch}
             onOpenFuel={() => openOverlay('fuel')}
+            onOpenPrograms={() => openOverlay('programs')}
           />
         )}
         {activeTab === 'workouts' && (
@@ -212,7 +213,9 @@ export function MainShell({
           <RoutinesScreen
             units={profile.unitSystem}
             weekStartsOn={profile.weekStartsOn}
+            refreshToken={refreshToken}
             onStartDay={launchZen}
+            onOpenPrograms={() => openOverlay('programs')}
             onDataChanged={bumpRefresh}
           />
         )}
