@@ -12,6 +12,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Button3D } from '../../components/Button3D';
 import {
   ACTIVITY_LABELS,
+  FOCUS_AREA_LABELS,
   formatHeight,
   formatWeight,
   GOAL_LABELS,
@@ -152,6 +153,12 @@ export function ProfileTab({
         />
         <InfoRow label="Week Starts On" value={profile.weekStartsOn.toUpperCase()} />
         <InfoRow label="Activity" value={ACTIVITY_LABELS[profile.activityLevel]} />
+        <InfoRow
+          label="Focus Areas"
+          value={(profile.focusAreas ?? ['full_body'])
+            .map((a) => FOCUS_AREA_LABELS[a])
+            .join(', ')}
+        />
         <InfoRow label="Rhythm" value={`${profile.trainingDaysPerWeek} days / week`} />
         <InfoRow
           label="Daily Target"

@@ -4,6 +4,15 @@ export type WeekStart = 'monday' | 'sunday';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very' | 'athlete';
 export type FitnessGoal = 'build_muscle' | 'lose_fat' | 'get_stronger' | 'recomp' | 'general';
 export type PacePreset = 'steady' | 'balanced' | 'focused';
+export type FocusArea =
+  | 'full_body'
+  | 'chest'
+  | 'back'
+  | 'arms'
+  | 'shoulders'
+  | 'abs'
+  | 'legs'
+  | 'glutes';
 
 /**
  * Draft form state persisted locally during the 5-step onboarding carousel.
@@ -31,7 +40,10 @@ export interface OnboardingDraft {
   // Step 4: Goals
   goal: FitnessGoal | null;
 
-  // Step 5: Target & Milestones
+  // Step 5: Focus Areas (multi-select)
+  focusAreas: FocusArea[];
+
+  // Step 6: Target & Milestones
   targetWeight: string; // in active unitSystem
   pace: PacePreset;
   trainingDaysPerWeek: number;
@@ -63,6 +75,7 @@ export interface UserProfile {
   weekStartsOn: WeekStart;
   activityLevel: ActivityLevel;
   goal: FitnessGoal;
+  focusAreas: FocusArea[];
   targetWeightKg: number;
   pace: PacePreset;
   trainingDaysPerWeek: number;
@@ -85,6 +98,7 @@ export const INITIAL_DRAFT: OnboardingDraft = {
   weekStartsOn: 'monday',
   activityLevel: null,
   goal: null,
+  focusAreas: [],
   targetWeight: '',
   pace: 'balanced',
   trainingDaysPerWeek: 4,
@@ -290,6 +304,7 @@ export function buildUserProfile(draft: OnboardingDraft): UserProfile {
     weekStartsOn: draft.weekStartsOn,
     activityLevel,
     goal,
+    focusAreas: draft.focusAreas.length > 0 ? draft.focusAreas : ['full_body'],
     targetWeightKg: round1(targetWeightKg),
     pace: draft.pace,
     trainingDaysPerWeek: draft.trainingDaysPerWeek,
@@ -313,4 +328,15 @@ export const ACTIVITY_LABELS: Record<ActivityLevel, string> = {
   moderate: 'Moderately Active',
   very: 'Very Active',
   athlete: 'Athlete',
+};
+
+export const FOCUS_AREA_LABELS: Record<FocusArea, string> = {
+  full_body: 'Full Body',
+  chest: 'Chest',
+  back: 'Back',
+  arms: 'Arms',
+  shoulders: 'Shoulders',
+  abs: 'Abs',
+  legs: 'Legs',
+  glutes: 'Glutes',
 };

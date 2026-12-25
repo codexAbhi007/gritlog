@@ -31,11 +31,12 @@ import { saveDraft } from '../../storage/localProfileStore';
 import { colors, fonts, radius, spacing } from '../../theme/tokens';
 import { StepActivity } from './steps/StepActivity';
 import { StepBody } from './steps/StepBody';
+import { StepFocusAreas } from './steps/StepFocusAreas';
 import { StepGoals } from './steps/StepGoals';
 import { StepIdentity } from './steps/StepIdentity';
 import { StepTargets } from './steps/StepTargets';
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = 6;
 
 interface OnboardingCarouselProps {
   initialDraft: OnboardingDraft;
@@ -199,6 +200,9 @@ export function OnboardingCarousel({
                 <StepGoals draft={draft} errors={errors} updateDraft={updateDraft} />
               )}
               {step === 4 && (
+                <StepFocusAreas draft={draft} errors={errors} updateDraft={updateDraft} />
+              )}
+              {step === 5 && (
                 <StepTargets draft={draft} errors={errors} updateDraft={updateDraft} />
               )}
             </Animated.View>

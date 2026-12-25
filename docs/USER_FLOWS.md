@@ -20,9 +20,10 @@ flowchart TD
         S2["Step 2: Units, Weight, Height, Waist & Week Start"]
         S3["Step 3: Activity Level"]
         S4["Step 4: Primary Goal"]
-        S5["Step 5: Target Weight & Milestones"]
+        S5["Step 5: Focus Areas (Body-Part Multi-Select)"]
+        S6["Step 6: Target Weight & Milestones"]
         Cal["Plan Calibration Loader (Animated Calculation)"]
-        S1 --> S2 --> S3 --> S4 --> S5 --> Cal
+        S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> Cal
     end
 
     Cal -->|"Start Gritlog (Persist Locally)"| Home["Dashboard (Today) + Persistent Bottom Nav Bar"]

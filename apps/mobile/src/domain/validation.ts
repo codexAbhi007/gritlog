@@ -109,6 +109,12 @@ export function validateStep(stepIndex: number, draft: OnboardingDraft): StepErr
   }
 
   if (stepIndex === 4) {
+    if (!draft.focusAreas || draft.focusAreas.length === 0) {
+      errors.focusAreas = 'Select at least one focus area.';
+    }
+  }
+
+  if (stepIndex === 5) {
     if (!draft.targetWeight.trim()) {
       errors.targetWeight = 'Enter a target weight to set your milestone.';
     } else {
