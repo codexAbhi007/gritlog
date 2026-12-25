@@ -1,0 +1,77 @@
+# Gritlog — Universal Database Schema & Migrations
+
+> **Version:** `v1` (Exercise Catalog & Offline Logging)
+> **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
+> **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
+> **Offline Seed:** `yuhonas/free-exercise-db` bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero network calls required**)
+
+---
+
+## 1. Universal Portability Principles (SQLite ↔ PostgreSQL)
+
+Every table in Gritlog obeys these strict cross-engine rules so migrating to PostgreSQL for the Next.js web platform requires **zero app-layer rewrites**:
+
+| Concept | SQLite Type (`apps/mobile`) | PostgreSQL Type (Future Web) | Rule |
+| :--- | :--- | :--- | :--- |
+| Primary Keys | `TEXT` | `TEXT` / `UUID` | Client-generated IDs (deterministic slugs for seeded exercises, UUID-style IDs for custom exercises & logs). |
+| Booleans | `INTEGER (0 \| 1)` | `BOOLEAN` | Mapped cleanly inside repository adapters. |
+| Timestamps | `TEXT` (UTC ISO-8601) | `TIMESTAMPTZ` | Stored in UTC ISO-8601; event logs also store `local_date` (`YYYY-MM-DD`). |
+| Lists (muscles, instructions) | `TEXT` (JSON array) | `JSONB` | Serialized cleanly at the repository boundary. |
+| Physical Units | `INTEGER` / `REAL` SI | `INTEGER` / `DOUBLE PRECISION` | Weight in **`weight_grams`** (`INTEGER`), distance in **`distance_meters`** (`INTEGER`), time in **`duration_seconds`** (`INTEGER`). |
+| Pin-Loaded Stacks | `pin_number REAL` | `DOUBLE PRECISION` | Nullable; supports integer pins (`4`) and half-plate pins (`4.5`) for unlabeled gym machine stacks! |
+| Soft Deletes | `deleted_at TEXT NULL` | `TIMESTAMPTZ NULL` | Tombstone deletion so future multi-device sync propagates deletes cleanly. |
+| Sync Metadata | `version`, `sync_status` | `version`, `sync_status` | `'local_only' \| 'pending' \| 'synced'` ready for future outbox sync. |
+
+---
+
+## 2. Tracking Types (Canonical Enum — All 9)
+
+Every exercise declares a `tracking_type` controlling which fields appear during logging and analytics:
+
+| Value | Label | Logged Inputs |
+| :--- | :--- | :--- |
+| `weight_reps` | Weight + Reps | Weight (or Pin #) + Reps |
+| `weight_time` | Weight + Time | Weight (or Pin #) + Duration (sec) |
+| `distance_time` | Distance + Time | Distance (m/km) + Duration (sec) |
+| `weight_distance` | Weight + Distance | Weight (or Pin #) + Distance (m/km) |
+| `weight_reps_distance` | Weight + Reps + Distance | Weight (or Pin #) + Reps + Distance (m/km) |
+| `weight_only` | Weight Only | Weight (or Pin #) |
+| `reps_only` | Reps Only | Reps |
+| `time_only` | Time Only | Duration (sec) |
+| `distance_only` | Distance Only | Distance (m/km) |
+
+---
+
+## 3. Pin-Loaded Machine Support (Unlabeled Weight Stacks)
+
+Many commercial gym machines lack weight labels on the stack (just numbered holes: `Pin 1`, `Pin 2`, …, `Pin 15`, or half-plate add-ons `Pin 4.5`).
+
+- On **`exercises`**:
+  - `is_pin_loaded` (`0 | 1`): marks the exercise as a selectorized / pin-loaded gym machine (user can toggle this when adding or editing any exercise).
+  - `machine_brand` (`TEXT NULL`): optional brand/station identifier (e.g., `"Life Fitness"`, `"Hammer Strength"`, `"Cable Tower 2"`).
+  - `default_load_mode` (`'weight' | 'pin'`): preferred logging input mode (defaults to `'pin'` only if user toggles it; users can switch live on every set!).
+- On **`exercise_logs`**:
+  - `load_mode` (`'weight' | 'pin' | NULL`): records *how* this exact set was logged.
+  - `weight_grams` (`INTEGER NULL`): filled when logged by weight (`kg` or `lb` converted canonically to grams!).
+  - `pin_number` (`REAL NULL`): filled when logged by pin slot (e.g., `6` or `6.5`!).
+  - `display_unit` (`TEXT NULL`): `'kg' | 'lb' | 'pin'` snapshot for UI fidelity.
+
+---
+
+## 4. Tables (Migration `v1`)
+
+1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
+2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
+3. **`exercise_logs`** — Append-only individual logged sets linked via `exercise_id`, storing `tracking_type` snapshot, `load_mode`, `weight_grams`, `pin_number`, `reps`, `duration_seconds`, `distance_meters`, `rpe`, `notes`, `performed_at_utc`, `local_date`, `deleted_at`, `sync_status`.
+
+Indexed columns:
+- `idx_exercises_name` (`exercises(name)`)
+- `idx_exercises_muscle_group` (`exercises(muscle_group)`)
+- `idx_exercises_equipment` (`exercises(equipment)`)
+- `idx_exercise_logs_exercise_date` (`exercise_logs(exercise_id, performed_at_utc DESC)`)
+- `idx_exercise_logs_local_date` (`exercise_logs(local_date)`)
+
+---
+
+## 5. Adding Future Migrations Safely
+Add a new entry to `apps/mobile/src/db/migrations.ts` with the next sequential integer `version` (`2`, `3`, ...). Migrations execute atomically inside `db.withTransactionAsync(...)` on app boot and never run twice. Never edit an already-shipped migration in place.

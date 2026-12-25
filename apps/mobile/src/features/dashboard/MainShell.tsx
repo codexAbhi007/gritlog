@@ -17,7 +17,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { UserProfile } from '../../domain/profile';
 import { colors, fonts, radius, springConfigs } from '../../theme/tokens';
-import { FuelTab, ProfileTab, ProgressTab, TrainTab } from './PlaceholderTabs';
+import { ExercisesScreen } from '../exercises/ExercisesScreen';
+import { FuelTab, ProfileTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
 
 type TabKey = 'today' | 'train' | 'fuel' | 'progress' | 'profile';
@@ -52,7 +53,7 @@ export function MainShell({
         {activeTab === 'today' && (
           <TodayTab profile={profile} onNavigateTab={handleSwitch} />
         )}
-        {activeTab === 'train' && <TrainTab />}
+        {activeTab === 'train' && <ExercisesScreen units={profile.unitSystem} />}
         {activeTab === 'fuel' && <FuelTab />}
         {activeTab === 'progress' && <ProgressTab />}
         {activeTab === 'profile' && (
