@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import {
+  Calculator,
   Calendar,
   ChevronRight,
   ClipboardList,
@@ -37,6 +38,7 @@ import type { UserProfile } from '../../domain/profile';
 import type { Routine, RoutineDay } from '../../domain/routine';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
+import { CalculatorsScreen } from '../calculators/CalculatorsScreen';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
 import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
@@ -68,7 +70,7 @@ export function MainShell({
   const styles = useThemedStyles(makeStyles);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [moreOpen, setMoreOpen] = useState(false);
-  const [overlayModal, setOverlayModal] = useState<'settings' | 'fuel' | 'stats' | null>(null);
+  const [overlayModal, setOverlayModal] = useState<'settings' | 'fuel' | 'stats' | 'calculators' | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
 
   const [workoutOpen, setWorkoutOpen] = useState(false);
@@ -85,7 +87,7 @@ export function MainShell({
     setActiveTab(next);
   };
 
-  const openOverlay = (kind: 'settings' | 'fuel' | 'stats') => {
+  const openOverlay = (kind: 'settings' | 'fuel' | 'stats' | 'calculators') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoreOpen(false);
     setOverlayModal(kind);
@@ -229,6 +231,12 @@ export function MainShell({
 
             <View style={styles.menuList}>
               <MenuRow
+                icon={Calculator}
+                title="Calculators"
+                subtitle="BMI, Body Fat, BMR, 1RM, HR & Pace"
+                onPress={() => openOverlay('calculators')}
+              />
+              <MenuRow
                 icon={Utensils}
                 title="Fuel & Macros"
                 subtitle="Nutrition logger"
@@ -293,9 +301,11 @@ export function MainShell({
               <Text style={[styles.sheetTitle, { color: palette.inkPrimary }]}>
                 {overlayModal === 'settings'
                   ? 'Profile & Settings'
-                  : overlayModal === 'fuel'
-                    ? 'Fuel & Macros'
-                    : 'Stats & Progress'}
+                  : overlayModal === 'calculators'
+                    ? 'Calculators'
+                    : overlayModal === 'fuel'
+                      ? 'Fuel & Macros'
+                      : 'Stats & Progress'}
               </Text>
               <Pressable
                 onPress={() => setOverlayModal(null)}
@@ -324,6 +334,7 @@ export function MainShell({
                 }}
               />
             )}
+            {overlayModal === 'calculators' && <CalculatorsScreen profile={profile} />}
             {overlayModal === 'fuel' && <FuelTab />}
             {overlayModal === 'stats' && <ProgressTab />}
           </SafeAreaView>
