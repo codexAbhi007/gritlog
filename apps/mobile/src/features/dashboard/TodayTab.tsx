@@ -36,6 +36,7 @@ import {
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { ConsistencyHeatmap } from './ConsistencyHeatmap';
+import { WeeklyMinutesBarGraph } from './WeeklyMinutesBarGraph';
 
 interface TodayTabProps {
   profile: UserProfile;
@@ -129,7 +130,6 @@ export function TodayTab({
   }, [heatmap, todayKey]);
 
   const last7TotalMin = rollingDays.reduce((a, d) => a + d.minutes, 0);
-  const maxDayMin = Math.max(...rollingDays.map((d) => d.minutes), 30);
   const waterGoalMl = waterGoalOverrideMl ?? targets.hydrationMl;
 
   return (
@@ -300,34 +300,14 @@ export function TodayTab({
           <Text style={styles.chartTotal}>{last7TotalMin} min</Text>
         </View>
 
-        <View style={styles.barsWrap}>
-          {rollingDays.map((d) => {
-            const pct = d.minutes > 0 ? Math.max(10, Math.round((d.minutes / maxDayMin) * 100)) : 4;
-            return (
-              <View key={`bar-${d.key}`} style={styles.barCol}>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        height: `${pct}%`,
-                        backgroundColor:
-                          d.minutes > 0
-                            ? d.isToday
-                              ? palette.accent
-                              : withAlpha(palette.accent, 0.55)
-                            : palette.borderSubtle,
-                      },
-                    ]}
-                  />
-                </View>
-                <Text style={[styles.barDayLbl, d.isToday && { color: palette.accent }]}>
-                  {d.dayName.slice(0, 1)}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
+        <WeeklyMinutesBarGraph
+          data={rollingDays.map((d) => ({
+            key: d.key,
+            dayShort: d.dayName.slice(0, 1),
+            minutes: d.minutes,
+            isToday: d.isToday,
+          }))}
+        />
       </Animated.View>
 
       {/* Compact 3-Metric Row */}
