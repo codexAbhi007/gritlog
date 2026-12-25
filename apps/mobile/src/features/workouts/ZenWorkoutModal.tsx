@@ -5,12 +5,14 @@ import {
   Check,
   ChevronDown,
   Link2,
+  List,
+  MoreVertical,
   Pause,
   Plus,
   Search,
   Timer,
-  Trash2,
   Trophy,
+  X,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
@@ -48,7 +50,6 @@ import {
   formatTimer,
   formatVolume,
   getSetTypeStyle,
-  SET_TYPES,
   type ActiveWorkoutExerciseDraft,
   type Routine,
   type RoutineDay,
@@ -62,6 +63,7 @@ import {
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { ExercisePickerModal } from '../routines/ExercisePickerModal';
+import { ExerciseOptionsSheet, SetTypeSheet } from '../routines/RoutineSheets';
 
 export interface ZenBlockExtra {
   notes?: string | null;
@@ -136,6 +138,27 @@ export function createInitialZenSession(
   };
 }
 
+function isBlockComplete(block: ActiveWorkoutExerciseDraft | undefined): boolean {
+  if (!block || block.sets.length === 0) return false;
+  return block.sets.every((s) => s.completed);
+}
+
+function cleanOrphanSupersets(
+  list: (ActiveWorkoutExerciseDraft & ZenBlockExtra)[],
+): (ActiveWorkoutExerciseDraft & ZenBlockExtra)[] {
+  const counts = new Map<string, number>();
+  for (const b of list) {
+    if (b.supersetGroup) {
+      counts.set(b.supersetGroup, (counts.get(b.supersetGroup) ?? 0) + 1);
+    }
+  }
+  return list.map((b) =>
+    b.supersetGroup && (counts.get(b.supersetGroup) ?? 0) < 2
+      ? { ...b, supersetGroup: null }
+      : b,
+  );
+}
+
 interface ZenWorkoutModalProps {
   visible: boolean;
   session: LiveZenSession;
@@ -152,13 +175,17 @@ export function ZenWorkoutModal({
   units,
   onChangeSession,
   onPauseToApp,
-  onDiscard,
   onFinished,
 }: ZenWorkoutModalProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [replacingIdx, setReplacingIdx] = useState<number | null>(null);
+  const [listSheetOpen, setListSheetOpen] = useState(false);
+  const [setTypeTarget, setSetTypeTarget] = useState<{ bIdx: number; sIdx: number } | null>(null);
+  const [exOptionsIdx, setExOptionsIdx] = useState<number | null>(null);
+
   const [restRemaining, setRestRemaining] = useState(0);
   const [restTotal, setRestTotal] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -170,7 +197,6 @@ export function ZenWorkoutModal({
 
   const weightUnit = units === 'imperial' ? 'LB' : 'KG';
 
-  // Duolingo-style kinetic spring animations
   const progressAnim = useSharedValue(0);
   const cardPop = useSharedValue(1);
   const badgePop = useSharedValue(1);
@@ -186,7 +212,6 @@ export function ZenWorkoutModal({
     progressAnim.value = withSpring(progressRatio, springConfigs.punch);
   }, [progressRatio, progressAnim]);
 
-  // Rest countdown ticker (only while Zen modal is visible & not paused)
   useEffect(() => {
     if (!visible || session.paused || restRemaining <= 0) return;
     const id = setInterval(() => {
@@ -213,11 +238,19 @@ export function ZenWorkoutModal({
     transform: [{ scale: badgePop.value }],
   }));
 
-  const activeBlock = session.blocks[session.currentIdx] ?? session.blocks[0] ?? null;
-  const nextBlock =
-    session.currentIdx + 1 < session.blocks.length
-      ? session.blocks[session.currentIdx + 1]
-      : null;
+  const safeIdx = Math.max(0, Math.min(session.currentIdx, Math.max(0, session.blocks.length - 1)));
+  const activeBlock = session.blocks[safeIdx] ?? null;
+  const activeBlockDone = isBlockComplete(activeBlock ?? undefined);
+  const nextBlock = safeIdx + 1 < session.blocks.length ? session.blocks[safeIdx + 1] : null;
+
+  // Discipline check: can user access exercise at `targetIdx`?
+  // Allowed if all exercises strictly before `targetIdx` are complete.
+  const canAccessIndex = (targetIdx: number): boolean => {
+    for (let i = 0; i < targetIdx; i++) {
+      if (!isBlockComplete(session.blocks[i])) return false;
+    }
+    return true;
+  };
 
   const patchSet = (
     bIdx: number,
@@ -262,13 +295,6 @@ export function ZenWorkoutModal({
     }
   };
 
-  const cycleSetType = (bIdx: number, sIdx: number, current: SetType) => {
-    void Haptics.selectionAsync();
-    const idx = SET_TYPES.findIndex((t) => t.value === current);
-    const next = SET_TYPES[(idx + 1) % SET_TYPES.length].value;
-    patchSet(bIdx, sIdx, { setType: next }, true);
-  };
-
   const toggleLoadMode = (bIdx: number) => {
     void Haptics.selectionAsync();
     onChangeSession((prev) => ({
@@ -309,8 +335,37 @@ export function ZenWorkoutModal({
     }));
   };
 
-  const addExercise = (exercise: Exercise) => {
+  const removeSet = (bIdx: number, sIdx: number) => {
+    onChangeSession((prev) => ({
+      ...prev,
+      blocks: prev.blocks.map((b, i) =>
+        i !== bIdx || b.sets.length <= 1
+          ? b
+          : { ...b, sets: b.sets.filter((_, j) => j !== sIdx) },
+      ),
+    }));
+  };
+
+  const handlePickerSelect = (exercise: Exercise) => {
     const mode: LoadMode = exercise.isPinLoaded ? exercise.defaultLoadMode : 'weight';
+
+    if (replacingIdx !== null) {
+      onChangeSession((prev) => ({
+        ...prev,
+        blocks: prev.blocks.map((b, i) =>
+          i !== replacingIdx
+            ? b
+            : {
+                ...b,
+                exercise,
+                sets: b.sets.map((s) => ({ ...s, loadMode: mode })),
+              },
+        ),
+      }));
+      setReplacingIdx(null);
+      return;
+    }
+
     onChangeSession((prev) => {
       const nextBlocks = [
         ...prev.blocks,
@@ -331,30 +386,62 @@ export function ZenWorkoutModal({
           ],
         },
       ];
-      return { ...prev, blocks: nextBlocks, currentIdx: nextBlocks.length - 1 };
+      return {
+        ...prev,
+        blocks: nextBlocks,
+        currentIdx: prev.blocks.length === 0 ? 0 : prev.currentIdx,
+      };
+    });
+  };
+
+  const moveBlock = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= session.blocks.length) return;
+    void Haptics.selectionAsync();
+    onChangeSession((prev) => {
+      const copy = [...prev.blocks];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(target, 0, moved);
+      return { ...prev, blocks: copy };
+    });
+  };
+
+  const toggleBlockSuperset = (idx: number) => {
+    void Haptics.selectionAsync();
+    onChangeSession((prev) => {
+      const cur = prev.blocks[idx];
+      if (!cur) return prev;
+      if (cur.supersetGroup) {
+        const next = prev.blocks.map((b, i) =>
+          i === idx ? { ...b, supersetGroup: null } : b,
+        );
+        return { ...prev, blocks: cleanOrphanSupersets(next) };
+      }
+      const neighborIdx = idx + 1 < prev.blocks.length ? idx + 1 : idx - 1;
+      if (neighborIdx < 0) return prev;
+      const groupId = prev.blocks[neighborIdx].supersetGroup ?? createClientId('ss');
+      const next = prev.blocks.map((b, i) =>
+        i === idx || i === neighborIdx ? { ...b, supersetGroup: groupId } : b,
+      );
+      return { ...prev, blocks: next };
+    });
+  };
+
+  const removeBlockFromWorkout = (idx: number) => {
+    void Haptics.selectionAsync();
+    onChangeSession((prev) => {
+      const next = cleanOrphanSupersets(prev.blocks.filter((_, i) => i !== idx));
+      const nextIdx = Math.max(0, Math.min(prev.currentIdx, Math.max(0, next.length - 1)));
+      return { ...prev, blocks: next, currentIdx: nextIdx };
     });
   };
 
   const goStep = (dir: -1 | 1) => {
-    const target = session.currentIdx + dir;
+    const target = safeIdx + dir;
     if (target < 0 || target >= session.blocks.length) return;
+    if (dir === 1 && !activeBlockDone) return;
     void Haptics.selectionAsync();
     onChangeSession((prev) => ({ ...prev, currentIdx: target }));
-  };
-
-  const confirmDiscard = () => {
-    Alert.alert('Discard Session?', 'Your live progress will not be saved.', [
-      { text: 'Keep Training', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: () => {
-          setCelebration(null);
-          setRestRemaining(0);
-          onDiscard();
-        },
-      },
-    ]);
   };
 
   const handleEndSession = async () => {
@@ -416,15 +503,18 @@ export function ZenWorkoutModal({
     }
   };
 
-  const bIdx = session.currentIdx;
   const meta = activeBlock ? TRACKING_META_MAP[activeBlock.exercise.trackingType] : null;
   const curMode = activeBlock?.sets[0]?.loadMode ?? 'weight';
+  const activeSetTypeBlock = setTypeTarget ? session.blocks[setTypeTarget.bIdx] : null;
+  const activeSetTypeRow =
+    activeSetTypeBlock && setTypeTarget ? activeSetTypeBlock.sets[setTypeTarget.sIdx] : null;
+  const activeOptionsBlock = exOptionsIdx !== null ? session.blocks[exOptionsIdx] : null;
+  let normalSetCounter = 0;
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onPauseToApp}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         {celebration ? (
-          /* Duolingo-style Session Complete Celebration */
           <Animated.View entering={FadeIn.duration(240)} style={styles.celebRoot}>
             <Animated.View style={[styles.celebCircle, celebStyle]}>
               <Trophy size={44} color={palette.accentInk} strokeWidth={2.2} />
@@ -495,7 +585,7 @@ export function ZenWorkoutModal({
               </Pressable>
             </View>
 
-            {/* Duolingo-style Animated Progress Rail */}
+            {/* Animated Progress Rail */}
             <View style={styles.progressWrap}>
               <View style={styles.progressTrack}>
                 <Animated.View style={[styles.progressFill, progressBarStyle]} />
@@ -509,9 +599,7 @@ export function ZenWorkoutModal({
             {restRemaining > 0 && (
               <View style={styles.restBar}>
                 <Timer size={15} color={palette.accent} strokeWidth={2.3} />
-                <Text style={styles.restVal}>
-                  Rest {formatTimer(restRemaining)}
-                </Text>
+                <Text style={styles.restVal}>Rest {formatTimer(restRemaining)}</Text>
                 <View style={styles.restActions}>
                   <Pressable
                     onPress={() => setRestRemaining((r) => Math.max(0, r - 15))}
@@ -563,7 +651,10 @@ export function ZenWorkoutModal({
                   <View style={{ width: '100%', paddingTop: 6 }}>
                     <Button3D
                       label="Add Exercise"
-                      onPress={() => setPickerOpen(true)}
+                      onPress={() => {
+                        setReplacingIdx(null);
+                        setPickerOpen(true);
+                      }}
                       leftIcon={<Search size={16} color={palette.accentInk} strokeWidth={2.5} />}
                     />
                   </View>
@@ -572,7 +663,7 @@ export function ZenWorkoutModal({
                 <Animated.View style={[styles.focusCard, cardPopStyle]}>
                   <View style={styles.focusMetaRow}>
                     <Text style={styles.focusCount}>
-                      EXERCISE {session.currentIdx + 1} OF {session.blocks.length}
+                      EXERCISE {safeIdx + 1} OF {session.blocks.length}
                     </Text>
                     <View style={styles.focusRightMeta}>
                       {activeBlock.supersetGroup ? (
@@ -582,8 +673,20 @@ export function ZenWorkoutModal({
                         </View>
                       ) : null}
                       {activeBlock.restSec && activeBlock.restSec > 0 ? (
-                        <Text style={styles.restHint}>Rest {formatRestLabel(activeBlock.restSec)}</Text>
+                        <Text style={styles.restHint}>
+                          Rest {formatRestLabel(activeBlock.restSec)}
+                        </Text>
                       ) : null}
+                      <Pressable
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setExOptionsIdx(safeIdx);
+                        }}
+                        hitSlop={8}
+                        accessibilityLabel="Exercise options"
+                      >
+                        <MoreVertical size={17} color={palette.inkSecondary} strokeWidth={2.2} />
+                      </Pressable>
                     </View>
                   </View>
 
@@ -599,7 +702,7 @@ export function ZenWorkoutModal({
                     {meta.needsLoad &&
                       (activeBlock.exercise.isPinLoaded ? (
                         <Pressable
-                          onPress={() => toggleLoadMode(bIdx)}
+                          onPress={() => toggleLoadMode(safeIdx)}
                           style={styles.colToggle}
                         >
                           <Text style={styles.colToggleText}>
@@ -621,37 +724,50 @@ export function ZenWorkoutModal({
                     <Text style={[styles.colLbl, { width: 46, textAlign: 'center' }]}>DONE</Text>
                   </View>
 
-                  {/* Set Rows */}
+                  {/* Sequential Set Rows — greyed out & disabled until previous set is logged */}
                   {activeBlock.sets.map((s, sIdx) => {
                     const tStyle = getSetTypeStyle(s.setType, palette.accent, palette.accentSoft);
+                    const unlocked = sIdx === 0 || activeBlock.sets[sIdx - 1].completed;
+                    let badgeText = 'W';
+                    if (s.setType === 'warmup') badgeText = 'W';
+                    else if (s.setType === 'failure') badgeText = 'F';
+                    else if (s.setType === 'drop') badgeText = 'D';
+                    else {
+                      normalSetCounter += 1;
+                      badgeText = String(normalSetCounter);
+                    }
+
                     return (
                       <View
                         key={s.id}
-                        style={[styles.setRow, s.completed && styles.setRowDone]}
+                        style={[
+                          styles.setRow,
+                          !unlocked && styles.setRowLocked,
+                          s.completed && styles.setRowDone,
+                        ]}
                       >
                         <Pressable
-                          onPress={() => cycleSetType(bIdx, sIdx, s.setType)}
+                          disabled={!unlocked}
+                          onPress={() => {
+                            void Haptics.selectionAsync();
+                            setSetTypeTarget({ bIdx: safeIdx, sIdx });
+                          }}
                           style={[
                             styles.setBadge,
                             { backgroundColor: tStyle.bg, borderColor: tStyle.border },
                           ]}
                         >
                           <Text style={[styles.setBadgeText, { color: tStyle.text }]}>
-                            {s.setType === 'warmup'
-                              ? 'W'
-                              : s.setType === 'failure'
-                                ? 'F'
-                                : s.setType === 'drop'
-                                  ? 'D'
-                                  : sIdx + 1}
+                            {badgeText}
                           </Text>
                         </Pressable>
 
                         {meta.needsLoad && (
                           <TextInput
+                            editable={unlocked}
                             value={s.loadValue}
                             onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
+                              patchSet(safeIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
                             }
                             placeholder={curMode === 'pin' ? 'Pin' : '0'}
                             placeholderTextColor={palette.inkMuted}
@@ -661,9 +777,10 @@ export function ZenWorkoutModal({
                         )}
                         {meta.needsReps && (
                           <TextInput
+                            editable={unlocked}
                             value={s.reps}
                             onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
+                              patchSet(safeIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
                             }
                             placeholder={activeBlock.targetRepsHints?.[sIdx] ?? '10'}
                             placeholderTextColor={palette.inkMuted}
@@ -673,9 +790,15 @@ export function ZenWorkoutModal({
                         )}
                         {meta.needsTime && (
                           <TextInput
+                            editable={unlocked}
                             value={s.durationSec}
                             onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { durationSec: v.replace(/[^0-9]/g, '') }, true)
+                              patchSet(
+                                safeIdx,
+                                sIdx,
+                                { durationSec: v.replace(/[^0-9]/g, '') },
+                                true,
+                              )
                             }
                             placeholder="60"
                             placeholderTextColor={palette.inkMuted}
@@ -685,7 +808,8 @@ export function ZenWorkoutModal({
                         )}
 
                         <Pressable
-                          onPress={() => handleToggleCheck(bIdx, sIdx, s.completed)}
+                          disabled={!unlocked}
+                          onPress={() => handleToggleCheck(safeIdx, sIdx, s.completed)}
                           style={[styles.checkBtn, s.completed && styles.checkBtnDone]}
                           accessibilityLabel={`Mark set ${sIdx + 1} complete`}
                         >
@@ -699,22 +823,34 @@ export function ZenWorkoutModal({
                     );
                   })}
 
-                  <Pressable onPress={() => addSet(bIdx)} style={styles.addSetBtn}>
+                  <Pressable onPress={() => addSet(safeIdx)} style={styles.addSetBtn}>
                     <Plus size={14} color={palette.accent} strokeWidth={2.4} />
                     <Text style={styles.addSetText}>Add Set</Text>
                   </Pressable>
                 </Animated.View>
               )}
 
-              {/* Subtle Secondary Controls */}
+              {/* Add Exercise + Open Exercise List (Discard removed!) */}
               <View style={styles.utilityRow}>
-                <Pressable onPress={() => setPickerOpen(true)} style={styles.utilPill}>
+                <Pressable
+                  onPress={() => {
+                    setReplacingIdx(null);
+                    setPickerOpen(true);
+                  }}
+                  style={styles.utilPill}
+                >
                   <Plus size={13} color={palette.inkPrimary} strokeWidth={2.3} />
                   <Text style={styles.utilPillText}>Add Exercise</Text>
                 </Pressable>
-                <Pressable onPress={confirmDiscard} style={styles.utilPill}>
-                  <Trash2 size={13} color={palette.error} strokeWidth={2.2} />
-                  <Text style={[styles.utilPillText, { color: palette.error }]}>Discard</Text>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setListSheetOpen(true);
+                  }}
+                  style={styles.utilPill}
+                >
+                  <List size={13} color={palette.inkPrimary} strokeWidth={2.3} />
+                  <Text style={styles.utilPillText}>Exercise List</Text>
                 </Pressable>
               </View>
             </ScrollView>
@@ -735,18 +871,21 @@ export function ZenWorkoutModal({
 
                 <View style={styles.navRow}>
                   <Pressable
-                    disabled={session.currentIdx === 0}
+                    disabled={safeIdx === 0}
                     onPress={() => goStep(-1)}
-                    style={[styles.navBtn, session.currentIdx === 0 && styles.navDisabled]}
+                    style={[styles.navBtn, safeIdx === 0 && styles.navDisabled]}
                   >
                     <ArrowLeft size={16} color={palette.inkPrimary} strokeWidth={2.3} />
                     <Text style={styles.navText}>Prev</Text>
                   </Pressable>
 
                   <Pressable
-                    disabled={!nextBlock}
+                    disabled={!nextBlock || !activeBlockDone}
                     onPress={() => goStep(1)}
-                    style={[styles.navBtnNext, !nextBlock && styles.navDisabled]}
+                    style={[
+                      styles.navBtnNext,
+                      (!nextBlock || !activeBlockDone) && styles.navDisabled,
+                    ]}
                   >
                     <Text style={styles.navTextNext}>Next Exercise</Text>
                     <ArrowRight size={16} color={palette.accentInk} strokeWidth={2.4} />
@@ -757,11 +896,147 @@ export function ZenWorkoutModal({
           </KeyboardAvoidingView>
         )}
 
+        {/* Full Workout Exercise List Drawer (edit/reorder/superset/remove for THIS workout only) */}
+        <Modal
+          visible={listSheetOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setListSheetOpen(false)}
+        >
+          <View style={styles.sheetBackdrop}>
+            <View style={styles.listSheet}>
+              <View style={styles.listHead}>
+                <Text style={styles.listTitle}>Workout Exercises ({session.blocks.length})</Text>
+                <Pressable onPress={() => setListSheetOpen(false)} style={styles.closeBtn}>
+                  <X size={17} color={palette.inkSecondary} strokeWidth={2.4} />
+                </Pressable>
+              </View>
+
+              <ScrollView contentContainerStyle={styles.listScroll} showsVerticalScrollIndicator={false}>
+                {session.blocks.map((b, idx) => {
+                  const doneCount = b.sets.filter((s) => s.completed).length;
+                  const blockComplete = doneCount === b.sets.length && b.sets.length > 0;
+                  const accessible = canAccessIndex(idx);
+                  const isCurrent = idx === safeIdx;
+                  return (
+                    <Pressable
+                      key={b.id}
+                      disabled={!accessible}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        onChangeSession((prev) => ({ ...prev, currentIdx: idx }));
+                        setListSheetOpen(false);
+                      }}
+                      style={[
+                        styles.listRow,
+                        isCurrent && styles.listRowCurrent,
+                        !accessible && styles.listRowLocked,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.listIdx,
+                          blockComplete && { backgroundColor: palette.accent },
+                        ]}
+                      >
+                        {blockComplete ? (
+                          <Check size={12} color={palette.accentInk} strokeWidth={3} />
+                        ) : (
+                          <Text style={styles.listIdxText}>{idx + 1}</Text>
+                        )}
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={styles.listExName} numberOfLines={1}>
+                          {b.exercise.name}
+                        </Text>
+                        <View style={styles.listMetaRow}>
+                          <Text style={styles.listMeta}>
+                            {doneCount}/{b.sets.length} sets
+                          </Text>
+                          {b.supersetGroup ? (
+                            <Text style={styles.listSuperset}>SUPERSET</Text>
+                          ) : null}
+                        </View>
+                      </View>
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          void Haptics.selectionAsync();
+                          setListSheetOpen(false);
+                          setExOptionsIdx(idx);
+                        }}
+                        hitSlop={8}
+                        accessibilityLabel="Exercise options"
+                      >
+                        <MoreVertical size={17} color={palette.inkSecondary} strokeWidth={2.2} />
+                      </Pressable>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.listFooter}>
+                <Button3D
+                  label="Add Exercise"
+                  onPress={() => {
+                    setListSheetOpen(false);
+                    setReplacingIdx(null);
+                    setPickerOpen(true);
+                  }}
+                  leftIcon={<Plus size={16} color={palette.accentInk} strokeWidth={2.6} />}
+                />
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Add / Replace Exercise Picker */}
         <ExercisePickerModal
           visible={pickerOpen}
-          onClose={() => setPickerOpen(false)}
-          onSelect={addExercise}
+          onClose={() => {
+            setPickerOpen(false);
+            setReplacingIdx(null);
+          }}
+          onSelect={handlePickerSelect}
         />
+
+        {/* Shared Routine Select Set Type Sheet (W / Normal / Failure / Drop / Remove) */}
+        {setTypeTarget && activeSetTypeBlock && activeSetTypeRow && (
+          <SetTypeSheet
+            visible
+            currentType={activeSetTypeRow.setType}
+            canRemove={activeSetTypeBlock.sets.length > 1}
+            onSelectType={(type: SetType) =>
+              patchSet(setTypeTarget.bIdx, setTypeTarget.sIdx, { setType: type }, true)
+            }
+            onRemoveSet={() => removeSet(setTypeTarget.bIdx, setTypeTarget.sIdx)}
+            onClose={() => setSetTypeTarget(null)}
+          />
+        )}
+
+        {/* Shared Routine Exercise Options Sheet (Move / Replace / Superset / Remove from workout) */}
+        {exOptionsIdx !== null && activeOptionsBlock && (
+          <ExerciseOptionsSheet
+            visible
+            exerciseName={activeOptionsBlock.exercise.name}
+            canMoveUp={exOptionsIdx > 0 && isBlockComplete(session.blocks[exOptionsIdx - 1])}
+            canMoveDown={
+              exOptionsIdx < session.blocks.length - 1 &&
+              isBlockComplete(session.blocks[exOptionsIdx])
+            }
+            isSupersetted={Boolean(activeOptionsBlock.supersetGroup)}
+            canAddSuperset={session.blocks.length >= 2}
+            onMoveUp={() => moveBlock(exOptionsIdx, -1)}
+            onMoveDown={() => moveBlock(exOptionsIdx, 1)}
+            onReplace={() => {
+              setReplacingIdx(exOptionsIdx);
+              setPickerOpen(true);
+            }}
+            onToggleSuperset={() => toggleBlockSuperset(exOptionsIdx)}
+            onRemove={() => removeBlockFromWorkout(exOptionsIdx)}
+            onClose={() => setExOptionsIdx(null)}
+          />
+        )}
       </SafeAreaView>
     </Modal>
   );
@@ -1007,8 +1282,11 @@ const makeStyles = (colors: ThemePalette) =>
       alignItems: 'center',
       gap: 8,
     },
+    setRowLocked: {
+      opacity: 0.34,
+    },
     setRowDone: {
-      opacity: 0.85,
+      opacity: 0.88,
     },
     setBadge: {
       width: 32,
@@ -1080,15 +1358,15 @@ const makeStyles = (colors: ThemePalette) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingHorizontal: 13,
-      paddingVertical: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
       borderRadius: radius.pill,
       backgroundColor: colors.bgSurface,
       borderWidth: 1,
       borderColor: colors.borderSubtle,
     },
     utilPillText: {
-      color: colors.inkSecondary,
+      color: colors.inkPrimary,
       fontFamily: fonts.bodyMedium,
       fontSize: 12.5,
     },
@@ -1144,7 +1422,7 @@ const makeStyles = (colors: ThemePalette) =>
       backgroundColor: colors.accent,
     },
     navDisabled: {
-      opacity: 0.4,
+      opacity: 0.35,
     },
     navText: {
       color: colors.inkPrimary,
@@ -1155,6 +1433,105 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.accentInk,
       fontFamily: fonts.displayBold,
       fontSize: 14,
+    },
+    sheetBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.72)',
+      justifyContent: 'flex-end',
+    },
+    listSheet: {
+      maxHeight: '82%',
+      backgroundColor: colors.bgCanvas,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderWidth: 1.5,
+      borderBottomWidth: 0,
+      borderColor: colors.borderStrong,
+    },
+    listHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    listTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 19,
+    },
+    closeBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 8,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    listScroll: {
+      padding: spacing.lg,
+      gap: 9,
+      paddingBottom: 20,
+    },
+    listRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 13,
+      borderRadius: radius.md,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    listRowCurrent: {
+      borderColor: colors.accent,
+    },
+    listRowLocked: {
+      opacity: 0.42,
+    },
+    listIdx: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: colors.bgElevated,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    listIdxText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 11.5,
+    },
+    listExName: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14.5,
+    },
+    listMetaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    listMeta: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+    },
+    listSuperset: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+    },
+    listFooter: {
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
     },
     celebRoot: {
       flex: 1,
