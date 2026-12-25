@@ -36,7 +36,11 @@ import {
   buildProgramBlueprint,
   type ProgramBlueprint,
 } from '../../domain/programEngine';
-import { generateAndSaveProgram, saveCustomProgram } from '../../storage/programRepository';
+import {
+  generateAndSaveProgram,
+  getProgramRoutineLinkMap,
+  saveCustomProgram,
+} from '../../storage/programRepository';
 import { listRoutines } from '../../storage/routineRepository';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
@@ -156,14 +160,19 @@ export function ProgramBuilderModal({
     setGenStageIndex(0);
     setGenSummary(null);
 
-    void listRoutines().then((list) => {
-      setRoutines(list);
-      if (list.length > 0 && customPhases.length === 0) {
+    void Promise.all([listRoutines(), getProgramRoutineLinkMap()]).then(([list, links]) => {
+      // Only expose base & custom routines in the custom program picker (hide engine-generated phase routines)
+      const pickable = list.filter((r) => {
+        const link = links[r.id];
+        return !link || link.programSource === 'custom';
+      });
+      setRoutines(pickable);
+      if (pickable.length > 0 && customPhases.length === 0) {
         setCustomPhases([
           {
             key: `ph-${Date.now()}-1`,
             phaseName: 'Phase 1 · Build',
-            routineId: list[0].id,
+            routineId: pickable[0].id,
             durationWeeks: '4',
             targetRir: '2 RIR',
             repRangeHint: '8–12 reps',

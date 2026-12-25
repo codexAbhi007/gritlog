@@ -118,13 +118,15 @@ export async function getActiveProgram(): Promise<ActiveProgramPosition | null> 
 export interface ProgramRoutineLink {
   programId: string;
   programName: string;
+  programSource: 'engine' | 'custom';
   phaseName: string;
   isProgramActive: boolean;
 }
 
 /**
  * Maps routineId -> owning Program metadata for all non-deleted program phases.
- * Used to lock program-generated/linked routines from standalone activation or accidental deletion.
+ * Used to hide engine-generated phase routines from the standalone Routines tab
+ * and lock custom/base routines while they belong to a Program.
  */
 export async function getProgramRoutineLinkMap(): Promise<Record<string, ProgramRoutineLink>> {
   const db = await getDatabase();
@@ -132,11 +134,12 @@ export async function getProgramRoutineLinkMap(): Promise<Record<string, Program
     routine_id: string;
     program_id: string;
     program_name: string;
+    program_source: string;
     phase_name: string;
     is_active: number;
   }>(
     `SELECT pp.routine_id, p.id AS program_id, p.name AS program_name,
-            pp.phase_name, p.is_active
+            p.source AS program_source, pp.phase_name, p.is_active
      FROM program_phases pp
      INNER JOIN programs p ON p.id = pp.program_id
      WHERE pp.deleted_at IS NULL AND p.deleted_at IS NULL`,
@@ -146,6 +149,7 @@ export async function getProgramRoutineLinkMap(): Promise<Record<string, Program
     map[r.routine_id] = {
       programId: r.program_id,
       programName: r.program_name,
+      programSource: r.program_source === 'custom' ? 'custom' : 'engine',
       phaseName: r.phase_name,
       isProgramActive: r.is_active === 1,
     };

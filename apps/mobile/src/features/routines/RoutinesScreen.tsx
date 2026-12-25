@@ -106,7 +106,13 @@ export function RoutinesScreen({
     void refresh();
   }, [refresh, refreshToken]);
 
-  const existingNames = new Set(routines.map((r) => r.name.toLowerCase()));
+  const visibleRoutines = routines.filter((r) => {
+    const link = programLinks[r.id];
+    // Hide auto-generated engine phase routines; keep only base & custom routines
+    return !link || link.programSource === 'custom';
+  });
+
+  const existingNames = new Set(visibleRoutines.map((r) => r.name.toLowerCase()));
 
   const openTemplatePicker = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -264,7 +270,7 @@ export function RoutinesScreen({
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {routines.length === 0 ? (
+        {visibleRoutines.length === 0 ? (
           <View style={styles.emptyCard}>
             <Calendar size={28} color={colors.accentVolt} strokeWidth={2.2} />
             <Text style={styles.emptyTitle}>No routines yet</Text>
@@ -273,7 +279,7 @@ export function RoutinesScreen({
             </Text>
           </View>
         ) : (
-          routines.map((routine, idx) => {
+          visibleRoutines.map((routine, idx) => {
             const trainingDaysCount = Object.values(routine.weeklySchedule).filter(Boolean).length;
             const progLink = programLinks[routine.id];
             return (
@@ -315,15 +321,16 @@ export function RoutinesScreen({
                       ) : null}
                     </View>
 
-                    <View style={progLink ? { opacity: 0.45 } : undefined}>
+                    {/* Hide toggle completely while routine belongs to a Program */}
+                    {!progLink && (
                       <Switch
-                        value={progLink ? false : routine.isActive}
+                        value={routine.isActive}
                         onValueChange={(next) => void handleToggleActive(routine, next)}
                         trackColor={{ false: colors.borderStrong, true: colors.accentVolt }}
                         thumbColor={colors.inkPrimary}
                         accessibilityLabel={`Set ${routine.name} as active`}
                       />
-                    </View>
+                    )}
                   </View>
 
                   <View style={styles.dayDotRow}>
