@@ -930,6 +930,51 @@ export async function softDeleteWorkoutSession(sessionId: string): Promise<void>
 export const MIN_WORKOUT_DURATION_SECONDS = 60;
 export const MIN_COMPLETED_SETS = 1;
 
+export interface DailyHeatmapStats {
+  durationSeconds: number;
+  completedSets: number;
+  sessions: number;
+}
+
+export async function getDailyWorkoutHeatmap(
+  daysBack = 98,
+): Promise<Record<string, DailyHeatmapStats>> {
+  const db = await getDatabase();
+  const start = new Date();
+  start.setDate(start.getDate() - daysBack);
+  const cutoff = getLocalDateString(start);
+
+  const rows = await db.getAllAsync<{
+    local_date: string;
+    dur: number;
+    sets: number;
+    cnt: number;
+  }>(
+    `SELECT
+       local_date,
+       SUM(duration_seconds) AS dur,
+       SUM(completed_sets) AS sets,
+       COUNT(*) AS cnt
+     FROM workout_sessions
+     WHERE deleted_at IS NULL
+       AND completed_sets >= ?
+       AND duration_seconds >= ?
+       AND local_date >= ?
+     GROUP BY local_date`,
+    [MIN_COMPLETED_SETS, MIN_WORKOUT_DURATION_SECONDS, cutoff],
+  );
+
+  const map: Record<string, DailyHeatmapStats> = {};
+  for (const r of rows) {
+    map[r.local_date] = {
+      durationSeconds: r.dur ?? 0,
+      completedSets: r.sets ?? 0,
+      sessions: r.cnt ?? 0,
+    };
+  }
+  return map;
+}
+
 export async function getWeeklyWorkoutStats(weekStartsOn: WeekStart): Promise<{
   thisWeek: number;
   allTime: number;
