@@ -165,15 +165,19 @@ export function TodayTab({
             <View
               style={[
                 styles.dateCircle,
-                d.trained && { backgroundColor: withAlpha(palette.accent, 0.2), borderColor: withAlpha(palette.accent, 0.55) },
                 d.isToday && styles.dateCircleToday,
+                d.trained && {
+                  backgroundColor: withAlpha(palette.accent, 0.16),
+                  borderColor: palette.accent,
+                  borderWidth: 2,
+                },
               ]}
             >
               <Text
                 style={[
                   styles.dateNum,
                   d.isToday && { color: palette.inkPrimary },
-                  d.trained && !d.isToday && { color: palette.accent },
+                  d.trained && { color: palette.accent },
                 ]}
               >
                 {d.dateNum}
