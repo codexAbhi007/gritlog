@@ -148,7 +148,7 @@ export function AnalysisScreen({
   const handleExportReport = async () => {
     setExporting(true);
     try {
-      const fileName = await exportBrandedAnalysisReport({
+      const saved = await exportBrandedAnalysisReport({
         profile,
         accentHex: palette.accent,
         range,
@@ -157,13 +157,14 @@ export function AnalysisScreen({
         volumeStats: volStats,
         muscles,
       });
+      if (!saved) return;
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       gritAlert(
-        'Report Ready',
-        `Saved ${fileName}. Open it in any browser and choose Print to save as a branded PDF.`,
+        'PDF Downloaded',
+        `Saved ${saved.fileName} to ${saved.folderName}.`,
       );
     } catch (err) {
-      gritAlert('Export Failed', err instanceof Error ? err.message : 'Unable to export report.');
+      gritAlert('Download Failed', err instanceof Error ? err.message : 'Unable to save PDF.');
     } finally {
       setExporting(false);
     }
@@ -213,7 +214,7 @@ export function AnalysisScreen({
           >
             <Download size={14} color={palette.inkPrimary} strokeWidth={2.3} />
             <Text style={styles.secondaryActionText}>
-              {exporting ? 'Exporting...' : 'Export Report'}
+              {exporting ? 'Saving PDF...' : 'Download PDF'}
             </Text>
           </Pressable>
         </View>
