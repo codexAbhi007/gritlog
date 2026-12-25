@@ -15,17 +15,17 @@ flowchart TD
     Welcome -->|"Get Started"| Carousel["Details Entering Carousel"]
     Welcome -.->|"Later: I have an account"| SignIn["Optional Sign-In (Future)"]
 
-    subgraph Carousel["Onboarding Carousel (Interactive Progress Rail)"]
-        S1["Step 1: Identity & Personal Details"]
-        S2["Step 2: Body Metrics (Height & Weight)"]
-        S3["Step 3: Training Goal & Target Pace"]
-        S4["Step 4: Experience & Activity Level"]
-        S5["Step 5: Weekly Split & Schedule"]
-        S6["Step 6: Plan Calibration Summary"]
-        S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    subgraph Carousel["Setup Carousel (Progress Bar + Dot Indicator)"]
+        S1["Step 1: Name, Age & Gender"]
+        S2["Step 2: Units, Weight, Height, Waist & Week Start"]
+        S3["Step 3: Activity Level"]
+        S4["Step 4: Primary Goal"]
+        S5["Step 5: Target Weight & Milestones"]
+        Cal["Plan Calibration Loader (Animated Calculation)"]
+        S1 --> S2 --> S3 --> S4 --> S5 --> Cal
     end
 
-    S6 -->|"Start Logging (Commit to Local Store)"| Home["Home Dashboard (Today Command Center)"]
+    Cal -->|"Start Gritlog (Persist Locally)"| Home["Dashboard (Today) + Persistent Bottom Nav Bar"]
     SignIn -.->|"Sync & Hydrate"| Home
     Check -->|"Yes (Returning User)"| Home
 

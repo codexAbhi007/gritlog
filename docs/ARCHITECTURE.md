@@ -190,6 +190,32 @@ When we formally design the database schema in a dedicated milestone, **every en
 5. **Nutrition:** Food items (local/custom/cached catalog), saved meals/recipes, daily meal log entries, hydration logs, quick-add calorie/macro entries.
 6. **Biometrics & Habits:** Body weight logs, measurements, optional private progress photo references, sleep/readiness check-ins, streaks.
 7. **Sync & System (Future):** Device registry, outbox mutation queue, sync cursor checkpoints, migration ledger.
+8. **Gamification / RPG & Rank Engine (Future — Post-v0):** Experience points (XP) ledger, rank tiers & divisions, streak counters & freeze tokens, daily/weekly quests, PR milestones, muscle-group mastery scores, and achievement badges.
+
+---
+
+## 6.5 Gamified RPG & Rank System Architecture (Future Milestone)
+
+Gritlog will turn consistent real-world training and nutrition habits into a grounded, rewarding progression loop — inspired by Duolingo's tactile feedback and RPG stat progression, **without** sacrificing minimalist clarity or scientific accuracy.
+
+### Core RPG Mechanics (Conceptual — No DB Schema Yet)
+- **Single Source of Truth (Event-Derived XP):** XP is never mutated arbitrarily by UI buttons; it is calculated deterministically from verified logged domain events (`WorkoutCompleted`, `SetPRHit`, `ProteinTargetMet`, `DailyWeighIn`, `StreakExtended`).
+- **Rank Ladder (Seasonal & Lifetime):**
+  1. `IRON` (I–III) — Onboarding & building the habit
+  2. `BRONZE` (I–III) — Consistent weekly cadence
+  3. `SILVER` (I–III) — Solid training & nutrition adherence
+  4. `GOLD` (I–III) — Sustained multi-month discipline
+  5. `OBSIDIAN` (I–III) — High-consistency athlete
+  6. `TITAN` — Peak mastery tier
+- **Anti-Cheese / Healthy Guardrails:**
+  - Daily XP soft-caps prevent dangerous over-training or crash-dieting solely to farm points.
+  - Rest days **preserve** streaks when scheduled in the user's training rhythm (honoring recovery science).
+  - Nutrition rewards reward *consistency and hitting protein/calorie ranges*, never extreme deficits.
+- **Attribute / Muscle Mastery Radar (Local Calculation):** Derive balanced attributes (Strength, Consistency, Nutrition, Recovery, Conditioning) purely from existing workout & nutrition logs.
+- **Local-First & Optional Social:**
+  - Full RPG progression runs **100% offline** locally.
+  - Optional weekly leaderboards / party challenges only activate if the user opts into cloud sync & public profile (see [ADR-0003](./ADR/0003-optional-auth-and-cloud-sync.md)).
+- **v0 Placeholder:** The v0 dashboard displays a subtle `IRON I` rank teaser card so the UX slot is established cleanly without premature complexity.
 
 ---
 

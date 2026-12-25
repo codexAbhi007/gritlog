@@ -1,0 +1,45 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import type { OnboardingDraft, UserProfile } from '../domain/profile';
+
+const KEYS = {
+  profile: '@gritlog/v0/profile',
+  draft: '@gritlog/v0/onboarding_draft',
+} as const;
+
+export async function loadProfile(): Promise<UserProfile | null> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.profile);
+    if (!raw) return null;
+    return JSON.parse(raw) as UserProfile;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveProfile(profile: UserProfile): Promise<void> {
+  await AsyncStorage.setItem(KEYS.profile, JSON.stringify(profile));
+  await AsyncStorage.removeItem(KEYS.draft);
+}
+
+export async function loadDraft(): Promise<Partial<OnboardingDraft> | null> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.draft);
+    if (!raw) return null;
+    return JSON.parse(raw) as Partial<OnboardingDraft>;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveDraft(draft: OnboardingDraft): Promise<void> {
+  try {
+    await AsyncStorage.setItem(KEYS.draft, JSON.stringify(draft));
+  } catch {
+    // Non-fatal in v0 draft persistence
+  }
+}
+
+export async function clearAllLocalData(): Promise<void> {
+  await AsyncStorage.multiRemove([KEYS.profile, KEYS.draft]);
+}
