@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -9,15 +9,17 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 
 import { colors } from '../theme/tokens';
 
+const BRAND_LOGO = require('../../assets/brand-logo.jpg');
+
 /**
- * Punchy iron-hex orbital spinner built on Reanimated UI thread + SVG.
+ * Branded Gritlog orbital spinner: official G mark framed inside a clean UI-thread rotating ring.
  */
 export function GritSpinner({
-  size = 56,
+  size = 84,
   color = colors.accentVolt,
 }: {
   size?: number;
@@ -28,14 +30,14 @@ export function GritSpinner({
 
   useEffect(() => {
     rotation.value = withRepeat(
-      withTiming(360, { duration: 1050, easing: Easing.linear }),
+      withTiming(360, { duration: 1100, easing: Easing.linear }),
       -1,
       false,
     );
     pulse.value = withRepeat(
       withSequence(
-        withTiming(1.08, { duration: 520, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.95, { duration: 520, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1.04, { duration: 600, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.96, { duration: 600, easing: Easing.inOut(Easing.ease) }),
       ),
       -1,
       true,
@@ -50,6 +52,8 @@ export function GritSpinner({
     transform: [{ scale: pulse.value }],
   }));
 
+  const logoSize = Math.round(size * 0.62);
+
   return (
     <View style={[styles.spinnerWrap, { width: size, height: size }]}>
       <Animated.View style={[StyleSheet.absoluteFill, spinStyle]}>
@@ -57,38 +61,42 @@ export function GritSpinner({
           <Circle
             cx={32}
             cy={32}
-            r={26}
+            r={28}
             stroke={colors.borderSubtle}
-            strokeWidth={5}
+            strokeWidth={3.5}
             fill="none"
           />
           <Circle
             cx={32}
             cy={32}
-            r={26}
+            r={28}
             stroke={color}
-            strokeWidth={5}
+            strokeWidth={3.5}
             strokeLinecap="round"
-            strokeDasharray="62 105"
+            strokeDasharray="52 124"
             fill="none"
           />
         </Svg>
       </Animated.View>
 
       <Animated.View style={coreStyle}>
-        <Svg width={size * 0.42} height={size * 0.42} viewBox="0 0 24 24">
-          <Path
-            d="M12 2L20.5 7V17L12 22L3.5 17V7L12 2Z"
-            fill={color}
-          />
-        </Svg>
+        <Image
+          source={BRAND_LOGO}
+          style={{
+            width: logoSize,
+            height: logoSize,
+            borderRadius: logoSize * 0.24,
+          }}
+          resizeMode="cover"
+          accessibilityLabel="gritlog logo"
+        />
       </Animated.View>
     </View>
   );
 }
 
 /**
- * Bouncing 3-bar kinetic loader (like weight plates locking in rhythm).
+ * Clean 4-bar kinetic loading indicator.
  */
 export function PulseBars({ color = colors.accentVolt }: { color?: string }) {
   return (
@@ -135,11 +143,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 24,
+    height: 20,
   },
   bar: {
-    width: 6,
-    height: 22,
+    width: 5,
+    height: 18,
     borderRadius: 3,
   },
 });

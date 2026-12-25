@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Droplets, Flame, Sparkles, Target } from 'lucide-react-native';
+import { ArrowRight, CheckCircle2, Droplets, Flame, Target } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
@@ -39,9 +39,9 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingWrap}>
-          <GritSpinner size={88} />
+          <GritSpinner size={96} />
           <View style={styles.loadingTextBlock}>
-            <Text style={styles.loadingTitle}>Building your plan, {profile.firstName}</Text>
+            <Text style={styles.loadingTitle}>Setting up your plan</Text>
             <Animated.Text
               key={phaseIndex}
               entering={FadeIn.duration(220)}
@@ -60,12 +60,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
                   strokeWidth={2.4}
                   color={idx <= phaseIndex ? colors.accentVolt : colors.inkMuted}
                 />
-                <Text
-                  style={[
-                    styles.checkText,
-                    idx <= phaseIndex && styles.checkTextActive,
-                  ]}
-                >
+                <Text style={[styles.checkText, idx <= phaseIndex && styles.checkTextActive]}>
                   {msg.replace('…', '')}
                 </Text>
               </View>
@@ -80,25 +75,21 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={styles.summaryScroll}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView contentContainerStyle={styles.summaryScroll} showsVerticalScrollIndicator={false}>
         <Animated.View
           entering={FadeInDown.springify().mass(0.8).damping(16)}
           style={styles.headerBlock}
         >
           <View style={styles.badge}>
-            <Sparkles size={13} color={colors.accentVolt} strokeWidth={2.5} />
-            <Text style={styles.badgeText}>PLAN CALIBRATED</Text>
+            <View style={styles.badgeDot} />
+            <Text style={styles.badgeText}>PLAN READY</Text>
           </View>
           <Text style={styles.title}>
             You&apos;re locked in,{'\n'}
             <Text style={styles.titleAccent}>{profile.firstName}.</Text>
           </Text>
           <Text style={styles.subtitle}>
-            Goal: {GOAL_LABELS[profile.goal]} · {profile.trainingDaysPerWeek} days / week. Starting
-            estimates below can be tuned anytime.
+            {GOAL_LABELS[profile.goal]} · {profile.trainingDaysPerWeek} days / week
           </Text>
         </Animated.View>
 
@@ -107,12 +98,11 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
           style={styles.heroCard}
         >
           <View style={styles.heroTop}>
-            <Flame size={18} color={colors.accentVolt} strokeWidth={2.4} />
-            <Text style={styles.heroLabel}>EST. DAILY ENERGY TARGET</Text>
+            <Flame size={17} color={colors.accentVolt} strokeWidth={2.4} />
+            <Text style={styles.heroLabel}>EST. DAILY TARGET</Text>
           </View>
           <Text style={styles.heroValue}>
-            {targets.dailyCalories.toLocaleString()}{' '}
-            <Text style={styles.heroUnit}>kcal</Text>
+            {targets.dailyCalories.toLocaleString()} <Text style={styles.heroUnit}>kcal</Text>
           </Text>
           <View style={styles.macroGrid}>
             <View style={styles.macroBox}>
@@ -139,21 +129,15 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
         >
           <View style={styles.metaCard}>
             <Target size={18} color={colors.accentVolt} strokeWidth={2.4} />
-            <Text style={styles.metaLabel}>TARGET</Text>
+            <Text style={styles.metaLabel}>TARGET WEIGHT</Text>
             <Text style={styles.metaVal}>
               {formatWeight(profile.targetWeightKg, profile.unitSystem)}
-            </Text>
-            <Text style={styles.metaHint}>
-              {targets.estimatedWeeksToTarget === 0
-                ? 'Maintenance'
-                : `~${targets.estimatedWeeksToTarget} wks`}
             </Text>
           </View>
           <View style={styles.metaCard}>
             <Droplets size={18} color={colors.hydration} strokeWidth={2.4} />
             <Text style={styles.metaLabel}>HYDRATION</Text>
             <Text style={styles.metaVal}>{(targets.hydrationMl / 1000).toFixed(1)} L</Text>
-            <Text style={styles.metaHint}>Daily target</Text>
           </View>
         </Animated.View>
 
@@ -162,8 +146,8 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
             entering={FadeInUp.delay(240).springify().mass(0.85).damping(16)}
             style={styles.milestoneCard}
           >
-            <Text style={styles.milestoneTag}>LOCKED MILESTONE</Text>
-            <Text style={styles.milestoneText}>&ldquo;{profile.milestoneNote}&rdquo;</Text>
+            <Text style={styles.milestoneTag}>MILESTONE</Text>
+            <Text style={styles.milestoneText}>{profile.milestoneNote}</Text>
           </Animated.View>
         ) : null}
       </ScrollView>
@@ -175,7 +159,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
           rightIcon={<ArrowRight size={18} strokeWidth={2.8} color={colors.accentVoltInk} />}
         />
         <Text style={styles.disclaimer}>
-          Estimates use Mifflin-St Jeor baseline. Stored locally on this device.
+          Mifflin-St Jeor baseline · Stored locally on this device
         </Text>
       </View>
     </SafeAreaView>
@@ -242,13 +226,19 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: radius.pill,
     backgroundColor: colors.accentVoltSoft,
     borderWidth: 1,
     borderColor: colors.accentVolt,
+  },
+  badgeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accentVolt,
   },
   badgeText: {
     color: colors.accentVolt,
@@ -268,16 +258,13 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
+    fontFamily: fonts.bodyMedium,
     fontSize: 14.5,
-    lineHeight: 21,
   },
   heroCard: {
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
-    borderBottomWidth: 4,
-    borderBottomColor: colors.surfaceLip,
     borderRadius: radius.lg,
     padding: 20,
     gap: 14,
@@ -345,14 +332,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
-    borderBottomWidth: 3.5,
-    borderBottomColor: colors.surfaceLip,
     borderRadius: radius.lg,
-    padding: 16,
-    gap: 4,
+    padding: 18,
+    gap: 6,
   },
   metaLabel: {
-    marginTop: 6,
+    marginTop: 4,
     color: colors.inkMuted,
     fontFamily: fonts.monoBold,
     fontSize: 10,
@@ -361,19 +346,14 @@ const styles = StyleSheet.create({
   metaVal: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 22,
+    fontSize: 24,
     fontVariant: ['tabular-nums'],
   },
-  metaHint: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.monoMedium,
-    fontSize: 11,
-  },
   milestoneCard: {
-    backgroundColor: colors.bgElevated,
+    backgroundColor: colors.bgSurface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
     padding: 16,
     gap: 4,
   },

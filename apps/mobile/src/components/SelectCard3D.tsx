@@ -21,8 +21,10 @@ interface SelectCard3DProps {
   style?: ViewStyle;
 }
 
-const DEPTH = 4;
-
+/**
+ * Clean flat selectable card with hairline border and crisp Volt active state.
+ * (3D bevel depth is intentionally reserved for primary action buttons.)
+ */
 export function SelectCard3D({
   title,
   subtitle,
@@ -33,12 +35,10 @@ export function SelectCard3D({
   compact = false,
   style,
 }: SelectCard3DProps) {
-  const pressed = useSharedValue(0);
+  const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: withSpring(pressed.value * (DEPTH - 1), springConfigs.snap) },
-    ],
+    transform: [{ scale: scale.value }],
   }));
 
   return (
@@ -46,26 +46,18 @@ export function SelectCard3D({
       accessibilityRole="radio"
       accessibilityState={{ selected }}
       onPressIn={() => {
-        pressed.value = 1;
+        scale.value = withSpring(0.985, springConfigs.snap);
         void Haptics.selectionAsync();
       }}
       onPressOut={() => {
-        pressed.value = 0;
+        scale.value = withSpring(1, springConfigs.punch);
       }}
       onPress={() => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
       }}
-      style={[styles.wrapper, style]}
+      style={style}
     >
-      <View
-        style={[
-          styles.lip,
-          {
-            backgroundColor: selected ? colors.accentVoltLip : colors.surfaceLip,
-          },
-        ]}
-      />
       <Animated.View
         style={[
           styles.face,
@@ -107,18 +99,6 @@ export function SelectCard3D({
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    position: 'relative',
-    paddingBottom: DEPTH,
-  },
-  lip: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: DEPTH,
-    bottom: 0,
-    borderRadius: radius.md,
-  },
   face: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -129,7 +109,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   faceCompact: {
-    paddingVertical: 12,
+    paddingVertical: 13,
     paddingHorizontal: 14,
     gap: 10,
   },
@@ -142,8 +122,8 @@ const styles = StyleSheet.create({
     borderColor: colors.accentVolt,
   },
   iconBox: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: radius.sm,
     backgroundColor: colors.bgElevated,
     borderWidth: 1,

@@ -124,7 +124,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
-    borderBottomWidth: 3.5,
     borderRadius: radius.md,
     paddingHorizontal: 14,
   },

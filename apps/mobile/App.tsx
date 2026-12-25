@@ -116,7 +116,7 @@ export default function App() {
       <StatusBar style="light" />
       {route === 'boot' || !fontsLoaded ? (
         <View style={styles.bootContainer}>
-          <GritSpinner size={72} />
+          <GritSpinner size={96} />
           <View style={styles.bootBrand}>
             <Text style={styles.bootWordmark}>gritlog</Text>
             <PulseBars />

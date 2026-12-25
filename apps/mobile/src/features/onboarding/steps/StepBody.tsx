@@ -203,8 +203,6 @@ const styles = StyleSheet.create({
   },
   segBtnActive: {
     backgroundColor: colors.accentVolt,
-    borderBottomWidth: 3,
-    borderBottomColor: colors.accentVoltLip,
   },
   segTitle: {
     color: colors.inkSecondary,

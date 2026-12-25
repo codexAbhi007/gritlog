@@ -247,8 +247,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
-    borderBottomWidth: 3,
-    borderBottomColor: colors.surfaceLip,
     alignItems: 'center',
     justifyContent: 'center',
   },

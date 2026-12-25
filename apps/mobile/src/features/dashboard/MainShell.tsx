@@ -143,8 +143,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderWidth: 1.5,
     borderColor: colors.borderStrong,
-    borderBottomWidth: 4,
-    borderBottomColor: colors.surfaceLip,
     padding: 5,
     gap: 2,
   },

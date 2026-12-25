@@ -1,15 +1,9 @@
 import * as Haptics from 'expo-haptics';
-import { Target } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SelectCard3D } from '../../../components/SelectCard3D';
 import { TextField } from '../../../components/TextField';
-import {
-  getWeightKgFromValue,
-  round1,
-  type OnboardingDraft,
-  type PacePreset,
-} from '../../../domain/profile';
+import type { OnboardingDraft, PacePreset } from '../../../domain/profile';
 import type { StepErrors } from '../../../domain/validation';
 import { colors, fonts, radius } from '../../../theme/tokens';
 
@@ -33,13 +27,6 @@ const cleanDecimal = (v: string) => {
 
 export function StepTargets({ draft, errors, updateDraft }: StepProps) {
   const isMetric = draft.unitSystem === 'metric';
-  const curKg = getWeightKgFromValue(draft.weight, draft.unitSystem);
-  const tarKg = getWeightKgFromValue(draft.targetWeight, draft.unitSystem);
-  const validPreview = !Number.isNaN(curKg) && !Number.isNaN(tarKg) && tarKg >= 30 && tarKg <= 300;
-  const diffKg = validPreview ? round1(tarKg - curKg) : 0;
-  const paceRate = draft.pace === 'steady' ? 0.25 : draft.pace === 'balanced' ? 0.45 : 0.7;
-  const etaWeeks =
-    validPreview && Math.abs(diffKg) >= 0.5 ? Math.max(2, Math.ceil(Math.abs(diffKg) / paceRate)) : 0;
 
   return (
     <View style={styles.root}>
@@ -56,20 +43,6 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
           maxLength={6}
           error={errors.targetWeight}
         />
-
-        {validPreview && (
-          <View style={styles.etaCard}>
-            <Target size={16} color={colors.accentVolt} strokeWidth={2.5} />
-            <Text style={styles.etaTitle}>
-              {etaWeeks === 0 ? 'Maintenance' : `~${etaWeeks} weeks`}
-            </Text>
-            <Text style={styles.etaSub}>
-              {diffKg === 0
-                ? 'Hold steady'
-                : `${diffKg > 0 ? '+' : ''}${isMetric ? diffKg : round1(diffKg * 2.20462)} ${isMetric ? 'kg' : 'lb'}`}
-            </Text>
-          </View>
-        )}
 
         <View style={styles.section}>
           <Text style={styles.label}>Pace</Text>
@@ -90,9 +63,9 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
         <View style={styles.section}>
           <View style={styles.labelRow}>
             <Text style={styles.label}>Days / week</Text>
-            <Text style={styles.daysBadge}>{draft.trainingDaysPerWeek}</Text>
+            <Text style={styles.daysBadge}>{draft.trainingDaysPerWeek} days</Text>
           </View>
-          <View style={styles.daysRow}>
+          <View style={styles.daysTrack}>
             {[1, 2, 3, 4, 5, 6, 7].map((day) => {
               const active = day === draft.trainingDaysPerWeek;
               return (
@@ -102,9 +75,10 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
                     void Haptics.selectionAsync();
                     updateDraft({ trainingDaysPerWeek: day });
                   }}
-                  style={[styles.dayPill, active && styles.dayPillActive]}
+                  style={[styles.dayCircle, active && styles.dayCircleActive]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
+                  accessibilityLabel={`${day} days per week`}
                 >
                   <Text style={[styles.dayText, active && styles.dayTextActive]}>{day}</Text>
                 </Pressable>
@@ -138,34 +112,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.9,
   },
   fields: {
-    gap: 16,
-  },
-  etaCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: radius.md,
-    backgroundColor: colors.accentVoltSoft,
-    borderWidth: 1.5,
-    borderColor: colors.accentVolt,
-  },
-  etaTitle: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 13,
-    fontVariant: ['tabular-nums'],
-    flex: 1,
-  },
-  etaSub: {
-    color: colors.inkPrimary,
-    fontFamily: fonts.monoMedium,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
+    gap: 18,
   },
   section: {
-    gap: 8,
+    gap: 10,
   },
   labelRow: {
     flexDirection: 'row',
@@ -180,35 +130,34 @@ const styles = StyleSheet.create({
   daysBadge: {
     color: colors.accentVolt,
     fontFamily: fonts.monoBold,
-    fontSize: 13,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   paceList: {
     gap: 8,
   },
-  daysRow: {
+  daysTrack: {
     flexDirection: 'row',
-    gap: 7,
-  },
-  dayPill: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: colors.bgSurface,
+    borderRadius: radius.pill,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
-    borderBottomWidth: 3.5,
-    borderBottomColor: colors.surfaceLip,
+    padding: 5,
+  },
+  dayCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayPillActive: {
+  dayCircleActive: {
     backgroundColor: colors.accentVolt,
-    borderColor: colors.accentVolt,
-    borderBottomColor: colors.accentVoltLip,
   },
   dayText: {
-    color: colors.inkPrimary,
+    color: colors.inkSecondary,
     fontFamily: fonts.monoBold,
     fontSize: 14,
     fontVariant: ['tabular-nums'],
