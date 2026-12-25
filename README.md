@@ -73,5 +73,5 @@ pnpm --dir apps/web dev
 - [x] Mobile: **Active Workout Logger & Workouts History** (live timer, pre-filled sets, Weight/Pin # switch, SQLite session history, live `Today` dashboard card)
 - [ ] Mobile: Nutrition & hydration logger (meals, macros, quick-add)
 - [ ] Mobile: RPG & Rank engine (`IRON → BRONZE → SILVER → GOLD → OBSIDIAN → TITAN`)
-- [ ] Mobile: JSON export/import backup
+- [x] Mobile: Edit Profile, Avatar Upload from storage & **JSON Export / Import Backup** (`expo-image-picker`, `expo-document-picker`, `expo-file-system`, `expo-sharing`)
 - [ ] Optional auth + cloud sync engine + Vercel web progress dashboard

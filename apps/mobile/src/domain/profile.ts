@@ -104,6 +104,7 @@ export interface UserProfile {
   weekStartsOn: WeekStart;
   activityLevel: ActivityLevel;
   goal: FitnessGoal;
+  secondaryGoals?: FitnessGoal[];
   focusAreas: FocusArea[];
   healthLimitations: HealthLimitation[];
   healthNote: string;
@@ -111,6 +112,9 @@ export interface UserProfile {
   pace: PacePreset;
   trainingDaysPerWeek: number;
   milestoneNote: string;
+  homeGym?: string;
+  dailyStepsGoal?: number;
+  avatarUri?: string | null;
   targets: ComputedTargets;
   completedAtIso: string;
 }
@@ -345,6 +349,10 @@ export function buildUserProfile(draft: OnboardingDraft): UserProfile {
     pace: draft.pace,
     trainingDaysPerWeek: draft.trainingDaysPerWeek,
     milestoneNote: draft.milestoneNote.trim(),
+    homeGym: '',
+    dailyStepsGoal: 10000,
+    avatarUri: null,
+    secondaryGoals: [goal],
     targets,
     completedAtIso: new Date().toISOString(),
   };

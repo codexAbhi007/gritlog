@@ -18,6 +18,7 @@ import {
 } from 'lucide-react-native';
 import { useState } from 'react';
 import {
+  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -40,7 +41,8 @@ import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
 import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
 import { WorkoutsScreen } from '../workouts/WorkoutsScreen';
-import { FuelTab, ProfileTab, ProgressTab } from './PlaceholderTabs';
+import { ProfileSettingsView } from '../settings/ProfileSettingsView';
+import { FuelTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
 
 type TabKey = 'today' | 'workouts' | 'routines' | 'exercises';
@@ -54,9 +56,11 @@ const TABS: { key: TabKey; label: string; icon: typeof Home }[] = [
 
 export function MainShell({
   profile,
+  onProfileUpdated,
   onResetOnboarding,
 }: {
   profile: UserProfile;
+  onProfileUpdated: (next: UserProfile) => void;
   onResetOnboarding: () => void;
 }) {
   const { palette } = useTheme();
@@ -121,11 +125,16 @@ export function MainShell({
           style={[
             styles.settingsBtn,
             { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+            profile.avatarUri ? { overflow: 'hidden', borderColor: palette.accent } : undefined,
           ]}
           accessibilityRole="button"
           accessibilityLabel="Open settings"
         >
-          <Settings size={19} strokeWidth={2.3} color={palette.inkPrimary} />
+          {profile.avatarUri ? (
+            <Image source={{ uri: profile.avatarUri }} style={styles.headerAvatar} />
+          ) : (
+            <Settings size={19} strokeWidth={2.3} color={palette.inkPrimary} />
+          )}
         </Pressable>
       </View>
 
@@ -255,14 +264,13 @@ export function MainShell({
               />
               <MenuRow
                 icon={Download}
-                title="Export Local Backup"
-                subtitle="JSON snapshot"
-                badge="SOON"
-                disabled
+                title="Backup & Restore"
+                subtitle="Export / Import JSON"
+                onPress={() => openOverlay('settings')}
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.3.0 · Offline SQLite v3 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.4.0 · Offline SQLite v4 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
@@ -300,9 +308,17 @@ export function MainShell({
               </Pressable>
             </View>
             {overlayModal === 'settings' && (
-              <ProfileTab
+              <ProfileSettingsView
                 profile={profile}
-                onResetOnboarding={() => {
+                onProfileUpdated={(next) => {
+                  onProfileUpdated(next);
+                  bumpRefresh();
+                }}
+                onDataRestored={(restoredProfile) => {
+                  if (restoredProfile) onProfileUpdated(restoredProfile);
+                  bumpRefresh();
+                }}
+                onResetAllData={() => {
                   setOverlayModal(null);
                   onResetOnboarding();
                 }}
@@ -463,6 +479,10 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerAvatar: {
+    width: 38,
+    height: 38,
   },
   body: {
     flex: 1,

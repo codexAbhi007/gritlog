@@ -146,7 +146,11 @@ function AppContent() {
           onEnterDashboard={() => void handleEnterDashboard()}
         />
       ) : profile ? (
-        <MainShell profile={profile} onResetOnboarding={() => void handleResetOnboarding()} />
+        <MainShell
+          profile={profile}
+          onProfileUpdated={(next) => setProfile(next)}
+          onResetOnboarding={() => void handleResetOnboarding()}
+        />
       ) : (
         <WelcomeScreen onGetStarted={() => setRoute('onboarding')} />
       )}
