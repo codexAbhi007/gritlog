@@ -119,6 +119,10 @@ export function ProgramsScreen({
 
   return (
     <View style={styles.root}>
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>Programs</Text>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
@@ -268,9 +272,24 @@ const makeStyles = (colors: ThemePalette) =>
       flex: 1,
       backgroundColor: colors.bgCanvas,
     },
+    pageHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: 6,
+    },
+    pageTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 28,
+      letterSpacing: -0.6,
+    },
     scroll: {
-      padding: spacing.lg,
-      paddingBottom: 40,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 10,
+      paddingBottom: 120,
       gap: 14,
     },
     actionRow: {

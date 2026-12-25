@@ -59,13 +59,13 @@ import { ProfileSettingsView } from '../settings/ProfileSettingsView';
 import { FuelTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
 
-type TabKey = 'today' | 'workouts' | 'routines' | 'exercises';
+type TabKey = 'today' | 'workouts' | 'programs' | 'routines';
 
 const TABS: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'today', label: 'Today', icon: Home },
   { key: 'workouts', label: 'Workouts', icon: ClipboardList },
+  { key: 'programs', label: 'Programs', icon: Layers },
   { key: 'routines', label: 'Routines', icon: Calendar },
-  { key: 'exercises', label: 'Exercises', icon: Dumbbell },
 ];
 
 export function MainShell({
@@ -83,7 +83,7 @@ export function MainShell({
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [moreOpen, setMoreOpen] = useState(false);
   const [overlayModal, setOverlayModal] = useState<
-    'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'programs' | null
+    'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'exercises' | null
   >(null);
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -123,7 +123,7 @@ export function MainShell({
   };
 
   const openOverlay = (
-    kind: 'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'programs',
+    kind: 'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'exercises',
   ) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoreOpen(false);
@@ -196,9 +196,12 @@ export function MainShell({
             onStartZen={launchZen}
             onLogManual={launchManual}
             onOpenModePicker={() => openModePicker(null, null)}
-            onNavigateTab={handleSwitch}
+            onNavigateTab={(tab) => {
+              if (tab === 'exercises') openOverlay('exercises');
+              else handleSwitch(tab);
+            }}
             onOpenFuel={() => openOverlay('fuel')}
-            onOpenPrograms={() => openOverlay('programs')}
+            onOpenPrograms={() => handleSwitch('programs')}
           />
         )}
         {activeTab === 'workouts' && (
@@ -209,17 +212,23 @@ export function MainShell({
             onDataChanged={bumpRefresh}
           />
         )}
+        {activeTab === 'programs' && (
+          <ProgramsScreen
+            profile={profile}
+            refreshToken={refreshToken}
+            onDataChanged={bumpRefresh}
+          />
+        )}
         {activeTab === 'routines' && (
           <RoutinesScreen
             units={profile.unitSystem}
             weekStartsOn={profile.weekStartsOn}
             refreshToken={refreshToken}
             onStartDay={launchZen}
-            onOpenPrograms={() => openOverlay('programs')}
+            onOpenPrograms={() => handleSwitch('programs')}
             onDataChanged={bumpRefresh}
           />
         )}
-        {activeTab === 'exercises' && <ExercisesScreen units={profile.unitSystem} />}
       </View>
 
       {/* Floating Paused Zen Session Bar (visible when user pauses to browse app) */}
@@ -340,10 +349,10 @@ export function MainShell({
 
             <View style={styles.menuList}>
               <MenuRow
-                icon={Layers}
-                title="Programs"
-                subtitle="Periodized multi-routine engine"
-                onPress={() => openOverlay('programs')}
+                icon={Dumbbell}
+                title="Exercises"
+                subtitle="897 offline + custom library"
+                onPress={() => openOverlay('exercises')}
               />
               <MenuRow
                 icon={Bell}
@@ -421,8 +430,8 @@ export function MainShell({
               <Text style={[styles.sheetTitle, { color: palette.inkPrimary }]}>
                 {overlayModal === 'settings'
                   ? 'Profile & Settings'
-                  : overlayModal === 'programs'
-                    ? 'Programs'
+                  : overlayModal === 'exercises'
+                    ? 'Exercises'
                     : overlayModal === 'utilities'
                       ? 'Utilities'
                       : overlayModal === 'calculators'
@@ -458,13 +467,7 @@ export function MainShell({
                 }}
               />
             )}
-            {overlayModal === 'programs' && (
-              <ProgramsScreen
-                profile={profile}
-                refreshToken={refreshToken}
-                onDataChanged={bumpRefresh}
-              />
-            )}
+            {overlayModal === 'exercises' && <ExercisesScreen units={profile.unitSystem} />}
             {overlayModal === 'utilities' && (
               <UtilitiesScreen profile={profile} onHydrationChanged={bumpRefresh} />
             )}
