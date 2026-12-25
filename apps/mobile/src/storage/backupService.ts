@@ -19,7 +19,7 @@ export interface BackupSummaryCounts {
 export interface BackupPayload {
   format: 'gritlog-backup';
   schemaVersion: 1;
-  dbVersion: 4;
+  dbVersion: 5;
   exportedAtUtc: string;
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
@@ -31,6 +31,8 @@ export interface BackupPayload {
     routineExercises: Record<string, unknown>[];
     workoutSessions: Record<string, unknown>[];
     exerciseLogs: Record<string, unknown>[];
+    reminders?: Record<string, unknown>[];
+    hydrationLogs?: Record<string, unknown>[];
   };
 }
 
@@ -59,7 +61,7 @@ export async function exportFullBackup(): Promise<{
   counts: BackupSummaryCounts & { logs: number };
 }> {
   const db = await getDatabase();
-  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, workoutSessions, exerciseLogs, totalExRow] =
+  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, workoutSessions, exerciseLogs, reminders, hydrationLogs, totalExRow] =
     await Promise.all([
       loadProfile(),
       AsyncStorage.getItem(THEME_STORAGE_KEY),
@@ -71,6 +73,8 @@ export async function exportFullBackup(): Promise<{
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM routine_exercises'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM workout_sessions'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM exercise_logs'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM reminders'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM hydration_logs'),
       db.getFirstAsync<{ cnt: number }>(
         'SELECT COUNT(*) as cnt FROM exercises WHERE deleted_at IS NULL',
       ),
@@ -100,7 +104,7 @@ export async function exportFullBackup(): Promise<{
   const payload: BackupPayload = {
     format: 'gritlog-backup',
     schemaVersion: 1,
-    dbVersion: 4,
+    dbVersion: 5,
     exportedAtUtc: new Date().toISOString(),
     counts,
     profile,
@@ -112,6 +116,8 @@ export async function exportFullBackup(): Promise<{
       routineExercises,
       workoutSessions,
       exerciseLogs,
+      reminders,
+      hydrationLogs,
     },
   };
 
@@ -186,6 +192,8 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
       DELETE FROM routine_exercises;
       DELETE FROM routine_days;
       DELETE FROM routines;
+      DELETE FROM reminders;
+      DELETE FROM hydration_logs;
       DELETE FROM exercises WHERE source = 'custom';
     `);
 
@@ -368,6 +376,60 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
         ],
       );
     }
+
+    // 7. Reminders (optional in older v4 backups)
+    for (const rm of data.reminders ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO reminders (
+          id, template_key, title, body, enabled, schedule_type,
+          interval_minutes, start_hour, start_minute, end_hour, end_minute,
+          days_json, target_value, version, sync_status,
+          created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(rm.id),
+          String(rm.template_key ?? 'custom'),
+          String(rm.title ?? 'Reminder'),
+          (rm.body as string | null) ?? null,
+          Number(rm.enabled ?? 0),
+          String(rm.schedule_type ?? 'daily_time'),
+          rm.interval_minutes === null || rm.interval_minutes === undefined
+            ? null
+            : Number(rm.interval_minutes),
+          Number(rm.start_hour ?? 8),
+          Number(rm.start_minute ?? 0),
+          Number(rm.end_hour ?? 22),
+          Number(rm.end_minute ?? 0),
+          String(rm.days_json ?? '[0,1,2,3,4,5,6]'),
+          rm.target_value === null || rm.target_value === undefined
+            ? null
+            : Number(rm.target_value),
+          Number(rm.version ?? 1),
+          String(rm.sync_status ?? 'local_only'),
+          String(rm.created_at ?? new Date().toISOString()),
+          String(rm.updated_at ?? new Date().toISOString()),
+          (rm.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
+
+    // 8. Hydration Logs (optional in older v4 backups)
+    for (const hl of data.hydrationLogs ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO hydration_logs (
+          id, amount_ml, logged_at_utc, local_date, version, sync_status, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(hl.id),
+          Number(hl.amount_ml ?? 250),
+          String(hl.logged_at_utc ?? new Date().toISOString()),
+          String(hl.local_date ?? new Date().toISOString().slice(0, 10)),
+          Number(hl.version ?? 1),
+          String(hl.sync_status ?? 'local_only'),
+          (hl.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
   });
 
   if (payload.profile) {
@@ -389,6 +451,8 @@ export async function resetAllUserData(): Promise<void> {
       DELETE FROM routine_exercises;
       DELETE FROM routine_days;
       DELETE FROM routines;
+      DELETE FROM reminders;
+      DELETE FROM hydration_logs;
       DELETE FROM exercises WHERE source = 'custom';
     `);
   });

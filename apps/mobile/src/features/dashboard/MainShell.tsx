@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import {
+  Bell,
   Calculator,
   Calendar,
   ChevronRight,
@@ -41,6 +42,7 @@ import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { CalculatorsScreen } from '../calculators/CalculatorsScreen';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
+import { UtilitiesScreen } from '../utilities/UtilitiesScreen';
 import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
 import { WorkoutsScreen } from '../workouts/WorkoutsScreen';
 import { ProfileSettingsView } from '../settings/ProfileSettingsView';
@@ -70,7 +72,9 @@ export function MainShell({
   const styles = useThemedStyles(makeStyles);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [moreOpen, setMoreOpen] = useState(false);
-  const [overlayModal, setOverlayModal] = useState<'settings' | 'fuel' | 'stats' | 'calculators' | null>(null);
+  const [overlayModal, setOverlayModal] = useState<
+    'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | null
+  >(null);
   const [refreshToken, setRefreshToken] = useState(0);
 
   const [workoutOpen, setWorkoutOpen] = useState(false);
@@ -87,7 +91,7 @@ export function MainShell({
     setActiveTab(next);
   };
 
-  const openOverlay = (kind: 'settings' | 'fuel' | 'stats' | 'calculators') => {
+  const openOverlay = (kind: 'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities') => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoreOpen(false);
     setOverlayModal(kind);
@@ -231,6 +235,12 @@ export function MainShell({
 
             <View style={styles.menuList}>
               <MenuRow
+                icon={Bell}
+                title="Utilities"
+                subtitle="Drink water & custom reminders"
+                onPress={() => openOverlay('utilities')}
+              />
+              <MenuRow
                 icon={Calculator}
                 title="Calculators"
                 subtitle="BMI, Body Fat, BMR, 1RM & HR"
@@ -278,7 +288,7 @@ export function MainShell({
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.4.0 · Offline SQLite v4 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.5.0 · Offline SQLite v5 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
@@ -301,11 +311,13 @@ export function MainShell({
               <Text style={[styles.sheetTitle, { color: palette.inkPrimary }]}>
                 {overlayModal === 'settings'
                   ? 'Profile & Settings'
-                  : overlayModal === 'calculators'
-                    ? 'Calculators'
-                    : overlayModal === 'fuel'
-                      ? 'Fuel & Macros'
-                      : 'Stats & Progress'}
+                  : overlayModal === 'utilities'
+                    ? 'Utilities'
+                    : overlayModal === 'calculators'
+                      ? 'Calculators'
+                      : overlayModal === 'fuel'
+                        ? 'Fuel & Macros'
+                        : 'Stats & Progress'}
               </Text>
               <Pressable
                 onPress={() => setOverlayModal(null)}
@@ -333,6 +345,9 @@ export function MainShell({
                   onResetOnboarding();
                 }}
               />
+            )}
+            {overlayModal === 'utilities' && (
+              <UtilitiesScreen profile={profile} onHydrationChanged={bumpRefresh} />
             )}
             {overlayModal === 'calculators' && <CalculatorsScreen profile={profile} />}
             {overlayModal === 'fuel' && <FuelTab />}

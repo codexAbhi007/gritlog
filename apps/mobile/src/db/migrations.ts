@@ -183,4 +183,46 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE routine_exercises ADD COLUMN superset_group TEXT;
     `,
   },
+  {
+    version: 5,
+    name: '0005_create_reminders_and_hydration',
+    sql: `
+      CREATE TABLE IF NOT EXISTS reminders (
+        id TEXT PRIMARY KEY NOT NULL,
+        template_key TEXT NOT NULL DEFAULT 'custom',
+        title TEXT NOT NULL,
+        body TEXT,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        schedule_type TEXT NOT NULL DEFAULT 'daily_time',
+        interval_minutes INTEGER,
+        start_hour INTEGER NOT NULL DEFAULT 8,
+        start_minute INTEGER NOT NULL DEFAULT 0,
+        end_hour INTEGER NOT NULL DEFAULT 22,
+        end_minute INTEGER NOT NULL DEFAULT 0,
+        days_json TEXT NOT NULL DEFAULT '[0,1,2,3,4,5,6]',
+        target_value INTEGER,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_reminders_enabled
+        ON reminders (enabled);
+
+      CREATE TABLE IF NOT EXISTS hydration_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        amount_ml INTEGER NOT NULL,
+        logged_at_utc TEXT NOT NULL,
+        local_date TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_hydration_logs_local_date
+        ON hydration_logs (local_date);
+    `,
+  },
 ];

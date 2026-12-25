@@ -72,6 +72,7 @@ pnpm --dir apps/web dev
 - [x] Mobile: **Routines & Splits Manager** (Active toggle, 6 base templates picker, Universal/Custom Rest Timers, Supersets, Rep Ranges, `Select Set Type` & `⋮` sheets, Gym Guide)
 - [x] Mobile: **Active Workout Logger & Workouts History** (live timer, pre-filled sets, Weight/Pin # switch, SQLite session history, live `Today` dashboard card)
 - [x] Mobile: **Body Metrics Calculators** (`BMI & Gauge`, `Body Fat %`, `BMR & Burn`, `Ideal Weight`, `Lean Mass & FFMI`, `1-Rep Max`, `Target Heart Rate`) with offline SVG charts, `?` formula guides & interpretations
+- [x] Mobile: **Utilities & Customizable Reminders** (`Drink Water` template synced to profile hydration goal + SQLite water logging + custom daily/interval phone notifications via `expo-notifications`, DB `v5`)
 - [ ] Mobile: Nutrition & hydration logger (meals, macros, quick-add)
 - [ ] Mobile: RPG & Rank engine (`IRON → BRONZE → SILVER → GOLD → OBSIDIAN → TITAN`)
 - [x] Mobile: Edit Profile, Avatar Upload from storage & **JSON Export / Import Backup** (`expo-image-picker`, `expo-document-picker`, `expo-file-system`, `expo-sharing`)

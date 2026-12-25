@@ -1,6 +1,6 @@
 # Gritlog — Universal Database Schema & Migrations
 
-> **Version:** `v4` (Exercise Catalog, Routines/Splits, Rest Timers, Supersets & Recorded Workout Sessions)
+> **Version:** `v5` (Exercise Catalog, Routines/Splits, Rest Timers, Supersets, Workouts, Reminders & Hydration)
 > **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
 > **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
 > **Offline Seed:** `yuhonas/free-exercise-db` catalog (897 exercises) bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero API calls for catalog data**)
@@ -59,7 +59,7 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 
 ---
 
-## 4. Tables (Migrations `v1` → `v4`)
+## 4. Tables (Migrations `v1` → `v5`)
 
 1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
 2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
@@ -71,6 +71,8 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
    - Added in `v4` (`0004_add_rest_timers_and_supersets`): **`custom_rest_sec INTEGER`** (nullable per-exercise override; `NULL` inherits the routine's universal rest default) and **`superset_group TEXT`** (shared group ID pairing adjacent exercises into a superset).
 6. **`workout_sessions`** *(added in `v3`)* — Completed workout history records (`routine_id`, `routine_day_id`, `title`, `started_at_utc`, `finished_at_utc`, `duration_seconds`, `local_date`, `total_sets`, `completed_sets`, `total_volume_grams`, `notes`).
 7. **`exercise_logs`** — Append-only individual logged sets linked via `exercise_id` **and `session_id`** *(added in `v3` along with `set_type`, `set_order`, `completed`)*, storing `tracking_type` snapshot, `load_mode`, `weight_grams`, `pin_number`, `reps`, `duration_seconds`, `distance_meters`, `rpe`, `notes`, `performed_at_utc`, `local_date`, `deleted_at`, `sync_status`.
+8. **`reminders`** *(added in `v5` — `0005_create_reminders_and_hydration`)* — Customizable local notification reminders (`template_key`: `'water' | 'creatine' | 'protein' | 'stretch' | 'sleep' | 'custom'`, `schedule_type`: `'interval' | 'daily_time'`, `interval_minutes`, `start_hour/minute`, `end_hour/minute`, `days_json`, optional `target_value` e.g. custom daily water ml override).
+9. **`hydration_logs`** *(added in `v5`)* — Daily water intake entries (`amount_ml`, `logged_at_utc`, `local_date`, `deleted_at`, `sync_status`) synced across **`Today`** and **`Utilities`**.
 
 Indexed columns:
 - `idx_exercises_name` (`exercises(name)`)

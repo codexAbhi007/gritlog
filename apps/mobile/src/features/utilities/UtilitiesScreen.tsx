@@ -1,0 +1,1273 @@
+import * as Haptics from 'expo-haptics';
+import {
+  Bell,
+  BellRing,
+  Clock,
+  Droplets,
+  Minus,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react-native';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+
+import { Button3D } from '../../components/Button3D';
+import { GritSpinner } from '../../components/Loaders';
+import type { UserProfile } from '../../domain/profile';
+import {
+  computeIntervalSlots,
+  DAY_SHORT_LABELS,
+  formatClockTime,
+  formatIntervalLabel,
+  REMINDER_INTERVAL_PRESETS,
+  REMINDER_QUICK_TEMPLATES,
+  type Reminder,
+  type ReminderScheduleType,
+  type ReminderTemplateKey,
+} from '../../domain/reminders';
+import {
+  requestNotificationPermissions,
+  sendTestNotification,
+  syncAllReminderNotifications,
+} from '../../services/notificationService';
+import {
+  addHydrationLog,
+  getHydrationForDate,
+  listReminders,
+  saveReminder,
+  softDeleteReminder,
+  toggleReminderEnabled,
+  undoLastHydrationLog,
+} from '../../storage/reminderRepository';
+import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { fonts, radius, spacing } from '../../theme/tokens';
+
+interface UtilitiesScreenProps {
+  profile: UserProfile;
+  onHydrationChanged?: () => void;
+}
+
+export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreenProps) {
+  const { palette } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+
+  const [loading, setLoading] = useState(true);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [todayMl, setTodayMl] = useState(0);
+  const [todayLogsCount, setTodayLogsCount] = useState(0);
+
+  // Water goal inline override
+  const [editingGoal, setEditingGoal] = useState(false);
+  const [goalInput, setGoalInput] = useState('');
+
+  // Custom / Water Reminder editor modal
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingReminder, setEditingReminder] = useState<Reminder | null>(null);
+  const [draftTemplateKey, setDraftTemplateKey] = useState<ReminderTemplateKey>('custom');
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftBody, setDraftBody] = useState('');
+  const [draftEnabled, setDraftEnabled] = useState(true);
+  const [draftScheduleType, setDraftScheduleType] = useState<ReminderScheduleType>('daily_time');
+  const [draftIntervalMin, setDraftIntervalMin] = useState(60);
+  const [draftStartHour, setDraftStartHour] = useState(8);
+  const [draftStartMin, setDraftStartMin] = useState(0);
+  const [draftEndHour, setDraftEndHour] = useState(22);
+  const [draftEndMin, setDraftEndMin] = useState(0);
+  const [draftDays, setDraftDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
+  const [saving, setSaving] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const [list, hyd] = await Promise.all([listReminders(), getHydrationForDate()]);
+    setReminders(list);
+    setTodayMl(hyd.totalMl);
+    setTodayLogsCount(hyd.logs.length);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const waterReminder = reminders.find((r) => r.templateKey === 'water') ?? null;
+  const customReminders = reminders.filter((r) => r.templateKey !== 'water');
+
+  const autoWaterGoalMl = profile.targets.hydrationMl || 2500;
+  const waterGoalMl = waterReminder?.targetValue ?? autoWaterGoalMl;
+  const waterPct = Math.min(100, Math.round((todayMl / Math.max(1, waterGoalMl)) * 100));
+
+  const waterSlots = waterReminder
+    ? computeIntervalSlots(
+        waterReminder.startHour,
+        waterReminder.startMinute,
+        waterReminder.endHour,
+        waterReminder.endMinute,
+        waterReminder.intervalMinutes,
+      )
+    : [];
+
+  const handleToggle = async (rem: Reminder, next: boolean) => {
+    void Haptics.selectionAsync();
+    if (next) {
+      const granted = await requestNotificationPermissions();
+      if (!granted) {
+        Alert.alert(
+          'Notifications Disabled',
+          'Enable notifications for gritlog in Android Settings to receive scheduled reminders.',
+        );
+        return;
+      }
+    }
+    await toggleReminderEnabled(rem.id, next);
+    const updatedList = await listReminders();
+    setReminders(updatedList);
+    await syncAllReminderNotifications(updatedList);
+  };
+
+  const handleAddWater = async (amountMl: number) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await addHydrationLog(amountMl);
+    const hyd = await getHydrationForDate();
+    setTodayMl(hyd.totalMl);
+    setTodayLogsCount(hyd.logs.length);
+    onHydrationChanged?.();
+  };
+
+  const handleUndoWater = async () => {
+    void Haptics.selectionAsync();
+    const ok = await undoLastHydrationLog();
+    if (!ok) return;
+    const hyd = await getHydrationForDate();
+    setTodayMl(hyd.totalMl);
+    setTodayLogsCount(hyd.logs.length);
+    onHydrationChanged?.();
+  };
+
+  const handleSaveWaterGoal = async (override: number | null) => {
+    if (!waterReminder) return;
+    await saveReminder({
+      id: waterReminder.id,
+      templateKey: 'water',
+      title: waterReminder.title,
+      body: waterReminder.body,
+      enabled: waterReminder.enabled,
+      scheduleType: waterReminder.scheduleType,
+      intervalMinutes: waterReminder.intervalMinutes,
+      startHour: waterReminder.startHour,
+      startMinute: waterReminder.startMinute,
+      endHour: waterReminder.endHour,
+      endMinute: waterReminder.endMinute,
+      days: waterReminder.days,
+      targetValue: override,
+    });
+    setEditingGoal(false);
+    await refresh();
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const handleTestNotification = async (title: string, body: string) => {
+    void Haptics.selectionAsync();
+    const sent = await sendTestNotification(title, body);
+    if (!sent) {
+      Alert.alert(
+        'Permission Required',
+        'Allow notifications for gritlog in your Android settings to test alerts.',
+      );
+      return;
+    }
+    Alert.alert('Test Scheduled', 'You will receive a notification in ~2 seconds.');
+  };
+
+  const openEditorForReminder = (rem: Reminder) => {
+    setEditingReminder(rem);
+    setDraftTemplateKey(rem.templateKey);
+    setDraftTitle(rem.title);
+    setDraftBody(rem.body);
+    setDraftEnabled(rem.enabled);
+    setDraftScheduleType(rem.scheduleType);
+    setDraftIntervalMin(rem.intervalMinutes);
+    setDraftStartHour(rem.startHour);
+    setDraftStartMin(rem.startMinute);
+    setDraftEndHour(rem.endHour);
+    setDraftEndMin(rem.endMinute);
+    setDraftDays(rem.days);
+    setEditorOpen(true);
+  };
+
+  const openEditorForNew = (tpl?: (typeof REMINDER_QUICK_TEMPLATES)[number]) => {
+    setEditingReminder(null);
+    setDraftTemplateKey(tpl?.templateKey ?? 'custom');
+    setDraftTitle(tpl?.title ?? '');
+    setDraftBody(tpl?.body ?? '');
+    setDraftEnabled(true);
+    setDraftScheduleType(tpl?.scheduleType ?? 'daily_time');
+    setDraftIntervalMin(tpl?.intervalMinutes ?? 60);
+    setDraftStartHour(tpl?.startHour ?? 9);
+    setDraftStartMin(tpl?.startMinute ?? 0);
+    setDraftEndHour(tpl?.endHour ?? 21);
+    setDraftEndMin(tpl?.endMinute ?? 0);
+    setDraftDays([0, 1, 2, 3, 4, 5, 6]);
+    setEditorOpen(true);
+  };
+
+  const handleSaveEditor = async () => {
+    if (!draftTitle.trim()) {
+      Alert.alert('Title Required', 'Enter a short title for this reminder.');
+      return;
+    }
+    setSaving(true);
+    try {
+      let enabled = draftEnabled;
+      if (enabled) {
+        const granted = await requestNotificationPermissions();
+        if (!granted) {
+          enabled = false;
+          Alert.alert(
+            'Saved as OFF',
+            'Notification permission was not granted yet. Enable it in Android Settings anytime.',
+          );
+        }
+      }
+      await saveReminder({
+        id: editingReminder?.id,
+        templateKey: draftTemplateKey,
+        title: draftTitle,
+        body: draftBody,
+        enabled,
+        scheduleType: draftScheduleType,
+        intervalMinutes: draftIntervalMin,
+        startHour: draftStartHour,
+        startMinute: draftStartMin,
+        endHour: draftEndHour,
+        endMinute: draftEndMin,
+        days: draftDays,
+        targetValue: editingReminder?.targetValue ?? null,
+      });
+      const updatedList = await listReminders();
+      setReminders(updatedList);
+      await syncAllReminderNotifications(updatedList);
+      setEditorOpen(false);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteReminder = (rem: Reminder) => {
+    Alert.alert('Delete Reminder?', `Remove "${rem.title}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await softDeleteReminder(rem.id);
+          const updatedList = await listReminders();
+          setReminders(updatedList);
+          await syncAllReminderNotifications(updatedList);
+        },
+      },
+    ]);
+  };
+
+  const toggleDraftDay = (dayIdx: number) => {
+    void Haptics.selectionAsync();
+    setDraftDays((prev) => {
+      if (prev.includes(dayIdx)) {
+        return prev.length > 1 ? prev.filter((d) => d !== dayIdx) : prev;
+      }
+      return [...prev, dayIdx].sort((a, b) => a - b);
+    });
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loaderWrap}>
+        <GritSpinner size={64} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.root}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* Template #1: Drink Water Reminder */}
+        {waterReminder && (
+          <Animated.View
+            entering={FadeInDown.duration(260)}
+            style={[styles.card, waterReminder.enabled && styles.cardActiveWater]}
+          >
+            <View style={styles.waterHead}>
+              <View style={styles.waterIconWrap}>
+                <Droplets size={20} color={palette.hydration} strokeWidth={2.5} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.cardTitle}>Drink Water</Text>
+                <Text style={styles.cardMeta}>
+                  {formatIntervalLabel(waterReminder.intervalMinutes)} ·{' '}
+                  {formatClockTime(waterReminder.startHour, waterReminder.startMinute)}–
+                  {formatClockTime(waterReminder.endHour, waterReminder.endMinute)}
+                </Text>
+              </View>
+              <Switch
+                value={waterReminder.enabled}
+                onValueChange={(next) => void handleToggle(waterReminder, next)}
+                trackColor={{ false: palette.borderStrong, true: palette.hydration }}
+                thumbColor={palette.inkPrimary}
+              />
+            </View>
+
+            {/* Daily Optional Water Logging */}
+            <View style={styles.hydrationBox}>
+              <View style={styles.hydTopRow}>
+                <Text style={styles.hydValue}>
+                  {todayMl.toLocaleString()}{' '}
+                  <Text style={styles.hydGoal}>/ {waterGoalMl.toLocaleString()} ml</Text>
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setGoalInput(String(waterGoalMl));
+                    setEditingGoal((e) => !e);
+                  }}
+                >
+                  <Text style={styles.editGoalLink}>
+                    {editingGoal ? 'Cancel' : 'Edit Goal'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${waterPct}%`, backgroundColor: palette.hydration },
+                  ]}
+                />
+              </View>
+
+              <Text style={styles.hydHint}>
+                {waterReminder.targetValue !== null
+                  ? `Custom daily target (${waterPct}%)`
+                  : `Auto-calculated from profile (${waterPct}%)`}
+              </Text>
+
+              {editingGoal && (
+                <View style={styles.goalEditRow}>
+                  <TextInput
+                    value={goalInput}
+                    onChangeText={(v) => setGoalInput(v.replace(/[^0-9]/g, ''))}
+                    placeholder={String(autoWaterGoalMl)}
+                    placeholderTextColor={palette.inkMuted}
+                    keyboardType="number-pad"
+                    style={styles.goalInput}
+                    maxLength={5}
+                  />
+                  <Pressable
+                    onPress={() => {
+                      const val = parseInt(goalInput, 10);
+                      if (!Number.isFinite(val) || val < 500) {
+                        Alert.alert('Invalid Goal', 'Enter at least 500 ml.');
+                        return;
+                      }
+                      void handleSaveWaterGoal(val);
+                    }}
+                    style={styles.goalSaveBtn}
+                  >
+                    <Text style={styles.goalSaveText}>Save</Text>
+                  </Pressable>
+                  {waterReminder.targetValue !== null && (
+                    <Pressable
+                      onPress={() => void handleSaveWaterGoal(null)}
+                      style={styles.goalResetBtn}
+                      accessibilityLabel="Reset to auto goal"
+                    >
+                      <RotateCcw size={14} color={palette.inkSecondary} strokeWidth={2.4} />
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
+              {/* Quick-Log Buttons (Optional) */}
+              <View style={styles.quickLogRow}>
+                {[250, 500, 750].map((ml) => (
+                  <Pressable
+                    key={ml}
+                    onPress={() => void handleAddWater(ml)}
+                    style={styles.quickWaterBtn}
+                  >
+                    <Text style={styles.quickWaterText}>+{ml} ml</Text>
+                  </Pressable>
+                ))}
+                {todayLogsCount > 0 && (
+                  <Pressable
+                    onPress={() => void handleUndoWater()}
+                    style={styles.undoBtn}
+                    accessibilityLabel="Undo last water log"
+                  >
+                    <RotateCcw size={13} color={palette.inkSecondary} strokeWidth={2.4} />
+                  </Pressable>
+                )}
+              </View>
+            </View>
+
+            {/* Reminder Controls */}
+            <View style={styles.waterActionsRow}>
+              <Pressable
+                onPress={() => openEditorForReminder(waterReminder)}
+                style={styles.outlineBtn}
+              >
+                <Clock size={14} color={palette.inkPrimary} strokeWidth={2.3} />
+                <Text style={styles.outlineBtnText}>
+                  Schedule ({waterSlots.length}/day)
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() =>
+                  void handleTestNotification(waterReminder.title, waterReminder.body)
+                }
+                style={styles.outlineBtn}
+              >
+                <BellRing size={14} color={palette.hydration} strokeWidth={2.3} />
+                <Text style={[styles.outlineBtnText, { color: palette.hydration }]}>Test</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        )}
+
+        {/* Custom Reminders List */}
+        <View style={styles.sectionBlock}>
+          <Text style={styles.sectionTag}>CUSTOM REMINDERS</Text>
+
+          {customReminders.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Bell size={20} color={palette.inkMuted} strokeWidth={2} />
+              <Text style={styles.emptyText}>Add reminders for supplements, mobility, or sleep.</Text>
+            </View>
+          ) : (
+            customReminders.map((rem) => (
+              <Pressable
+                key={rem.id}
+                onPress={() => openEditorForReminder(rem)}
+                style={[styles.remCard, rem.enabled && styles.remCardActive]}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.remTitle} numberOfLines={1}>
+                    {rem.title}
+                  </Text>
+                  <Text style={styles.remMeta}>
+                    {rem.scheduleType === 'interval'
+                      ? `${formatIntervalLabel(rem.intervalMinutes)} · ${formatClockTime(
+                          rem.startHour,
+                          rem.startMinute,
+                        )}–${formatClockTime(rem.endHour, rem.endMinute)}`
+                      : `${formatClockTime(rem.startHour, rem.startMinute)} · ${
+                          rem.days.length === 7
+                            ? 'Every day'
+                            : rem.days.map((d) => DAY_SHORT_LABELS[d]).join(' ')
+                        }`}
+                  </Text>
+                </View>
+                <Switch
+                  value={rem.enabled}
+                  onValueChange={(next) => void handleToggle(rem, next)}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </Pressable>
+            ))
+          )}
+
+          {/* Quick-Add Templates */}
+          <Text style={styles.subTag}>QUICK TEMPLATES</Text>
+          <View style={styles.tplWrap}>
+            {REMINDER_QUICK_TEMPLATES.map((tpl) => (
+              <Pressable
+                key={tpl.templateKey}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  openEditorForNew(tpl);
+                }}
+                style={styles.tplChip}
+              >
+                <Plus size={12} color={palette.accent} strokeWidth={2.7} />
+                <Text style={styles.tplChipText}>{tpl.title}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Button3D
+            label="Add Custom Reminder"
+            onPress={() => openEditorForNew()}
+            leftIcon={<Plus size={17} color={palette.accentInk} strokeWidth={2.8} />}
+          />
+        </View>
+      </ScrollView>
+
+      {/* Reminder Schedule & Content Editor Modal */}
+      <Modal
+        visible={editorOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setEditorOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.backdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.sheet}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>
+                {editingReminder ? 'Edit Reminder' : 'New Reminder'}
+              </Text>
+              <Pressable onPress={() => setEditorOpen(false)} style={styles.closeBtn}>
+                <X size={18} color={palette.inkSecondary} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.sheetScroll}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.fieldWrap}>
+                <Text style={styles.fieldLabel}>TITLE</Text>
+                <TextInput
+                  value={draftTitle}
+                  onChangeText={setDraftTitle}
+                  placeholder="e.g. Take Creatine"
+                  placeholderTextColor={palette.inkMuted}
+                  style={styles.input}
+                  maxLength={40}
+                />
+              </View>
+
+              <View style={styles.fieldWrap}>
+                <Text style={styles.fieldLabel}>NOTIFICATION MESSAGE</Text>
+                <TextInput
+                  value={draftBody}
+                  onChangeText={setDraftBody}
+                  placeholder="Short message shown on your phone"
+                  placeholderTextColor={palette.inkMuted}
+                  style={styles.input}
+                  maxLength={120}
+                />
+              </View>
+
+              {/* Schedule Type */}
+              <View style={styles.segRow}>
+                {(['interval', 'daily_time'] as ReminderScheduleType[]).map((st) => {
+                  const active = draftScheduleType === st;
+                  return (
+                    <Pressable
+                      key={st}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setDraftScheduleType(st);
+                      }}
+                      style={[styles.segBtn, active && styles.segBtnActive]}
+                    >
+                      <Text style={[styles.segText, active && styles.segTextActive]}>
+                        {st === 'interval' ? 'Repeat Interval' : 'Daily Time'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {draftScheduleType === 'interval' ? (
+                <>
+                  <Text style={styles.fieldLabel}>INTERVAL</Text>
+                  <View style={styles.chipWrap}>
+                    {REMINDER_INTERVAL_PRESETS.map((m) => {
+                      const active = draftIntervalMin === m;
+                      return (
+                        <Pressable
+                          key={m}
+                          onPress={() => {
+                            void Haptics.selectionAsync();
+                            setDraftIntervalMin(m);
+                          }}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {formatIntervalLabel(m).replace('Every ', '')}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <View style={styles.row2}>
+                    <HourStepper
+                      label="START HOUR"
+                      hour={draftStartHour}
+                      onChange={(h) => setDraftStartHour(h)}
+                    />
+                    <HourStepper
+                      label="END HOUR"
+                      hour={draftEndHour}
+                      onChange={(h) => setDraftEndHour(h)}
+                    />
+                  </View>
+                  <Text style={styles.previewNote}>
+                    {
+                      computeIntervalSlots(
+                        draftStartHour,
+                        draftStartMin,
+                        draftEndHour,
+                        draftEndMin,
+                        draftIntervalMin,
+                      ).length
+                    }{' '}
+                    notifications per day
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <View style={styles.row2}>
+                    <HourStepper
+                      label="HOUR (24H)"
+                      hour={draftStartHour}
+                      onChange={(h) => setDraftStartHour(h)}
+                    />
+                    <MinuteStepper
+                      label="MINUTE"
+                      minute={draftStartMin}
+                      onChange={(m) => setDraftStartMin(m)}
+                    />
+                  </View>
+
+                  <Text style={styles.fieldLabel}>REPEAT DAYS</Text>
+                  <View style={styles.daysRow}>
+                    {DAY_SHORT_LABELS.map((lbl, idx) => {
+                      const active = draftDays.includes(idx);
+                      return (
+                        <Pressable
+                          key={`${lbl}-${idx}`}
+                          onPress={() => toggleDraftDay(idx)}
+                          style={[styles.dayCircle, active && styles.dayCircleActive]}
+                        >
+                          <Text style={[styles.dayText, active && styles.dayTextActive]}>
+                            {lbl}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
+              <View style={styles.enabledRow}>
+                <Text style={styles.enabledLabel}>Enable Notifications</Text>
+                <Switch
+                  value={draftEnabled}
+                  onValueChange={setDraftEnabled}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </View>
+            </ScrollView>
+
+            <View style={styles.sheetFooter}>
+              {editingReminder && editingReminder.templateKey !== 'water' && (
+                <Pressable
+                  onPress={() => {
+                    setEditorOpen(false);
+                    handleDeleteReminder(editingReminder);
+                  }}
+                  style={styles.delBtn}
+                  accessibilityLabel="Delete reminder"
+                >
+                  <Trash2 size={18} color={palette.error} strokeWidth={2.3} />
+                </Pressable>
+              )}
+              <View style={{ flex: 1 }}>
+                <Button3D
+                  label="Save Reminder"
+                  loading={saving}
+                  onPress={() => void handleSaveEditor()}
+                />
+              </View>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
+  );
+}
+
+function HourStepper({
+  label,
+  hour,
+  onChange,
+}: {
+  label: string;
+  hour: number;
+  onChange: (h: number) => void;
+}) {
+  const { palette } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.stepperBox}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <View style={styles.stepperRow}>
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onChange((hour + 23) % 24);
+          }}
+          style={styles.stepBtn}
+        >
+          <Minus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
+        </Pressable>
+        <Text style={styles.stepVal}>{formatClockTime(hour, 0)}</Text>
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onChange((hour + 1) % 24);
+          }}
+          style={styles.stepBtn}
+        >
+          <Plus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function MinuteStepper({
+  label,
+  minute,
+  onChange,
+}: {
+  label: string;
+  minute: number;
+  onChange: (m: number) => void;
+}) {
+  const { palette } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.stepperBox}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <View style={styles.stepperRow}>
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onChange((minute + 55) % 60);
+          }}
+          style={styles.stepBtn}
+        >
+          <Minus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
+        </Pressable>
+        <Text style={styles.stepVal}>:{String(minute).padStart(2, '0')}</Text>
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onChange((minute + 5) % 60);
+          }}
+          style={styles.stepBtn}
+        >
+          <Plus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = (colors: ThemePalette) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.bgCanvas,
+    },
+    loaderWrap: {
+      flex: 1,
+      backgroundColor: colors.bgCanvas,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    scroll: {
+      padding: spacing.lg,
+      paddingBottom: 60,
+      gap: 18,
+    },
+    card: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      padding: 16,
+      gap: 14,
+    },
+    cardActiveWater: {
+      borderColor: colors.hydration,
+    },
+    waterHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    waterIconWrap: {
+      width: 42,
+      height: 42,
+      borderRadius: radius.md,
+      backgroundColor: 'rgba(56, 189, 248, 0.14)',
+      borderWidth: 1,
+      borderColor: colors.hydration,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cardTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 19,
+      letterSpacing: -0.4,
+    },
+    cardMeta: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11.5,
+    },
+    hydrationBox: {
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      padding: 14,
+      gap: 9,
+    },
+    hydTopRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+    },
+    hydValue: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 22,
+      fontVariant: ['tabular-nums'],
+    },
+    hydGoal: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 13,
+    },
+    editGoalLink: {
+      color: colors.hydration,
+      fontFamily: fonts.bodyBold,
+      fontSize: 12.5,
+    },
+    progressTrack: {
+      height: 9,
+      borderRadius: 5,
+      backgroundColor: colors.bgSurface,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: 9,
+      borderRadius: 5,
+    },
+    hydHint: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10.5,
+    },
+    goalEditRow: {
+      flexDirection: 'row',
+      gap: 8,
+      alignItems: 'center',
+    },
+    goalInput: {
+      flex: 1,
+      minHeight: 40,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.sm,
+      paddingHorizontal: 10,
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 14,
+    },
+    goalSaveBtn: {
+      minHeight: 40,
+      paddingHorizontal: 16,
+      borderRadius: radius.sm,
+      backgroundColor: colors.hydration,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    goalSaveText: {
+      color: '#0B0C0B',
+      fontFamily: fonts.displayBold,
+      fontSize: 13,
+    },
+    goalResetBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quickLogRow: {
+      flexDirection: 'row',
+      gap: 7,
+      paddingTop: 2,
+    },
+    quickWaterBtn: {
+      flex: 1,
+      minHeight: 38,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quickWaterText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 11.5,
+    },
+    undoBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    waterActionsRow: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    outlineBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 7,
+      minHeight: 42,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    outlineBtnText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyBold,
+      fontSize: 12.5,
+    },
+    sectionBlock: {
+      gap: 10,
+    },
+    sectionTag: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 10.5,
+      letterSpacing: 1,
+    },
+    subTag: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+      letterSpacing: 0.9,
+      paddingTop: 4,
+    },
+    emptyCard: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      padding: 18,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    emptyText: {
+      flex: 1,
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13,
+      lineHeight: 18,
+    },
+    remCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      padding: 14,
+    },
+    remCardActive: {
+      borderColor: colors.accent,
+    },
+    remTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyBold,
+      fontSize: 15,
+    },
+    remMeta: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+    },
+    tplWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 7,
+      paddingBottom: 4,
+    },
+    tplChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 11,
+      paddingVertical: 7,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    tplChipText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 12,
+    },
+    backdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.72)',
+      justifyContent: 'flex-end',
+    },
+    sheet: {
+      maxHeight: '88%',
+      backgroundColor: colors.bgCanvas,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderWidth: 1.5,
+      borderBottomWidth: 0,
+      borderColor: colors.borderStrong,
+    },
+    sheetHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    sheetTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 21,
+      letterSpacing: -0.4,
+    },
+    closeBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sheetScroll: {
+      padding: spacing.lg,
+      gap: 13,
+      paddingBottom: 24,
+    },
+    fieldWrap: {
+      gap: 5,
+    },
+    fieldLabel: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 10,
+      letterSpacing: 0.6,
+    },
+    input: {
+      minHeight: 44,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 12,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 14,
+    },
+    segRow: {
+      flexDirection: 'row',
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      padding: 3,
+      gap: 3,
+    },
+    segBtn: {
+      flex: 1,
+      paddingVertical: 9,
+      borderRadius: 7,
+      alignItems: 'center',
+    },
+    segBtnActive: {
+      backgroundColor: colors.accent,
+    },
+    segText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 11.5,
+    },
+    segTextActive: {
+      color: colors.accentInk,
+    },
+    chipWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 7,
+    },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    chipActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    chipText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 12,
+    },
+    chipTextActive: {
+      color: colors.accentInk,
+    },
+    row2: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    stepperBox: {
+      flex: 1,
+      gap: 5,
+    },
+    stepperRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      padding: 5,
+    },
+    stepBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 8,
+      backgroundColor: colors.bgElevated,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepVal: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 15,
+      fontVariant: ['tabular-nums'],
+    },
+    previewNote: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+      textAlign: 'center',
+    },
+    daysRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    dayCircle: {
+      flex: 1,
+      height: 38,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dayCircleActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    dayText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 12,
+    },
+    dayTextActive: {
+      color: colors.accentInk,
+    },
+    enabledRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+    },
+    enabledLabel: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyBold,
+      fontSize: 14,
+    },
+    sheetFooter: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 14,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+    },
+    delBtn: {
+      width: 54,
+      height: 54,
+      borderRadius: radius.md,
+      backgroundColor: colors.errorSoft,
+      borderWidth: 1.5,
+      borderColor: colors.error,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  });

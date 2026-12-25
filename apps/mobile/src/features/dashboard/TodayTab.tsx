@@ -23,6 +23,11 @@ import {
   type WeekdayKey,
 } from '../../domain/routine';
 import {
+  addHydrationLog,
+  getHydrationForDate,
+  listReminders,
+} from '../../storage/reminderRepository';
+import {
   getTodayScheduledSession,
   getWeeklyWorkoutStats,
 } from '../../storage/routineRepository';
@@ -52,7 +57,8 @@ export function TodayTab({
   const { palette } = useTheme();
   const colors = palette;
   const styles = useThemedStyles(makeStyles);
-  const [waterGlasses, setWaterGlasses] = useState(0);
+  const [waterMl, setWaterMl] = useState(0);
+  const [waterGoalOverrideMl, setWaterGoalOverrideMl] = useState<number | null>(null);
   const [scheduled, setScheduled] = useState<{
     routine: Routine | null;
     day: RoutineDay | null;
@@ -65,13 +71,18 @@ export function TodayTab({
   useEffect(() => {
     let active = true;
     async function load() {
-      const [sched, wk] = await Promise.all([
+      const [sched, wk, hyd, rems] = await Promise.all([
         getTodayScheduledSession(),
         getWeeklyWorkoutStats(profile.weekStartsOn),
+        getHydrationForDate(),
+        listReminders(),
       ]);
       if (!active) return;
       setScheduled(sched);
       setStats(wk);
+      setWaterMl(hyd.totalMl);
+      const waterRem = rems.find((r) => r.templateKey === 'water');
+      setWaterGoalOverrideMl(waterRem?.targetValue ?? null);
     }
     void load();
     return () => {
@@ -325,9 +336,11 @@ export function TodayTab({
 
         <Pressable
           style={styles.quickTile}
-          onPress={() => {
+          onPress={async () => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setWaterGlasses((w) => Math.min(16, w + 1));
+            await addHydrationLog(250);
+            const hyd = await getHydrationForDate();
+            setWaterMl(hyd.totalMl);
           }}
         >
           <View style={styles.quickIcon}>
@@ -335,7 +348,7 @@ export function TodayTab({
           </View>
           <Text style={styles.quickLabel}>+250 ml</Text>
           <Text style={styles.quickMeta}>
-            {(waterGlasses * 0.25).toFixed(2)} / {(targets.hydrationMl / 1000).toFixed(1)} L
+            {(waterMl / 1000).toFixed(2)} / {((waterGoalOverrideMl ?? targets.hydrationMl) / 1000).toFixed(1)} L
           </Text>
         </Pressable>
 

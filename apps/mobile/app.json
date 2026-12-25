@@ -13,6 +13,11 @@
     },
     "android": {
       "package": "com.gritlog.app",
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#0B0C0B",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -26,7 +31,14 @@
     },
     "plugins": [
       "expo-font",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#C8F135"
+        }
+      ]
     ]
   }
 }

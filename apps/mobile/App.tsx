@@ -30,12 +30,15 @@ import { MainShell } from './src/features/dashboard/MainShell';
 import { CalibrationScreen } from './src/features/onboarding/CalibrationScreen';
 import { OnboardingCarousel } from './src/features/onboarding/OnboardingCarousel';
 import { WelcomeScreen } from './src/features/welcome/WelcomeScreen';
+import { configureNotificationHandler } from './src/services/notificationService';
 import {
   clearAllLocalData,
   loadDraft,
   loadProfile,
   saveProfile,
 } from './src/storage/localProfileStore';
+
+configureNotificationHandler();
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { colors, fonts } from './src/theme/tokens';
 
