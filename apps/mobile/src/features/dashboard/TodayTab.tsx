@@ -143,10 +143,9 @@ export function TodayTab({
       contentContainerStyle={styles.scroll}
       showsVerticalScrollIndicator={false}
     >
-      {/* Clean Date Greeting */}
+      {/* Clean Greeting (date is shown directly in the 7-day strip below) */}
       <Animated.View entering={FadeInDown.duration(260)} style={styles.headerBlock}>
-        <Text style={styles.greetingName}>{profile.firstName}</Text>
-        <Text style={styles.dateHeadline}>{formattedToday}</Text>
+        <Text style={styles.greetingHeadline}>{profile.firstName}</Text>
       </Animated.View>
 
       {/* Rolling 7-Day Calendar Circle Strip */}
@@ -185,27 +184,27 @@ export function TodayTab({
 
       {/* Today's Routine / Always-Available Zen & Manual Launcher */}
       <Animated.View entering={FadeInDown.delay(80).duration(300)} style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <Text style={styles.heroTag} numberOfLines={1}>
-            {scheduled.programPos
-              ? `${scheduled.programPos.program.name.toUpperCase()} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
-              : scheduled.routine
-                ? scheduled.routine.name.toUpperCase()
-                : ''}
-          </Text>
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              onOpenPrograms();
-            }}
-            style={styles.heroArrowBtn}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open Programs"
-          >
-            <ArrowRight size={16} color={palette.inkSecondary} strokeWidth={2.2} />
-          </Pressable>
-        </View>
+        {(scheduled.programPos || scheduled.routine) && (
+          <View style={styles.heroTopRow}>
+            <Text style={styles.heroTag} numberOfLines={1}>
+              {scheduled.programPos
+                ? `${scheduled.programPos.program.name.toUpperCase()} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
+                : scheduled.routine!.name.toUpperCase()}
+            </Text>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                onOpenPrograms();
+              }}
+              style={styles.heroArrowBtn}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Open Programs"
+            >
+              <ArrowRight size={16} color={palette.inkSecondary} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+        )}
 
         {scheduled.programPos && scheduled.programPos.currentPhase && (
           <View style={styles.progRailWrap}>
@@ -289,8 +288,22 @@ export function TodayTab({
           </>
         ) : (
           <>
-            <View style={{ gap: 3 }}>
-              <Text style={styles.heroTitle}>Ready to Train</Text>
+            <View style={{ gap: 4 }}>
+              <View style={styles.heroTitleRow}>
+                <Text style={[styles.heroTitle, { flex: 1 }]}>Ready to Train</Text>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    onOpenPrograms();
+                  }}
+                  style={styles.heroArrowBtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Programs"
+                >
+                  <ArrowRight size={16} color={palette.inkSecondary} strokeWidth={2.2} />
+                </Pressable>
+              </View>
               <Text style={styles.heroDesc}>
                 No active routine set — start a freestyle session or build a split.
               </Text>
@@ -431,16 +444,17 @@ const makeStyles = (colors: ThemePalette) =>
     headerBlock: {
       gap: 1,
     },
-    greetingName: {
-      color: colors.inkMuted,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 13,
-    },
-    dateHeadline: {
+    greetingHeadline: {
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 28,
-      letterSpacing: -0.6,
+      fontSize: 26,
+      letterSpacing: -0.5,
+    },
+    heroTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
     },
     weekStrip: {
       flexDirection: 'row',
