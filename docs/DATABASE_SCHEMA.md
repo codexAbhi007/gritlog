@@ -79,5 +79,16 @@ Indexed columns:
 
 ---
 
-## 5. Adding Future Migrations Safely
+## 5. Canonical Workout Validity & Streak Rules
+
+A recorded session only counts toward **stats, history metrics, streaks, and future RPG XP** when:
+- `deleted_at IS NULL`
+- `completed_sets >= 1` (at least one exercise set checked off)
+- `duration_seconds >= 60` (at least **1 minute** of training time)
+
+Streaks count consecutive local calendar days (`local_date`) with at least one valid workout session ending today (or yesterday if today hasn't been logged yet). With zero valid sessions, the dashboard displays **`0 DAYS`** (inactive muted pill).
+
+---
+
+## 6. Adding Future Migrations Safely
 Add a new entry to `apps/mobile/src/db/migrations.ts` with the next sequential integer `version` (`2`, `3`, ...). Migrations execute atomically inside `db.withTransactionAsync(...)` on app boot and never run twice. Never edit an already-shipped migration in place.

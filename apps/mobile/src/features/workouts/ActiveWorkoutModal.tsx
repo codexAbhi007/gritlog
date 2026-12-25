@@ -32,7 +32,11 @@ import {
   type RoutineDay,
   type SetType,
 } from '../../domain/routine';
-import { saveCompletedWorkout } from '../../storage/routineRepository';
+import {
+  MIN_COMPLETED_SETS,
+  MIN_WORKOUT_DURATION_SECONDS,
+  saveCompletedWorkout,
+} from '../../storage/routineRepository';
 import { colors, fonts, radius, spacing } from '../../theme/tokens';
 import { ExercisePickerModal } from '../routines/ExercisePickerModal';
 
@@ -211,8 +215,16 @@ export function ActiveWorkoutModal({
   };
 
   const handleFinish = async () => {
-    if (completedCount === 0) {
-      Alert.alert('No sets completed', 'Check off at least one set before finishing.');
+    if (completedCount < MIN_COMPLETED_SETS) {
+      Alert.alert('No sets completed', 'Complete at least 1 exercise set before finishing.');
+      return;
+    }
+    if (elapsedSec < MIN_WORKOUT_DURATION_SECONDS) {
+      const remaining = MIN_WORKOUT_DURATION_SECONDS - elapsedSec;
+      Alert.alert(
+        'Session too short',
+        `A workout counts once you train for at least 1 minute (${remaining}s left).`,
+      );
       return;
     }
     setSaving(true);

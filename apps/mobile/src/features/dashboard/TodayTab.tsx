@@ -54,7 +54,7 @@ export function TodayTab({
     day: RoutineDay | null;
     weekday: WeekdayKey | null;
   }>({ routine: null, day: null, weekday: null });
-  const [stats, setStats] = useState({ thisWeek: 0, allTime: 0 });
+  const [stats, setStats] = useState({ thisWeek: 0, allTime: 0, streakDays: 0 });
 
   const { targets } = profile;
 
@@ -92,9 +92,16 @@ export function TodayTab({
           <Text style={styles.greetTitle}>{profile.firstName}</Text>
         </View>
 
-        <View style={styles.streakPill}>
-          <Flame size={15} color={colors.signalBurn} strokeWidth={2.6} fill={colors.signalBurnSoft} />
-          <Text style={styles.streakText}>{stats.allTime > 0 ? `${stats.allTime} LOGS` : 'DAY 1'}</Text>
+        <View style={[styles.streakPill, stats.streakDays === 0 && styles.streakPillIdle]}>
+          <Flame
+            size={15}
+            color={stats.streakDays > 0 ? colors.signalBurn : colors.inkMuted}
+            strokeWidth={2.6}
+            fill={stats.streakDays > 0 ? colors.signalBurnSoft : 'transparent'}
+          />
+          <Text style={[styles.streakText, stats.streakDays === 0 && styles.streakTextIdle]}>
+            {stats.streakDays === 1 ? '1 DAY' : `${stats.streakDays} DAYS`}
+          </Text>
         </View>
       </Animated.View>
 
@@ -349,12 +356,19 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.signalBurn,
   },
+  streakPillIdle: {
+    backgroundColor: colors.bgSurface,
+    borderColor: colors.borderSubtle,
+  },
   streakText: {
     color: colors.signalBurn,
     fontFamily: fonts.monoBold,
     fontSize: 10.5,
     letterSpacing: 0.7,
     fontVariant: ['tabular-nums'],
+  },
+  streakTextIdle: {
+    color: colors.inkSecondary,
   },
   weekCard: {
     backgroundColor: colors.bgSurface,

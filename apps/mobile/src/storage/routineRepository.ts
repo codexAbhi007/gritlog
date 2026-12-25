@@ -715,6 +715,13 @@ export async function saveCompletedWorkout(input: SaveCompletedWorkoutInput): Pr
     }
   }
 
+  if (completedSets < MIN_COMPLETED_SETS) {
+    throw new Error('Complete at least 1 exercise set before finishing.');
+  }
+  if (input.durationSeconds < MIN_WORKOUT_DURATION_SECONDS) {
+    throw new Error('A valid workout requires at least 1 minute of training time.');
+  }
+
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `INSERT INTO workout_sessions (
@@ -879,9 +886,13 @@ export async function softDeleteWorkoutSession(sessionId: string): Promise<void>
   });
 }
 
+export const MIN_WORKOUT_DURATION_SECONDS = 60;
+export const MIN_COMPLETED_SETS = 1;
+
 export async function getWeeklyWorkoutStats(weekStartsOn: WeekStart): Promise<{
   thisWeek: number;
   allTime: number;
+  streakDays: number;
 }> {
   const db = await getDatabase();
   const now = new Date();
@@ -891,15 +902,33 @@ export async function getWeeklyWorkoutStats(weekStartsOn: WeekStart): Promise<{
   start.setDate(now.getDate() - diff);
   const startLocal = getLocalDateString(start);
 
-  const [wk, all] = await Promise.all([
+  const validWhere = `deleted_at IS NULL AND completed_sets >= ${MIN_COMPLETED_SETS} AND duration_seconds >= ${MIN_WORKOUT_DURATION_SECONDS}`;
+
+  const [wk, all, dayRows] = await Promise.all([
     db.getFirstAsync<{ cnt: number }>(
-      'SELECT COUNT(*) as cnt FROM workout_sessions WHERE deleted_at IS NULL AND local_date >= ?',
+      `SELECT COUNT(*) as cnt FROM workout_sessions WHERE ${validWhere} AND local_date >= ?`,
       [startLocal],
     ),
     db.getFirstAsync<{ cnt: number }>(
-      'SELECT COUNT(*) as cnt FROM workout_sessions WHERE deleted_at IS NULL',
+      `SELECT COUNT(*) as cnt FROM workout_sessions WHERE ${validWhere}`,
+    ),
+    db.getAllAsync<{ local_date: string }>(
+      `SELECT DISTINCT local_date FROM workout_sessions WHERE ${validWhere} ORDER BY local_date DESC LIMIT 365`,
     ),
   ]);
 
-  return { thisWeek: wk?.cnt ?? 0, allTime: all?.cnt ?? 0 };
+  // Compute consecutive-day streak ending today (or yesterday if user hasn't trained yet today)
+  const loggedDates = new Set(dayRows.map((r) => r.local_date));
+  const todayStr = getLocalDateString(now);
+  const cursor = new Date(now);
+  if (!loggedDates.has(todayStr)) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  let streakDays = 0;
+  while (loggedDates.has(getLocalDateString(cursor))) {
+    streakDays++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return { thisWeek: wk?.cnt ?? 0, allTime: all?.cnt ?? 0, streakDays };
 }
