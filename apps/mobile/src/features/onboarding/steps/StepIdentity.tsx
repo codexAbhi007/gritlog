@@ -17,51 +17,47 @@ const GENDER_OPTIONS: { value: Gender; label: string }[] = [
   { value: 'male', label: 'Male' },
   { value: 'female', label: 'Female' },
   { value: 'non_binary', label: 'Non-binary' },
-  { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+  { value: 'prefer_not_to_say', label: 'Skip / Other' },
 ];
 
 export function StepIdentity({ draft, errors, updateDraft }: StepProps) {
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.stepTag}>STEP 1 OF 5 · IDENTITY</Text>
-        <Text style={styles.title}>Who&apos;s stepping into the gym?</Text>
-        <Text style={styles.subtitle}>
-          Used to personalize your dashboard and baseline energy estimate.
-        </Text>
-      </View>
+      <Text style={styles.title}>About you</Text>
 
       <View style={styles.fields}>
-        <TextField
-          label="First Name"
-          value={draft.firstName}
-          onChangeText={(firstName) => updateDraft({ firstName })}
-          placeholder="e.g. Abhirup"
-          autoCapitalize="words"
-          maxLength={40}
-          error={errors.firstName}
-        />
-
-        <TextField
-          label="Last Name"
-          optional
-          value={draft.lastName}
-          onChangeText={(lastName) => updateDraft({ lastName })}
-          placeholder="Optional"
-          autoCapitalize="words"
-          maxLength={40}
-          error={errors.lastName}
-        />
+        <View style={styles.row}>
+          <TextField
+            label="First Name"
+            value={draft.firstName}
+            onChangeText={(firstName) => updateDraft({ firstName })}
+            placeholder="Alex"
+            autoCapitalize="words"
+            maxLength={40}
+            error={errors.firstName}
+            containerStyle={styles.flex}
+          />
+          <TextField
+            label="Last Name"
+            optional
+            value={draft.lastName}
+            onChangeText={(lastName) => updateDraft({ lastName })}
+            placeholder="Optional"
+            autoCapitalize="words"
+            maxLength={40}
+            error={errors.lastName}
+            containerStyle={styles.flex}
+          />
+        </View>
 
         <TextField
           label="Age"
           value={draft.age}
           onChangeText={(text) => updateDraft({ age: text.replace(/[^0-9]/g, '') })}
-          placeholder="e.g. 22"
+          placeholder="22"
           keyboardType="number-pad"
           unit="YRS"
           maxLength={3}
-          hint="Must be between 13 and 100."
           error={errors.age}
         />
 
@@ -95,35 +91,27 @@ export function StepIdentity({ draft, errors, updateDraft }: StepProps) {
 
 const styles = StyleSheet.create({
   root: {
-    gap: 22,
-  },
-  header: {
-    gap: 6,
-  },
-  stepTag: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    gap: 20,
+    paddingTop: 6,
   },
   title: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 28,
-    lineHeight: 33,
-    letterSpacing: -0.8,
-  },
-  subtitle: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 30,
+    letterSpacing: -0.9,
   },
   fields: {
-    gap: 16,
+    gap: 18,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  flex: {
+    flex: 1,
   },
   genderSection: {
-    gap: 8,
+    gap: 10,
   },
   label: {
     color: colors.inkPrimary,
@@ -134,10 +122,13 @@ const styles = StyleSheet.create({
     color: colors.accentVolt,
   },
   genderGrid: {
-    gap: 8,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
   },
   genderItem: {
-    width: '100%',
+    width: '48%',
+    flexGrow: 1,
   },
   errorRow: {
     flexDirection: 'row',

@@ -23,56 +23,19 @@ const ACTIVITY_OPTIONS: {
   id: ActivityLevel;
   title: string;
   subtitle: string;
-  badge: string;
   icon: typeof Armchair;
 }[] = [
-  {
-    id: 'sedentary',
-    title: 'Sedentary',
-    subtitle: 'Desk-heavy days with minimal walking or workouts.',
-    badge: '1.2×',
-    icon: Armchair,
-  },
-  {
-    id: 'light',
-    title: 'Lightly Active',
-    subtitle: 'Light movement or training 1–3 days per week.',
-    badge: '1.38×',
-    icon: Footprints,
-  },
-  {
-    id: 'moderate',
-    title: 'Moderately Active',
-    subtitle: 'Consistent training 3–5 days per week + daily steps.',
-    badge: '1.55×',
-    icon: Bike,
-  },
-  {
-    id: 'very',
-    title: 'Very Active',
-    subtitle: 'Hard gym sessions or sports 6–7 days per week.',
-    badge: '1.73×',
-    icon: Activity,
-  },
-  {
-    id: 'athlete',
-    title: 'Athlete / Physical Job',
-    subtitle: 'Two-a-days, intense conditioning, or heavy labor.',
-    badge: '1.9×',
-    icon: Flame,
-  },
+  { id: 'sedentary', title: 'Sedentary', subtitle: 'Mostly sitting', icon: Armchair },
+  { id: 'light', title: 'Lightly Active', subtitle: '1–3 workouts / wk', icon: Footprints },
+  { id: 'moderate', title: 'Moderately Active', subtitle: '3–5 workouts / wk', icon: Bike },
+  { id: 'very', title: 'Very Active', subtitle: '6–7 workouts / wk', icon: Activity },
+  { id: 'athlete', title: 'Athlete', subtitle: 'Intense daily training', icon: Flame },
 ];
 
 export function StepActivity({ draft, errors, updateDraft }: StepProps) {
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.stepTag}>STEP 3 OF 5 · ACTIVITY</Text>
-        <Text style={styles.title}>How active is your typical week?</Text>
-        <Text style={styles.subtitle}>
-          Be honest — this dials in your daily calorie estimate so your targets actually fit life.
-        </Text>
-      </View>
+      <Text style={styles.title}>Activity level</Text>
 
       <View style={styles.list}>
         {ACTIVITY_OPTIONS.map((opt) => {
@@ -83,7 +46,6 @@ export function StepActivity({ draft, errors, updateDraft }: StepProps) {
               key={opt.id}
               title={opt.title}
               subtitle={opt.subtitle}
-              badge={opt.badge}
               selected={selected}
               onPress={() => updateDraft({ activityLevel: opt.id })}
               icon={
@@ -110,29 +72,14 @@ export function StepActivity({ draft, errors, updateDraft }: StepProps) {
 
 const styles = StyleSheet.create({
   root: {
-    gap: 18,
-  },
-  header: {
-    gap: 6,
-  },
-  stepTag: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    gap: 20,
+    paddingTop: 6,
   },
   title: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 28,
-    lineHeight: 33,
-    letterSpacing: -0.8,
-  },
-  subtitle: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 30,
+    letterSpacing: -0.9,
   },
   list: {
     gap: 10,

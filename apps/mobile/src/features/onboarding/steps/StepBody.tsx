@@ -42,48 +42,36 @@ export function StepBody({ draft, errors, updateDraft, setDraft }: StepProps) {
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.stepTag}>STEP 2 OF 5 · BODY &amp; UNITS</Text>
-        <Text style={styles.title}>Lock in your current stats.</Text>
-        <Text style={styles.subtitle}>
-          Switch units anytime — Gritlog stores canonical SI values cleanly under the hood.
-        </Text>
-      </View>
+      <Text style={styles.title}>Your body</Text>
 
-      <View style={styles.segmentWrap}>
-        <Text style={styles.label}>
-          Unit System <Text style={styles.star}>*</Text>
-        </Text>
-        <View style={styles.segmented}>
-          {(
-            [
-              { id: 'metric', title: 'METRIC', sub: 'kg · cm' },
-              { id: 'imperial', title: 'IMPERIAL', sub: 'lb · ft/in' },
-            ] as const
-          ).map((opt) => {
-            const active = draft.unitSystem === opt.id;
-            return (
-              <Pressable
-                key={opt.id}
-                onPress={() => handleUnitChange(opt.id)}
-                style={[styles.segBtn, active && styles.segBtnActive]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={[styles.segTitle, active && styles.segTitleActive]}>{opt.title}</Text>
-                <Text style={[styles.segSub, active && styles.segSubActive]}>{opt.sub}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+      <View style={styles.segmented}>
+        {(
+          [
+            { id: 'metric', title: 'KG · CM' },
+            { id: 'imperial', title: 'LB · FT' },
+          ] as const
+        ).map((opt) => {
+          const active = draft.unitSystem === opt.id;
+          return (
+            <Pressable
+              key={opt.id}
+              onPress={() => handleUnitChange(opt.id)}
+              style={[styles.segBtn, active && styles.segBtnActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text style={[styles.segTitle, active && styles.segTitleActive]}>{opt.title}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <View style={styles.fields}>
         <TextField
-          label="Current Weight"
+          label="Weight"
           value={draft.weight}
           onChangeText={(text) => updateDraft({ weight: cleanDecimal(text) })}
-          placeholder={isMetric ? 'e.g. 74.5' : 'e.g. 164'}
+          placeholder={isMetric ? '74.5' : '164'}
           keyboardType="decimal-pad"
           unit={isMetric ? 'KG' : 'LB'}
           maxLength={6}
@@ -95,7 +83,7 @@ export function StepBody({ draft, errors, updateDraft, setDraft }: StepProps) {
             label="Height"
             value={draft.heightCm}
             onChangeText={(text) => updateDraft({ heightCm: text.replace(/[^0-9]/g, '') })}
-            placeholder="e.g. 176"
+            placeholder="176"
             keyboardType="number-pad"
             unit="CM"
             maxLength={3}
@@ -136,27 +124,24 @@ export function StepBody({ draft, errors, updateDraft, setDraft }: StepProps) {
         )}
 
         <TextField
-          label="Waist Circumference"
+          label="Waist"
           optional
           value={draft.waist}
           onChangeText={(text) => updateDraft({ waist: cleanDecimal(text) })}
-          placeholder={isMetric ? 'e.g. 82' : 'e.g. 32'}
+          placeholder={isMetric ? '82' : '32'}
           keyboardType="decimal-pad"
           unit={isMetric ? 'CM' : 'IN'}
           maxLength={5}
-          hint="Helpful later for tracking recomposition beyond scale weight."
           error={errors.waist}
         />
 
-        <View style={styles.segmentWrap}>
-          <Text style={styles.label}>
-            Week Starts On <Text style={styles.star}>*</Text>
-          </Text>
+        <View style={styles.weekWrap}>
+          <Text style={styles.label}>Week starts on</Text>
           <View style={styles.segmented}>
             {(
               [
-                { id: 'monday', title: 'MONDAY', sub: 'ISO standard' },
-                { id: 'sunday', title: 'SUNDAY', sub: 'Classic calendar' },
+                { id: 'monday', title: 'MONDAY' },
+                { id: 'sunday', title: 'SUNDAY' },
               ] as const
             ).map((opt) => {
               const active = draft.weekStartsOn === opt.id;
@@ -171,7 +156,6 @@ export function StepBody({ draft, errors, updateDraft, setDraft }: StepProps) {
                   <Text style={[styles.segTitle, active && styles.segTitleActive]}>
                     {opt.title}
                   </Text>
-                  <Text style={[styles.segSub, active && styles.segSubActive]}>{opt.sub}</Text>
                 </Pressable>
               );
             })}
@@ -185,39 +169,21 @@ export function StepBody({ draft, errors, updateDraft, setDraft }: StepProps) {
 const styles = StyleSheet.create({
   root: {
     gap: 20,
-  },
-  header: {
-    gap: 6,
-  },
-  stepTag: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    paddingTop: 6,
   },
   title: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 28,
-    lineHeight: 33,
-    letterSpacing: -0.8,
+    fontSize: 30,
+    letterSpacing: -0.9,
   },
-  subtitle: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  segmentWrap: {
+  weekWrap: {
     gap: 8,
   },
   label: {
     color: colors.inkPrimary,
     fontFamily: fonts.bodyBold,
     fontSize: 13,
-  },
-  star: {
-    color: colors.accentVolt,
   },
   segmented: {
     flexDirection: 'row',
@@ -230,11 +196,10 @@ const styles = StyleSheet.create({
   },
   segBtn: {
     flex: 1,
-    minHeight: 50,
+    minHeight: 46,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
   },
   segBtnActive: {
     backgroundColor: colors.accentVolt,
@@ -242,22 +207,13 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.accentVoltLip,
   },
   segTitle: {
-    color: colors.inkPrimary,
+    color: colors.inkSecondary,
     fontFamily: fonts.monoBold,
     fontSize: 12,
     letterSpacing: 0.7,
   },
   segTitleActive: {
     color: colors.accentVoltInk,
-  },
-  segSub: {
-    color: colors.inkMuted,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 11,
-  },
-  segSubActive: {
-    color: colors.accentVoltInk,
-    opacity: 0.78,
   },
   fields: {
     gap: 16,

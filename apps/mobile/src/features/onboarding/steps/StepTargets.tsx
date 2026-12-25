@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { Calendar, Gauge, Target } from 'lucide-react-native';
+import { Target } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SelectCard3D } from '../../../components/SelectCard3D';
@@ -19,25 +19,10 @@ interface StepProps {
   updateDraft: (patch: Partial<OnboardingDraft>) => void;
 }
 
-const PACE_OPTIONS: { id: PacePreset; title: string; subtitle: string; badge: string }[] = [
-  {
-    id: 'steady',
-    title: 'Steady',
-    subtitle: 'Easier adherence, smallest daily shift.',
-    badge: '0.25 KG/WK',
-  },
-  {
-    id: 'balanced',
-    title: 'Balanced',
-    subtitle: 'Recommended sweet spot for most lifters.',
-    badge: '0.45 KG/WK',
-  },
-  {
-    id: 'focused',
-    title: 'Focused',
-    subtitle: 'Faster progress with tighter consistency.',
-    badge: '0.7 KG/WK',
-  },
+const PACE_OPTIONS: { id: PacePreset; title: string; badge: string }[] = [
+  { id: 'steady', title: 'Steady', badge: '0.25 KG/WK' },
+  { id: 'balanced', title: 'Balanced', badge: '0.45 KG/WK' },
+  { id: 'focused', title: 'Focused', badge: '0.7 KG/WK' },
 ];
 
 const cleanDecimal = (v: string) => {
@@ -58,63 +43,42 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.stepTag}>STEP 5 OF 5 · MILESTONES</Text>
-        <Text style={styles.title}>Set your finish line.</Text>
-        <Text style={styles.subtitle}>
-          Give yourself a clear target weight, weekly rhythm, and one milestone to chase.
-        </Text>
-      </View>
+      <Text style={styles.title}>Your target</Text>
 
       <View style={styles.fields}>
         <TextField
           label="Target Weight"
           value={draft.targetWeight}
           onChangeText={(text) => updateDraft({ targetWeight: cleanDecimal(text) })}
-          placeholder={draft.weight ? draft.weight : isMetric ? 'e.g. 72' : 'e.g. 158'}
+          placeholder={draft.weight ? draft.weight : isMetric ? '72' : '158'}
           keyboardType="decimal-pad"
           unit={isMetric ? 'KG' : 'LB'}
           maxLength={6}
           error={errors.targetWeight}
-          hint={
-            draft.goal === 'lose_fat'
-              ? 'Should be lower than your current weight.'
-              : draft.goal === 'build_muscle'
-                ? 'Should be higher than your current weight.'
-                : 'Can match your current weight for maintenance/recomp.'
-          }
         />
 
         {validPreview && (
           <View style={styles.etaCard}>
-            <Target size={18} color={colors.accentVolt} strokeWidth={2.5} />
-            <View style={styles.etaCopy}>
-              <Text style={styles.etaTitle}>
-                {etaWeeks === 0
-                  ? 'Maintenance Target Locked'
-                  : `Estimated Milestone: ~${etaWeeks} weeks`}
-              </Text>
-              <Text style={styles.etaSub}>
-                {diffKg === 0
-                  ? 'Holding steady at your current weight.'
-                  : `${diffKg > 0 ? '+' : ''}${isMetric ? diffKg : round1(diffKg * 2.20462)} ${isMetric ? 'kg' : 'lb'} at a ${draft.pace} pace.`}
-              </Text>
-            </View>
+            <Target size={16} color={colors.accentVolt} strokeWidth={2.5} />
+            <Text style={styles.etaTitle}>
+              {etaWeeks === 0 ? 'Maintenance' : `~${etaWeeks} weeks`}
+            </Text>
+            <Text style={styles.etaSub}>
+              {diffKg === 0
+                ? 'Hold steady'
+                : `${diffKg > 0 ? '+' : ''}${isMetric ? diffKg : round1(diffKg * 2.20462)} ${isMetric ? 'kg' : 'lb'}`}
+            </Text>
           </View>
         )}
 
         <View style={styles.section}>
-          <View style={styles.sectionLabelRow}>
-            <Gauge size={14} color={colors.inkSecondary} strokeWidth={2.3} />
-            <Text style={styles.label}>Weekly Pace</Text>
-          </View>
+          <Text style={styles.label}>Pace</Text>
           <View style={styles.paceList}>
             {PACE_OPTIONS.map((opt) => (
               <SelectCard3D
                 key={opt.id}
                 compact
                 title={opt.title}
-                subtitle={opt.subtitle}
                 badge={opt.badge}
                 selected={draft.pace === opt.id}
                 onPress={() => updateDraft({ pace: opt.id })}
@@ -124,10 +88,9 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
         </View>
 
         <View style={styles.section}>
-          <View style={styles.sectionLabelRow}>
-            <Calendar size={14} color={colors.inkSecondary} strokeWidth={2.3} />
-            <Text style={styles.label}>Training Days / Week</Text>
-            <Text style={styles.daysBadge}>{draft.trainingDaysPerWeek} DAYS</Text>
+          <View style={styles.labelRow}>
+            <Text style={styles.label}>Days / week</Text>
+            <Text style={styles.daysBadge}>{draft.trainingDaysPerWeek}</Text>
           </View>
           <View style={styles.daysRow}>
             {[1, 2, 3, 4, 5, 6, 7].map((day) => {
@@ -151,11 +114,11 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
         </View>
 
         <TextField
-          label="Personal Milestone"
+          label="Milestone"
           optional
           value={draft.milestoneNote}
           onChangeText={(milestoneNote) => updateDraft({ milestoneNote })}
-          placeholder="e.g. Bench 100kg · 10 pull-ups · First 5K"
+          placeholder="e.g. Bench 100kg"
           maxLength={60}
         />
       </View>
@@ -165,29 +128,14 @@ export function StepTargets({ draft, errors, updateDraft }: StepProps) {
 
 const styles = StyleSheet.create({
   root: {
-    gap: 18,
-  },
-  header: {
-    gap: 6,
-  },
-  stepTag: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    gap: 20,
+    paddingTop: 6,
   },
   title: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 28,
-    lineHeight: 33,
-    letterSpacing: -0.8,
-  },
-  subtitle: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 30,
+    letterSpacing: -0.9,
   },
   fields: {
     gap: 16,
@@ -195,47 +143,44 @@ const styles = StyleSheet.create({
   etaCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderRadius: radius.md,
     backgroundColor: colors.accentVoltSoft,
     borderWidth: 1.5,
     borderColor: colors.accentVolt,
   },
-  etaCopy: {
-    flex: 1,
-    gap: 2,
-  },
   etaTitle: {
     color: colors.accentVolt,
-    fontFamily: fonts.bodyBold,
-    fontSize: 13.5,
+    fontFamily: fonts.monoBold,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+    flex: 1,
   },
   etaSub: {
     color: colors.inkPrimary,
     fontFamily: fonts.monoMedium,
-    fontSize: 11.5,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   section: {
     gap: 8,
   },
-  sectionLabelRow: {
+  labelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    justifyContent: 'space-between',
   },
   label: {
     color: colors.inkPrimary,
     fontFamily: fonts.bodyBold,
     fontSize: 13,
-    flex: 1,
   },
   daysBadge: {
     color: colors.accentVolt,
     fontFamily: fonts.monoBold,
-    fontSize: 11,
-    letterSpacing: 0.7,
+    fontSize: 13,
     fontVariant: ['tabular-nums'],
   },
   paceList: {
@@ -247,7 +192,7 @@ const styles = StyleSheet.create({
   },
   dayPill: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 44,
     borderRadius: radius.sm,
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,

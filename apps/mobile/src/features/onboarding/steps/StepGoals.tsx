@@ -23,56 +23,19 @@ const GOAL_OPTIONS: {
   id: FitnessGoal;
   title: string;
   subtitle: string;
-  badge: string;
   icon: typeof Dumbbell;
 }[] = [
-  {
-    id: 'build_muscle',
-    title: 'Build Muscle',
-    subtitle: 'Lean surplus focused on hypertrophy and progressive overload.',
-    badge: 'BULK',
-    icon: Dumbbell,
-  },
-  {
-    id: 'lose_fat',
-    title: 'Lose Fat',
-    subtitle: 'Sustainable deficit with high protein to hold onto strength.',
-    badge: 'CUT',
-    icon: Flame,
-  },
-  {
-    id: 'get_stronger',
-    title: 'Get Stronger',
-    subtitle: 'Prioritize PRs, compound lifts, and optimal recovery fuel.',
-    badge: 'STRENGTH',
-    icon: Trophy,
-  },
-  {
-    id: 'recomp',
-    title: 'Maintain & Recomp',
-    subtitle: 'Stay around maintenance while improving body composition.',
-    badge: 'RECOMP',
-    icon: RefreshCw,
-  },
-  {
-    id: 'general',
-    title: 'General Fitness',
-    subtitle: 'Build durable consistency across lifting, cardio, and nutrition.',
-    badge: 'HABIT',
-    icon: HeartPulse,
-  },
+  { id: 'build_muscle', title: 'Build Muscle', subtitle: 'Lean size & mass', icon: Dumbbell },
+  { id: 'lose_fat', title: 'Lose Fat', subtitle: 'Cut & stay strong', icon: Flame },
+  { id: 'get_stronger', title: 'Get Stronger', subtitle: 'Lift heavier PRs', icon: Trophy },
+  { id: 'recomp', title: 'Recomp', subtitle: 'Maintain & lean out', icon: RefreshCw },
+  { id: 'general', title: 'Stay Fit', subtitle: 'Consistency & energy', icon: HeartPulse },
 ];
 
 export function StepGoals({ draft, errors, updateDraft }: StepProps) {
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.stepTag}>STEP 4 OF 5 · GOAL</Text>
-        <Text style={styles.title}>What are we chasing right now?</Text>
-        <Text style={styles.subtitle}>
-          Pick one primary mission. You can shift phases whenever your training block changes.
-        </Text>
-      </View>
+      <Text style={styles.title}>Your main goal</Text>
 
       <View style={styles.list}>
         {GOAL_OPTIONS.map((opt) => {
@@ -83,7 +46,6 @@ export function StepGoals({ draft, errors, updateDraft }: StepProps) {
               key={opt.id}
               title={opt.title}
               subtitle={opt.subtitle}
-              badge={opt.badge}
               selected={selected}
               onPress={() => updateDraft({ goal: opt.id })}
               icon={
@@ -110,29 +72,14 @@ export function StepGoals({ draft, errors, updateDraft }: StepProps) {
 
 const styles = StyleSheet.create({
   root: {
-    gap: 18,
-  },
-  header: {
-    gap: 6,
-  },
-  stepTag: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    gap: 20,
+    paddingTop: 6,
   },
   title: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 28,
-    lineHeight: 33,
-    letterSpacing: -0.8,
-  },
-  subtitle: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 30,
+    letterSpacing: -0.9,
   },
   list: {
     gap: 10,
