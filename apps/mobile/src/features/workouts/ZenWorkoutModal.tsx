@@ -431,7 +431,11 @@ export function ZenWorkoutModal({
     void Haptics.selectionAsync();
     onChangeSession((prev) => {
       const next = cleanOrphanSupersets(prev.blocks.filter((_, i) => i !== idx));
-      const nextIdx = Math.max(0, Math.min(prev.currentIdx, Math.max(0, next.length - 1)));
+      let nextIdx = prev.currentIdx;
+      if (idx < prev.currentIdx) {
+        nextIdx = prev.currentIdx - 1;
+      }
+      nextIdx = Math.max(0, Math.min(nextIdx, Math.max(0, next.length - 1)));
       return { ...prev, blocks: next, currentIdx: nextIdx };
     });
   };
@@ -724,10 +728,10 @@ export function ZenWorkoutModal({
                     <Text style={[styles.colLbl, { width: 46, textAlign: 'center' }]}>DONE</Text>
                   </View>
 
-                  {/* Sequential Set Rows — greyed out & disabled until previous set is logged */}
+                  {/* Set Rows: editable & deletable anytime, ONLY Done check waits for previous set */}
                   {activeBlock.sets.map((s, sIdx) => {
                     const tStyle = getSetTypeStyle(s.setType, palette.accent, palette.accentSoft);
-                    const unlocked = sIdx === 0 || activeBlock.sets[sIdx - 1].completed;
+                    const canCheck = sIdx === 0 || activeBlock.sets[sIdx - 1].completed;
                     let badgeText = 'W';
                     if (s.setType === 'warmup') badgeText = 'W';
                     else if (s.setType === 'failure') badgeText = 'F';
@@ -740,14 +744,9 @@ export function ZenWorkoutModal({
                     return (
                       <View
                         key={s.id}
-                        style={[
-                          styles.setRow,
-                          !unlocked && styles.setRowLocked,
-                          s.completed && styles.setRowDone,
-                        ]}
+                        style={[styles.setRow, s.completed && styles.setRowDone]}
                       >
                         <Pressable
-                          disabled={!unlocked}
                           onPress={() => {
                             void Haptics.selectionAsync();
                             setSetTypeTarget({ bIdx: safeIdx, sIdx });
@@ -764,7 +763,6 @@ export function ZenWorkoutModal({
 
                         {meta.needsLoad && (
                           <TextInput
-                            editable={unlocked}
                             value={s.loadValue}
                             onChangeText={(v) =>
                               patchSet(safeIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
@@ -777,7 +775,6 @@ export function ZenWorkoutModal({
                         )}
                         {meta.needsReps && (
                           <TextInput
-                            editable={unlocked}
                             value={s.reps}
                             onChangeText={(v) =>
                               patchSet(safeIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
@@ -790,7 +787,6 @@ export function ZenWorkoutModal({
                         )}
                         {meta.needsTime && (
                           <TextInput
-                            editable={unlocked}
                             value={s.durationSec}
                             onChangeText={(v) =>
                               patchSet(
@@ -808,9 +804,13 @@ export function ZenWorkoutModal({
                         )}
 
                         <Pressable
-                          disabled={!unlocked}
+                          disabled={!canCheck}
                           onPress={() => handleToggleCheck(safeIdx, sIdx, s.completed)}
-                          style={[styles.checkBtn, s.completed && styles.checkBtnDone]}
+                          style={[
+                            styles.checkBtn,
+                            !canCheck && styles.checkBtnDisabled,
+                            s.completed && styles.checkBtnDone,
+                          ]}
                           accessibilityLabel={`Mark set ${sIdx + 1} complete`}
                         >
                           <Check
@@ -921,8 +921,8 @@ export function ZenWorkoutModal({
                   return (
                     <Pressable
                       key={b.id}
-                      disabled={!accessible}
                       onPress={() => {
+                        if (!accessible) return;
                         void Haptics.selectionAsync();
                         onChangeSession((prev) => ({ ...prev, currentIdx: idx }));
                         setListSheetOpen(false);
@@ -930,7 +930,6 @@ export function ZenWorkoutModal({
                       style={[
                         styles.listRow,
                         isCurrent && styles.listRowCurrent,
-                        !accessible && styles.listRowLocked,
                       ]}
                     >
                       <View
@@ -1014,15 +1013,18 @@ export function ZenWorkoutModal({
           />
         )}
 
-        {/* Shared Routine Exercise Options Sheet (Move / Replace / Superset / Remove from workout) */}
+        {/* Shared Routine Exercise Options Sheet (Move upcoming / Replace / Superset / Remove from workout) */}
         {exOptionsIdx !== null && activeOptionsBlock && (
           <ExerciseOptionsSheet
             visible
             exerciseName={activeOptionsBlock.exercise.name}
-            canMoveUp={exOptionsIdx > 0 && isBlockComplete(session.blocks[exOptionsIdx - 1])}
+            canMoveUp={
+              exOptionsIdx > safeIdx + 1 && !isBlockComplete(session.blocks[exOptionsIdx])
+            }
             canMoveDown={
+              exOptionsIdx > safeIdx &&
               exOptionsIdx < session.blocks.length - 1 &&
-              isBlockComplete(session.blocks[exOptionsIdx])
+              !isBlockComplete(session.blocks[exOptionsIdx])
             }
             isSupersetted={Boolean(activeOptionsBlock.supersetGroup)}
             canAddSuperset={session.blocks.length >= 2}
@@ -1331,6 +1333,9 @@ const makeStyles = (colors: ThemePalette) =>
     checkBtnDone: {
       backgroundColor: colors.accent,
       borderColor: colors.accent,
+    },
+    checkBtnDisabled: {
+      opacity: 0.3,
     },
     addSetBtn: {
       flexDirection: 'row',
