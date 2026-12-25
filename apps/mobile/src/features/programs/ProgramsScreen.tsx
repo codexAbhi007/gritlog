@@ -23,7 +23,6 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
 import {
-  EQUIPMENT_LABELS,
   EXPERIENCE_LABELS,
   GOAL_LABELS,
   type UserProfile,
@@ -256,14 +255,11 @@ export function ProgramsScreen({
                   </View>
 
                   <View style={styles.progFoot}>
-                    <Text style={styles.progSource}>
-                      {prog.source === 'engine' ? 'ENGINE' : 'CUSTOM'} ·{' '}
-                      {EQUIPMENT_LABELS[prog.equipmentAccess]}
-                    </Text>
                     <Pressable
                       onPress={() => handleDelete(prog)}
                       hitSlop={8}
                       style={styles.delBtn}
+                      accessibilityLabel="Delete program"
                     >
                       <Trash2 size={14} color={palette.inkMuted} />
                     </Pressable>
@@ -533,10 +529,8 @@ const makeStyles = (colors: ThemePalette) =>
     progFoot: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingTop: 6,
-      borderTopWidth: 1,
-      borderTopColor: colors.borderSubtle,
+      justifyContent: 'flex-end',
+      paddingTop: 4,
     },
     progSource: {
       color: colors.inkMuted,
