@@ -1,5 +1,9 @@
+import DateTimePicker, {
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import {
+  Calendar,
   Check,
   CheckCheck,
   ChevronDown,
@@ -68,17 +72,26 @@ interface WorkoutBlockExtra {
   targetRepsHints?: (string | undefined)[];
 }
 
-function parseHhMm(raw: string): number | null {
-  const m = raw.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  const h = parseInt(m[1], 10);
-  const min = parseInt(m[2], 10);
-  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
-  return h * 60 + min;
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatDisplayDate(d: Date): string {
+  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-function formatHhMm(date: Date): string {
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+function formatDisplayTime(d: Date): string {
+  const h24 = d.getHours();
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${min} ${ampm}`;
+}
+
+function calcDurationMinutes(start: Date, end: Date): number {
+  const sMin = start.getHours() * 60 + start.getMinutes();
+  const eMin = end.getHours() * 60 + end.getMinutes();
+  let diff = eMin - sMin;
+  if (diff <= 0) diff += 24 * 60;
+  return diff;
 }
 
 export function ActiveWorkoutModal({
@@ -94,9 +107,10 @@ export function ActiveWorkoutModal({
 
   const [title, setTitle] = useState('Workout Session');
   const [location, setLocation] = useState('Gym');
-  const [dateStr, setDateStr] = useState(getLocalDateString());
-  const [startTimeStr, setStartTimeStr] = useState('');
-  const [endTimeStr, setEndTimeStr] = useState('');
+  const [sessionDate, setSessionDate] = useState<Date>(() => new Date());
+  const [startTime, setStartTime] = useState<Date>(() => new Date(Date.now() - 45 * 60 * 1000));
+  const [endTime, setEndTime] = useState<Date>(() => new Date());
+  const [activePicker, setActivePicker] = useState<'date' | 'start' | 'end' | null>(null);
   const [durationMinStr, setDurationMinStr] = useState('45');
   const [sessionNotes, setSessionNotes] = useState('');
   const [blocks, setBlocks] = useState<(ActiveWorkoutExerciseDraft & WorkoutBlockExtra)[]>([]);
@@ -109,9 +123,10 @@ export function ActiveWorkoutModal({
     if (!visible) return;
     const now = new Date();
     const start = new Date(now.getTime() - 45 * 60 * 1000);
-    setDateStr(getLocalDateString(now));
-    setStartTimeStr(formatHhMm(start));
-    setEndTimeStr(formatHhMm(now));
+    setSessionDate(now);
+    setStartTime(start);
+    setEndTime(now);
+    setActivePicker(null);
     setDurationMinStr('45');
     setLocation('Gym');
     setSessionNotes('');
@@ -158,20 +173,23 @@ export function ActiveWorkoutModal({
     }
   }, [visible, day]);
 
-  // Auto-calculate duration whenever Start or End time changes cleanly
-  const handleTimeChange = (which: 'start' | 'end', val: string) => {
-    const cleaned = val.replace(/[^0-9:]/g, '').slice(0, 5);
-    const nextStart = which === 'start' ? cleaned : startTimeStr;
-    const nextEnd = which === 'end' ? cleaned : endTimeStr;
-    if (which === 'start') setStartTimeStr(cleaned);
-    else setEndTimeStr(cleaned);
+  // Handle native DateTimePicker selection & auto-recalculate duration
+  const handlePickerChange = (event: DateTimePickerEvent, selected?: Date) => {
+    const mode = activePicker;
+    if (Platform.OS === 'android') {
+      setActivePicker(null);
+    }
+    if (event.type === 'dismissed' || !selected || !mode) return;
 
-    const sMin = parseHhMm(nextStart);
-    const eMin = parseHhMm(nextEnd);
-    if (sMin !== null && eMin !== null) {
-      let diff = eMin - sMin;
-      if (diff <= 0) diff += 24 * 60; // handle midnight crossover cleanly
-      setDurationMinStr(String(diff));
+    void Haptics.selectionAsync();
+    if (mode === 'date') {
+      setSessionDate(selected);
+    } else if (mode === 'start') {
+      setStartTime(selected);
+      setDurationMinStr(String(calcDurationMinutes(selected, endTime)));
+    } else if (mode === 'end') {
+      setEndTime(selected);
+      setDurationMinStr(String(calcDurationMinutes(startTime, selected)));
     }
   };
 
@@ -290,16 +308,15 @@ export function ActiveWorkoutModal({
       return;
     }
 
-    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())
-      ? dateStr.trim()
-      : getLocalDateString();
-
-    const sMin = parseHhMm(startTimeStr);
-    const [yr, mo, dy] = validDate.split('-').map((n) => parseInt(n, 10));
-    const startDate =
-      sMin !== null
-        ? new Date(yr, mo - 1, dy, Math.floor(sMin / 60), sMin % 60, 0)
-        : new Date(Date.now() - durationSec * 1000);
+    const validDate = getLocalDateString(sessionDate);
+    const startDate = new Date(
+      sessionDate.getFullYear(),
+      sessionDate.getMonth(),
+      sessionDate.getDate(),
+      startTime.getHours(),
+      startTime.getMinutes(),
+      0,
+    );
     const finishDate = new Date(startDate.getTime() + durationSec * 1000);
 
     const combinedNotes = [location.trim() ? `Location: ${location.trim()}` : '', sessionNotes.trim()]
@@ -381,38 +398,95 @@ export function ActiveWorkoutModal({
               <View style={styles.row3}>
                 <View style={[styles.fieldWrap, { flex: 1.35 }]}>
                   <Text style={styles.fieldLabel}>DATE</Text>
-                  <TextInput
-                    value={dateStr}
-                    onChangeText={setDateStr}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={palette.inkMuted}
-                    style={styles.metaInput}
-                    maxLength={10}
-                  />
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setActivePicker('date');
+                    }}
+                    style={styles.pickerBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pick workout date"
+                  >
+                    <Calendar size={13} color={palette.accent} strokeWidth={2.2} />
+                    <Text style={styles.pickerText} numberOfLines={1}>
+                      {formatDisplayDate(sessionDate)}
+                    </Text>
+                  </Pressable>
                 </View>
                 <View style={styles.fieldWrap}>
                   <Text style={styles.fieldLabel}>START</Text>
-                  <TextInput
-                    value={startTimeStr}
-                    onChangeText={(v) => handleTimeChange('start', v)}
-                    placeholder="17:00"
-                    placeholderTextColor={palette.inkMuted}
-                    style={styles.metaInput}
-                    maxLength={5}
-                  />
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setActivePicker('start');
+                    }}
+                    style={styles.pickerBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pick start time"
+                  >
+                    <Text style={styles.pickerText} numberOfLines={1}>
+                      {formatDisplayTime(startTime)}
+                    </Text>
+                  </Pressable>
                 </View>
                 <View style={styles.fieldWrap}>
                   <Text style={styles.fieldLabel}>END</Text>
-                  <TextInput
-                    value={endTimeStr}
-                    onChangeText={(v) => handleTimeChange('end', v)}
-                    placeholder="17:45"
-                    placeholderTextColor={palette.inkMuted}
-                    style={styles.metaInput}
-                    maxLength={5}
-                  />
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setActivePicker('end');
+                    }}
+                    style={styles.pickerBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pick end time"
+                  >
+                    <Text style={styles.pickerText} numberOfLines={1}>
+                      {formatDisplayTime(endTime)}
+                    </Text>
+                  </Pressable>
                 </View>
               </View>
+
+              {activePicker && Platform.OS === 'android' && (
+                <DateTimePicker
+                  value={
+                    activePicker === 'date'
+                      ? sessionDate
+                      : activePicker === 'start'
+                        ? startTime
+                        : endTime
+                  }
+                  mode={activePicker === 'date' ? 'date' : 'time'}
+                  display="default"
+                  maximumDate={activePicker === 'date' ? new Date() : undefined}
+                  onChange={handlePickerChange}
+                />
+              )}
+
+              {activePicker && Platform.OS === 'ios' && (
+                <View style={styles.iosPickerWrap}>
+                  <DateTimePicker
+                    value={
+                      activePicker === 'date'
+                        ? sessionDate
+                        : activePicker === 'start'
+                          ? startTime
+                          : endTime
+                    }
+                    mode={activePicker === 'date' ? 'date' : 'time'}
+                    display="spinner"
+                    maximumDate={activePicker === 'date' ? new Date() : undefined}
+                    themeVariant={palette.isDark ? 'dark' : 'light'}
+                    onChange={handlePickerChange}
+                  />
+                  <Pressable
+                    onPress={() => setActivePicker(null)}
+                    style={styles.iosPickerDone}
+                  >
+                    <Text style={styles.iosPickerDoneText}>Done</Text>
+                  </Pressable>
+                </View>
+              )}
 
               <View style={styles.durationBanner}>
                 <Clock size={14} color={palette.accent} strokeWidth={2.3} />
@@ -707,6 +781,41 @@ const makeStyles = (colors: ThemePalette) =>
       borderColor: colors.borderSubtle,
       borderRadius: radius.sm,
       paddingHorizontal: 10,
+    },
+    pickerBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 42,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 10,
+    },
+    pickerText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12.5,
+      fontVariant: ['tabular-nums'],
+    },
+    iosPickerWrap: {
+      backgroundColor: colors.bgElevated,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      overflow: 'hidden',
+    },
+    iosPickerDone: {
+      alignItems: 'center',
+      paddingVertical: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+    },
+    iosPickerDoneText: {
+      color: colors.accent,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
     },
     iconInput: {
       flex: 1,
