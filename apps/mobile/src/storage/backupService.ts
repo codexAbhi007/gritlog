@@ -19,7 +19,7 @@ export interface BackupSummaryCounts {
 export interface BackupPayload {
   format: 'gritlog-backup';
   schemaVersion: 1;
-  dbVersion: 5;
+  dbVersion: 6;
   exportedAtUtc: string;
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
@@ -33,6 +33,7 @@ export interface BackupPayload {
     exerciseLogs: Record<string, unknown>[];
     reminders?: Record<string, unknown>[];
     hydrationLogs?: Record<string, unknown>[];
+    bodyMetricsLogs?: Record<string, unknown>[];
   };
 }
 
@@ -61,7 +62,7 @@ export async function exportFullBackup(): Promise<{
   counts: BackupSummaryCounts & { logs: number };
 }> {
   const db = await getDatabase();
-  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, workoutSessions, exerciseLogs, reminders, hydrationLogs, totalExRow] =
+  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, totalExRow] =
     await Promise.all([
       loadProfile(),
       AsyncStorage.getItem(THEME_STORAGE_KEY),
@@ -75,6 +76,7 @@ export async function exportFullBackup(): Promise<{
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM exercise_logs'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM reminders'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM hydration_logs'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM body_metrics_logs'),
       db.getFirstAsync<{ cnt: number }>(
         'SELECT COUNT(*) as cnt FROM exercises WHERE deleted_at IS NULL',
       ),
@@ -104,7 +106,7 @@ export async function exportFullBackup(): Promise<{
   const payload: BackupPayload = {
     format: 'gritlog-backup',
     schemaVersion: 1,
-    dbVersion: 5,
+    dbVersion: 6,
     exportedAtUtc: new Date().toISOString(),
     counts,
     profile,
@@ -118,6 +120,7 @@ export async function exportFullBackup(): Promise<{
       exerciseLogs,
       reminders,
       hydrationLogs,
+      bodyMetricsLogs,
     },
   };
 
@@ -194,6 +197,7 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
       DELETE FROM routines;
       DELETE FROM reminders;
       DELETE FROM hydration_logs;
+      DELETE FROM body_metrics_logs;
       DELETE FROM exercises WHERE source = 'custom';
     `);
 
@@ -430,6 +434,35 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
         ],
       );
     }
+
+    // 9. Body Metrics Logs (optional in older v4/v5 backups)
+    for (const bm of data.bodyMetricsLogs ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO body_metrics_logs (
+          id, local_date, recorded_at_utc, weight_grams, height_cm, waist_cm,
+          body_fat_pct, muscle_rate_pct, body_water_pct, bone_mass_grams,
+          visceral_fat, steps, notes, version, sync_status, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(bm.id),
+          String(bm.local_date ?? new Date().toISOString().slice(0, 10)),
+          String(bm.recorded_at_utc ?? new Date().toISOString()),
+          Number(bm.weight_grams ?? 70000),
+          Number(bm.height_cm ?? 175),
+          bm.waist_cm === null || bm.waist_cm === undefined ? null : Number(bm.waist_cm),
+          bm.body_fat_pct === null || bm.body_fat_pct === undefined ? null : Number(bm.body_fat_pct),
+          bm.muscle_rate_pct === null || bm.muscle_rate_pct === undefined ? null : Number(bm.muscle_rate_pct),
+          bm.body_water_pct === null || bm.body_water_pct === undefined ? null : Number(bm.body_water_pct),
+          bm.bone_mass_grams === null || bm.bone_mass_grams === undefined ? null : Number(bm.bone_mass_grams),
+          bm.visceral_fat === null || bm.visceral_fat === undefined ? null : Number(bm.visceral_fat),
+          bm.steps === null || bm.steps === undefined ? null : Number(bm.steps),
+          (bm.notes as string | null) ?? null,
+          Number(bm.version ?? 1),
+          String(bm.sync_status ?? 'local_only'),
+          (bm.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
   });
 
   if (payload.profile) {
@@ -453,6 +486,7 @@ export async function resetAllUserData(): Promise<void> {
       DELETE FROM routines;
       DELETE FROM reminders;
       DELETE FROM hydration_logs;
+      DELETE FROM body_metrics_logs;
       DELETE FROM exercises WHERE source = 'custom';
     `);
   });

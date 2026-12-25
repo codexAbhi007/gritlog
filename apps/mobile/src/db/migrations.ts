@@ -225,4 +225,31 @@ export const MIGRATIONS: Migration[] = [
         ON hydration_logs (local_date);
     `,
   },
+  {
+    version: 6,
+    name: '0006_create_body_metrics_logs',
+    sql: `
+      CREATE TABLE IF NOT EXISTS body_metrics_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        local_date TEXT NOT NULL,
+        recorded_at_utc TEXT NOT NULL,
+        weight_grams INTEGER NOT NULL,
+        height_cm REAL NOT NULL,
+        waist_cm REAL,
+        body_fat_pct REAL,
+        muscle_rate_pct REAL,
+        body_water_pct REAL,
+        bone_mass_grams INTEGER,
+        visceral_fat INTEGER,
+        steps INTEGER,
+        notes TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_body_metrics_local_date
+        ON body_metrics_logs (local_date DESC);
+    `,
+  },
 ];

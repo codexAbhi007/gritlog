@@ -72,6 +72,7 @@ pnpm --dir apps/web dev
 - [x] Mobile: **Routines & Splits Manager** (Active toggle, 6 base templates picker, Universal/Custom Rest Timers, Supersets, Rep Ranges, `Select Set Type` & `⋮` sheets, Gym Guide)
 - [x] Mobile: **Dual-Mode Workout Logger & Zen Focus Mode ("Discipline Mode")** — choose **Live Zen Mode** (one exercise at a time, spring progress bar, auto rest countdown, celebration payoff, Pause-to-browse floating resume bar) or **Log Past Workout** (date, location, start/end time with auto-calculated duration)
 - [x] Mobile: **Body Metrics Calculators** (`BMI & Gauge`, `Body Fat %`, `BMR & Burn`, `Ideal Weight`, `Lean Mass & FFMI`, `1-Rep Max`, `Target Heart Rate`) with offline SVG charts, `?` formula guides & interpretations
+- [x] Mobile: **Analysis (Statistical Engine)** — Composition trends, Training Volume bars, Muscle Distribution, e1RM Strength Curves, Body Metrics logging synced to profile (`DB v6`), and **Branded HTML/PDF Report Export**
 - [x] Mobile: **Utilities & Customizable Reminders** (`Drink Water` template synced to profile hydration goal + SQLite water logging + custom daily/interval phone notifications via `expo-notifications`, DB `v5`)
 - [ ] Mobile: Nutrition & hydration logger (meals, macros, quick-add)
 - [ ] Mobile: RPG & Rank engine (`IRON → BRONZE → SILVER → GOLD → OBSIDIAN → TITAN`)

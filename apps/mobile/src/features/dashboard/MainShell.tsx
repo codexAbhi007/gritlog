@@ -40,6 +40,7 @@ import type { UserProfile } from '../../domain/profile';
 import { formatTimer, type Routine, type RoutineDay } from '../../domain/routine';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
+import { AnalysisScreen } from '../analysis/AnalysisScreen';
 import { CalculatorsScreen } from '../calculators/CalculatorsScreen';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
@@ -352,9 +353,8 @@ export function MainShell({
               />
               <MenuRow
                 icon={TrendingUp}
-                title="Stats & Progress"
-                subtitle="Trends & e1RM charts"
-                badge="SOON"
+                title="Analysis"
+                subtitle="Trends, graphs & report export"
                 onPress={() => openOverlay('stats')}
               />
               <MenuRow
@@ -385,7 +385,7 @@ export function MainShell({
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.5.0 · Offline SQLite v5 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.6.0 · Offline SQLite v6 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
@@ -414,7 +414,7 @@ export function MainShell({
                       ? 'Calculators'
                       : overlayModal === 'fuel'
                         ? 'Fuel & Macros'
-                        : 'Stats & Progress'}
+                        : 'Analysis'}
               </Text>
               <Pressable
                 onPress={() => setOverlayModal(null)}
@@ -448,7 +448,16 @@ export function MainShell({
             )}
             {overlayModal === 'calculators' && <CalculatorsScreen profile={profile} />}
             {overlayModal === 'fuel' && <FuelTab />}
-            {overlayModal === 'stats' && <ProgressTab />}
+            {overlayModal === 'stats' && (
+              <AnalysisScreen
+                profile={profile}
+                refreshToken={refreshToken}
+                onProfileUpdated={(next) => {
+                  onProfileUpdated(next);
+                  bumpRefresh();
+                }}
+              />
+            )}
           </SafeAreaView>
         </View>
       </Modal>
