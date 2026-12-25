@@ -357,7 +357,7 @@ export function AnalysisScreen({
             {curveExercises.length === 0 ? (
               <View style={styles.card}>
                 <Text style={styles.emptyText}>
-                  Log weighted sets inside Workouts or Zen Mode to unlock e1RM curves.
+                  Log weighted sets in a workout to unlock e1RM curves.
                 </Text>
               </View>
             ) : (

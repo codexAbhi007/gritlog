@@ -577,7 +577,7 @@ export function ZenWorkoutModal({
 
               <View style={styles.timerCenter}>
                 <Text style={styles.timerVal}>{formatTimer(session.elapsedSec)}</Text>
-                <Text style={styles.timerSub}>ZEN MODE</Text>
+                <Text style={styles.timerSub}>LIVE WORKOUT</Text>
               </View>
 
               <Pressable

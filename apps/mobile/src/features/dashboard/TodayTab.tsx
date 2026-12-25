@@ -244,7 +244,7 @@ export function TodayTab({
               </Text>
             </View>
             <Button3D
-              label={`Start ${scheduled.day.title} · Zen Mode`}
+              label={`Start ${scheduled.day.title}`}
               onPress={() => onStartZen(scheduled.routine!, scheduled.day!)}
               leftIcon={
                 <Play
@@ -276,7 +276,7 @@ export function TodayTab({
               </Text>
             </View>
             <Button3D
-              label="Start Zen Mode"
+              label="Start Workout"
               onPress={() => onStartZen(null, null)}
               leftIcon={
                 <Play
@@ -316,7 +316,7 @@ export function TodayTab({
               </Text>
             </View>
             <Button3D
-              label="Start Zen Mode"
+              label="Start Workout"
               onPress={() => onStartZen(null, null)}
               leftIcon={
                 <Play

@@ -50,7 +50,7 @@ export function WorkoutModeSheet({
               <Flame size={20} color={palette.accentInk} strokeWidth={2.4} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.optionTitle}>Live Zen Mode</Text>
+              <Text style={styles.optionTitle}>Live Workout</Text>
               <Text style={styles.optionDesc}>
                 Distraction-free focus. One exercise at a time, live timer, auto rest &amp; pause anytime.
               </Text>
