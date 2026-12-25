@@ -16,7 +16,6 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -27,6 +26,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
+import { gritAlert } from '../../components/GritDialog';
 import Animated, {
   FadeIn,
   useAnimatedStyle,
@@ -450,12 +451,12 @@ export function ZenWorkoutModal({
 
   const handleEndSession = async () => {
     if (completedSets < MIN_COMPLETED_SETS) {
-      Alert.alert('No sets completed', 'Complete at least 1 set before ending your session.');
+      gritAlert('No sets completed', 'Complete at least 1 set before ending your session.');
       return;
     }
     if (session.elapsedSec < MIN_WORKOUT_DURATION_SECONDS) {
       const left = MIN_WORKOUT_DURATION_SECONDS - session.elapsedSec;
-      Alert.alert(
+      gritAlert(
         'Too short to save',
         `Train for at least 1 minute (${left}s remaining) or pause and continue.`,
       );

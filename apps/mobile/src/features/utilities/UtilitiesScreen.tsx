@@ -12,7 +12,6 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -25,6 +24,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
+import { gritAlert } from '../../components/GritDialog';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
@@ -125,7 +126,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     const detail = error
       ? `Error: ${error}`
       : `Permission status: ${status ?? 'denied'}.\n\nEnable notifications in Android Settings → Apps → Expo Go / gritlog → Notifications.`;
-    Alert.alert(title, detail, [
+    gritAlert(title, detail, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Open Settings', onPress: () => void Linking.openSettings() },
     ]);
@@ -194,7 +195,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
       showPermissionAlert('Permission Required', res.status, res.error);
       return;
     }
-    Alert.alert('Test Scheduled', 'You will receive a notification in ~2 seconds.');
+    gritAlert('Test Scheduled', 'You will receive a notification in ~2 seconds.');
   };
 
   const openEditorForReminder = (rem: Reminder) => {
@@ -231,7 +232,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
 
   const handleSaveEditor = async () => {
     if (!draftTitle.trim()) {
-      Alert.alert('Title Required', 'Enter a short title for this reminder.');
+      gritAlert('Title Required', 'Enter a short title for this reminder.');
       return;
     }
     setSaving(true);
@@ -270,7 +271,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
   };
 
   const handleDeleteReminder = (rem: Reminder) => {
-    Alert.alert('Delete Reminder?', `Remove "${rem.title}"?`, [
+    gritAlert('Delete Reminder?', `Remove "${rem.title}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -381,7 +382,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
                     onPress={() => {
                       const val = parseInt(goalInput, 10);
                       if (!Number.isFinite(val) || val < 500) {
-                        Alert.alert('Invalid Goal', 'Enter at least 500 ml.');
+                        gritAlert('Invalid Goal', 'Enter at least 500 ml.');
                         return;
                       }
                       void handleSaveWaterGoal(val);

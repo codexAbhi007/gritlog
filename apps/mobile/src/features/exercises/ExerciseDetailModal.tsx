@@ -10,7 +10,6 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -19,6 +18,8 @@ import {
   Text,
   View,
 } from 'react-native';
+
+import { gritAlert } from '../../components/GritDialog';
 
 import {
   capitalizeWords,
@@ -50,7 +51,7 @@ export function ExerciseDetailModal({
   const trackingLabel = TRACKING_META_MAP[exercise.trackingType]?.label ?? exercise.trackingType;
 
   const confirmDelete = () => {
-    Alert.alert(
+    gritAlert(
       'Delete Exercise',
       `Remove "${exercise.name}" from your library?`,
       [

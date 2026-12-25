@@ -17,7 +17,6 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -29,6 +28,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
+import { gritAlert } from '../../components/GritDialog';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
@@ -259,7 +260,7 @@ export function ProfileSettingsView({
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert(
+        gritAlert(
           'Camera Permission Needed',
           'Allow camera access to take a profile picture.',
         );
@@ -278,7 +279,7 @@ export function ProfileSettingsView({
       onProfileUpdated(updated);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
-      Alert.alert('Camera Failed', err instanceof Error ? err.message : 'Could not take photo.');
+      gritAlert('Camera Failed', err instanceof Error ? err.message : 'Could not take photo.');
     }
   };
 
@@ -287,7 +288,7 @@ export function ProfileSettingsView({
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert(
+        gritAlert(
           'Permission Needed',
           'Allow photo library access so you can upload a profile picture from your device.',
         );
@@ -308,7 +309,7 @@ export function ProfileSettingsView({
       onProfileUpdated(updated);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
-      Alert.alert('Upload Failed', err instanceof Error ? err.message : 'Could not load image.');
+      gritAlert('Upload Failed', err instanceof Error ? err.message : 'Could not load image.');
     }
   };
 
@@ -373,19 +374,19 @@ export function ProfileSettingsView({
 
   const handleSaveProfile = async () => {
     if (!firstName.trim()) {
-      Alert.alert('First Name Required', 'Enter your first name before saving.');
+      gritAlert('First Name Required', 'Enter your first name before saving.');
       return;
     }
     const parsedAge = parseInt(age, 10);
     if (Number.isNaN(parsedAge) || parsedAge < 12 || parsedAge > 110) {
-      Alert.alert('Invalid Age', 'Enter an age between 12 and 110.');
+      gritAlert('Invalid Age', 'Enter an age between 12 and 110.');
       return;
     }
     const rawW = parseFloat(weight);
     const rawTW = parseFloat(targetWeight);
     const rawH = parseFloat(height);
     if (Number.isNaN(rawW) || rawW <= 0 || Number.isNaN(rawH) || rawH <= 0) {
-      Alert.alert('Invalid Measurements', 'Enter valid numbers for body weight and height.');
+      gritAlert('Invalid Measurements', 'Enter valid numbers for body weight and height.');
       return;
     }
 
@@ -450,12 +451,12 @@ export function ProfileSettingsView({
     try {
       const { fileName, counts: exportedCounts } = await exportFullBackup();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(
+      gritAlert(
         'Backup Ready',
         `Saved ${fileName} with ${exportedCounts.totalExercises} exercises (${exportedCounts.customExercises} custom), ${exportedCounts.routines} routines, and ${exportedCounts.workouts} workouts.`,
       );
     } catch (err) {
-      Alert.alert('Export Failed', err instanceof Error ? err.message : 'Unable to export backup.');
+      gritAlert('Export Failed', err instanceof Error ? err.message : 'Unable to export backup.');
     } finally {
       setExporting(false);
     }
@@ -474,7 +475,7 @@ export function ProfileSettingsView({
         payload.data.routines?.length ?? 0
       } routines, and ${payload.data.workoutSessions?.length ?? 0} workouts`;
 
-      Alert.alert(
+      gritAlert(
         'Restore Backup?',
         `Importing "${fileName}" will replace your current profile, routines, and workout history with:\n\n${summary}.`,
         [
@@ -488,9 +489,9 @@ export function ProfileSettingsView({
                 await refreshCounts();
                 void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 onDataRestored(restoredProfile);
-                Alert.alert('Backup Restored', 'Your Gritlog data has been imported successfully.');
+                gritAlert('Backup Restored', 'Your Gritlog data has been imported successfully.');
               } catch (err) {
-                Alert.alert(
+                gritAlert(
                   'Restore Failed',
                   err instanceof Error ? err.message : 'Could not restore backup.',
                 );
@@ -503,12 +504,12 @@ export function ProfileSettingsView({
       );
     } catch (err) {
       setImporting(false);
-      Alert.alert('Invalid Backup', err instanceof Error ? err.message : 'Could not read file.');
+      gritAlert('Invalid Backup', err instanceof Error ? err.message : 'Could not read file.');
     }
   };
 
   const handleDangerReset = () => {
-    Alert.alert(
+    gritAlert(
       'Reset All Data?',
       'This will delete your profile, routines, workout logs, and custom exercises from this device. The 897 built-in offline exercises stay intact.',
       [

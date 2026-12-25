@@ -12,7 +12,6 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -21,6 +20,8 @@ import {
   Text,
   View,
 } from 'react-native';
+
+import { gritAlert } from '../../components/GritDialog';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
@@ -130,7 +131,7 @@ export function RoutinesScreen({
   };
 
   const confirmDelete = (routine: Routine) => {
-    Alert.alert('Delete Routine', `Remove "${routine.name}"? Past workouts stay safe.`, [
+    gritAlert('Delete Routine', `Remove "${routine.name}"? Past workouts stay safe.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

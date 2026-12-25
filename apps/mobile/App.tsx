@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { GritDialogHost } from './src/components/GritDialog';
 import { GritSpinner, PulseBars } from './src/components/Loaders';
 import {
   buildUserProfile,
@@ -36,6 +37,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <AppContent />
+      <GritDialogHost />
     </ThemeProvider>
   );
 }

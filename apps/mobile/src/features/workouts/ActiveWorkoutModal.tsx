@@ -13,7 +13,6 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -24,6 +23,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
+import { gritAlert } from '../../components/GritDialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button3D } from '../../components/Button3D';
@@ -279,13 +280,13 @@ export function ActiveWorkoutModal({
 
   const handleSave = async () => {
     if (completedCount < MIN_COMPLETED_SETS) {
-      Alert.alert('No sets logged', 'Mark at least 1 exercise set as completed.');
+      gritAlert('No sets logged', 'Mark at least 1 exercise set as completed.');
       return;
     }
     const mins = parseInt(durationMinStr, 10) || 0;
     const durationSec = mins * 60;
     if (durationSec < MIN_WORKOUT_DURATION_SECONDS) {
-      Alert.alert('Duration too short', 'Enter a workout duration of at least 1 minute.');
+      gritAlert('Duration too short', 'Enter a workout duration of at least 1 minute.');
       return;
     }
 

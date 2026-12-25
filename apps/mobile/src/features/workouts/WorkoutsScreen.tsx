@@ -10,7 +10,6 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -20,6 +19,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
+import { gritAlert } from '../../components/GritDialog';
 
 import { Button3D } from '../../components/Button3D';
 import { formatDuration, gramsToDisplayWeight } from '../../domain/exercise';
@@ -77,7 +78,7 @@ export function WorkoutsScreen({
   };
 
   const confirmDelete = (s: WorkoutSessionSummary) => {
-    Alert.alert('Delete Workout', `Remove "${s.title}" from history?`, [
+    gritAlert('Delete Workout', `Remove "${s.title}" from history?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
