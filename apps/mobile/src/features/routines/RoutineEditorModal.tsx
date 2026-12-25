@@ -972,21 +972,6 @@ export function RoutineEditorModal({
                         }}
                         style={[styles.schedRow, !isLast && styles.schedRowBorder]}
                       >
-                        <View
-                          style={[
-                            styles.schedWkBadge,
-                            assignedDay && styles.schedWkBadgeActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.schedWkBadgeText,
-                              assignedDay && { color: colors.accentVolt },
-                            ]}
-                          >
-                            {WEEKDAY_LABELS[wk].short}
-                          </Text>
-                        </View>
                         <Text style={styles.schedDay}>{WEEKDAY_LABELS[wk].full}</Text>
                         <View
                           style={[
@@ -997,16 +982,16 @@ export function RoutineEditorModal({
                           <Text
                             style={[
                               styles.schedValueText,
-                              assignedDay && { color: colors.accentVoltInk },
+                              assignedDay && { color: colors.inkPrimary },
                             ]}
                             numberOfLines={1}
                           >
                             {assignedDay ? assignedDay.title : 'Rest'}
                           </Text>
                           <ChevronDown
-                            size={13}
-                            color={assignedDay ? colors.accentVoltInk : colors.inkMuted}
-                            strokeWidth={2.5}
+                            size={14}
+                            color={assignedDay ? colors.inkSecondary : colors.inkMuted}
+                            strokeWidth={2.4}
                           />
                         </View>
                       </Pressable>
@@ -1606,60 +1591,42 @@ const makeStyles = (colors: ThemePalette) =>
     schedRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: 12,
-      paddingHorizontal: 14,
-      paddingVertical: 13,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
     },
     schedRowBorder: {
       borderBottomWidth: 1,
       borderBottomColor: colors.borderSubtle,
     },
-    schedWkBadge: {
-      width: 44,
-      paddingVertical: 4,
-      borderRadius: radius.sm,
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-      alignItems: 'center',
-    },
-    schedWkBadgeActive: {
-      backgroundColor: colors.accentVoltSoft,
-      borderColor: colors.accentVolt,
-    },
-    schedWkBadgeText: {
-      color: colors.inkMuted,
-      fontFamily: fonts.monoBold,
-      fontSize: 10.5,
-      letterSpacing: 0.4,
-    },
     schedDay: {
       flex: 1,
       color: colors.inkPrimary,
       fontFamily: fonts.bodySemiBold,
-      fontSize: 14.5,
+      fontSize: 15,
     },
     schedValuePill: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
-      maxWidth: 150,
+      gap: 6,
+      maxWidth: 160,
       paddingHorizontal: 12,
       paddingVertical: 7,
-      borderRadius: radius.pill,
-      backgroundColor: colors.bgElevated,
+      borderRadius: radius.sm,
+      backgroundColor: 'transparent',
       borderWidth: 1,
       borderColor: colors.borderSubtle,
     },
     schedValuePillActive: {
-      backgroundColor: colors.accentVolt,
-      borderColor: colors.accentVolt,
+      backgroundColor: colors.bgElevated,
+      borderColor: colors.borderStrong,
     },
     schedValueText: {
       flexShrink: 1,
       color: colors.inkMuted,
-      fontFamily: fonts.bodyBold,
-      fontSize: 12.5,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 13,
     },
     footer: {
       flexDirection: 'row',

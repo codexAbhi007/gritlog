@@ -530,20 +530,16 @@ export function ScheduleDaySheet({
                   }}
                   style={[styles.rowBtn, active && { backgroundColor: colors.accentVoltSoft }]}
                 >
-                  <View style={{ flex: 1, gap: 1 }}>
+                  <View style={styles.schedOptionTextWrap}>
                     <Text
                       style={[
-                        styles.rowTitle,
+                        styles.schedOptionTitle,
                         active && { color: colors.accentVolt, fontFamily: fonts.bodyBold },
                       ]}
+                      numberOfLines={1}
                     >
                       {d.title}
                     </Text>
-                    {d.focusAreas ? (
-                      <Text style={styles.schedOptionSub} numberOfLines={1}>
-                        {d.focusAreas}
-                      </Text>
-                    ) : null}
                   </View>
                   {active && <Check size={18} color={colors.accentVolt} strokeWidth={2.6} />}
                 </Pressable>
@@ -756,9 +752,12 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.bodyBold,
       fontSize: 14,
     },
-    schedOptionSub: {
-      color: colors.inkSecondary,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 12,
+    schedOptionTextWrap: {
+      flex: 1,
+    },
+    schedOptionTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 15.5,
     },
   });
