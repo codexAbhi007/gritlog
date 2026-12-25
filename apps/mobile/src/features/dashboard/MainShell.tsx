@@ -422,7 +422,7 @@ export function MainShell({
             <View style={[styles.modalHeader, { borderBottomColor: palette.borderSubtle }]}>
               <Text style={[styles.sheetTitle, { color: palette.inkPrimary }]}>
                 {overlayModal === 'settings'
-                  ? 'Profile & Settings'
+                  ? 'Settings'
                   : overlayModal === 'exercises'
                     ? 'Exercises'
                     : overlayModal === 'utilities'
@@ -454,6 +454,7 @@ export function MainShell({
                   if (restoredProfile) onProfileUpdated(restoredProfile);
                   bumpRefresh();
                 }}
+                onOpenNotifications={() => setOverlayModal('utilities')}
                 onResetAllData={() => {
                   setOverlayModal(null);
                   onResetOnboarding();

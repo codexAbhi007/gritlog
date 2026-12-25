@@ -1,15 +1,21 @@
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  AlertTriangle,
+  ArrowLeft,
+  Bell,
+  BookOpen,
   Calculator,
   Camera,
   Check,
+  ChevronRight,
   Database,
   Download,
+  Dumbbell,
   Flame,
   Image as ImageIcon,
-  RotateCcw,
+  Info,
+  Moon,
+  Ruler,
   Save,
   Trash2,
   Upload,
@@ -28,11 +34,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-
-import { gritAlert } from '../../components/GritDialog';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
+import { gritAlert } from '../../components/GritDialog';
 import {
   ACTIVITY_LABELS,
   cmToIn,
@@ -66,7 +71,10 @@ import {
 import { saveProfile } from '../../storage/localProfileStore';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
+import { GymGuideModal } from '../routines/GymGuideModal';
 import { ThemePickerSection } from './ThemePickerSection';
+
+type SettingsSection = 'hub' | 'profile' | 'training' | 'units' | 'theme' | 'data' | 'about';
 
 const GENDER_OPTIONS: { value: Gender; label: string }[] = [
   { value: 'male', label: 'Male' },
@@ -89,6 +97,7 @@ interface ProfileSettingsViewProps {
   profile: UserProfile;
   onProfileUpdated: (next: UserProfile) => void;
   onDataRestored: (nextProfile: UserProfile | null) => void;
+  onOpenNotifications?: () => void;
   onResetAllData: () => void;
 }
 
@@ -96,10 +105,14 @@ export function ProfileSettingsView({
   profile,
   onProfileUpdated,
   onDataRestored,
+  onOpenNotifications,
   onResetAllData,
 }: ProfileSettingsViewProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
+
+  const [section, setSection] = useState<SettingsSection>('hub');
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // Personal info state
   const [avatarUri, setAvatarUri] = useState<string | null>(profile.avatarUri ?? null);
@@ -147,7 +160,7 @@ export function ProfileSettingsView({
   const [fat, setFat] = useState(String(profile.targets.fatGrams));
   const [hydration, setHydration] = useState(String(profile.targets.hydrationMl));
 
-  // Goals & activity
+  // Goals & training
   const [selectedGoals, setSelectedGoals] = useState<FitnessGoal[]>(
     profile.secondaryGoals && profile.secondaryGoals.length > 0
       ? profile.secondaryGoals
@@ -162,7 +175,7 @@ export function ProfileSettingsView({
     profile.equipmentAccess ?? 'full_gym',
   );
 
-  // Status & backup counts
+  // UI & status state
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -188,7 +201,6 @@ export function ProfileSettingsView({
     void refreshCounts();
   }, [refreshCounts]);
 
-  // Keep form fields synced if profile updates externally (e.g., JSON backup restore)
   useEffect(() => {
     const imp = profile.unitSystem === 'imperial';
     setAvatarUri(profile.avatarUri ?? null);
@@ -250,7 +262,7 @@ export function ProfileSettingsView({
   const weightLabel = unitSystem === 'imperial' ? 'lb' : 'kg';
   const lengthLabel = unitSystem === 'imperial' ? 'in' : 'cm';
 
-  const handleSwitchUnits = (next: UnitSystem) => {
+  const handleInstantUnits = async (next: UnitSystem) => {
     if (next === unitSystem) return;
     void Haptics.selectionAsync();
     const toMetric = next === 'metric';
@@ -267,6 +279,18 @@ export function ProfileSettingsView({
       setWaist(String(round1(toMetric ? inToCm(wstNum) : cmToIn(wstNum))));
     }
     setUnitSystem(next);
+    const updated: UserProfile = { ...profile, unitSystem: next };
+    await saveProfile(updated);
+    onProfileUpdated(updated);
+  };
+
+  const handleInstantWeekStart = async (next: WeekStart) => {
+    if (next === weekStartsOn) return;
+    void Haptics.selectionAsync();
+    setWeekStartsOn(next);
+    const updated: UserProfile = { ...profile, weekStartsOn: next };
+    await saveProfile(updated);
+    onProfileUpdated(updated);
   };
 
   const handleTakeAvatarPhoto = async () => {
@@ -274,10 +298,7 @@ export function ProfileSettingsView({
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        gritAlert(
-          'Camera Permission Needed',
-          'Allow camera access to take a profile picture.',
-        );
+        gritAlert('Camera Permission Needed', 'Allow camera access to take a profile picture.');
         return;
       }
       const res = await ImagePicker.launchCameraAsync({
@@ -456,7 +477,7 @@ export function ProfileSettingsView({
       onProfileUpdated(updated);
       setSavedFlash(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTimeout(() => setSavedFlash(false), 1800);
+      setTimeout(() => setSavedFlash(false), 1600);
     } finally {
       setSaving(false);
     }
@@ -527,7 +548,7 @@ export function ProfileSettingsView({
   const handleDangerReset = () => {
     gritAlert(
       'Reset All Data?',
-      'This will delete your profile, routines, workout logs, and custom exercises from this device. The 897 built-in offline exercises stay intact.',
+      'This will delete your profile, routines, programs, workout logs, and custom exercises from this device. The 897 built-in offline exercises stay intact.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -573,8 +594,6 @@ export function ProfileSettingsView({
     homeGym !== (profile.homeGym ?? '') ||
     age !== String(profile.age) ||
     gender !== profile.gender ||
-    unitSystem !== profile.unitSystem ||
-    weekStartsOn !== profile.weekStartsOn ||
     dailyStepsGoal !== String(profile.dailyStepsGoal ?? 10000) ||
     weight !== origWeight ||
     targetWeight !== origTargetWeight ||
@@ -591,424 +610,523 @@ export function ProfileSettingsView({
     experienceLevel !== (profile.experienceLevel ?? 'beginner') ||
     equipmentAccess !== (profile.equipmentAccess ?? 'full_gym');
 
+  const openSection = (next: SettingsSection) => {
+    void Haptics.selectionAsync();
+    setSection(next);
+  };
+
+  const sectionTitle =
+    section === 'profile'
+      ? 'Profile'
+      : section === 'training'
+        ? 'Training'
+        : section === 'units'
+          ? 'Units & Schedule'
+          : section === 'theme'
+            ? 'Theme'
+            : section === 'data'
+              ? 'Export & Import Data'
+              : 'About';
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: palette.bgCanvas }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      {/* Sub-page Back Header */}
+      {section !== 'hub' && (
+        <View style={styles.subHeader}>
+          <Pressable
+            onPress={() => openSection('hub')}
+            style={styles.backBtn}
+            accessibilityLabel="Back to Settings"
+          >
+            <ArrowLeft size={19} color={palette.inkPrimary} strokeWidth={2.3} />
+          </Pressable>
+          <Text style={styles.subHeaderTitle}>{sectionTitle}</Text>
+        </View>
+      )}
+
       <ScrollView
         style={{ backgroundColor: palette.bgCanvas }}
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[
+          section === 'hub' ? styles.hubScroll : styles.detailScroll,
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Avatar & Identity Header (tap avatar for WhatsApp-style drawer) */}
-        <Animated.View entering={FadeInDown.duration(300)} style={styles.avatarCard}>
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setAvatarSheetOpen(true);
-            }}
-            style={styles.avatarWrap}
-            accessibilityLabel="Change profile photo"
-          >
-            {avatarUri ? (
-              <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
-            ) : (
-              <View style={styles.avatarFallback}>
-                <User size={30} color={palette.accentInk} strokeWidth={2.5} />
-              </View>
-            )}
-            <View style={styles.cameraBadge}>
-              <Camera size={12} color={palette.inkPrimary} strokeWidth={2.6} />
+        {section === 'hub' && (
+          <>
+            {/* Top Identity Row (tap avatar to change photo) */}
+            <View style={styles.hubIdentity}>
+              <Pressable
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setAvatarSheetOpen(true);
+                }}
+                style={styles.avatarWrap}
+                accessibilityLabel="Change profile photo"
+              >
+                {avatarUri ? (
+                  <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+                ) : (
+                  <View style={styles.avatarFallback}>
+                    <User size={26} color={palette.accentInk} strokeWidth={2.4} />
+                  </View>
+                )}
+                <View style={styles.cameraBadge}>
+                  <Camera size={11} color={palette.inkPrimary} strokeWidth={2.5} />
+                </View>
+              </Pressable>
+              <Pressable style={{ flex: 1, gap: 2 }} onPress={() => openSection('profile')}>
+                <Text style={styles.profileName} numberOfLines={1}>
+                  {fullName}
+                </Text>
+                <Text style={styles.profileMeta} numberOfLines={1}>
+                  {age || profile.age} yrs · {GOAL_LABELS[selectedGoals[0] ?? profile.goal]}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => openSection('profile')} hitSlop={8}>
+                <ChevronRight size={18} color={palette.inkMuted} strokeWidth={2.2} />
+              </Pressable>
             </View>
-          </Pressable>
 
-          <View style={styles.avatarCopy}>
-            <Text style={styles.profileName} numberOfLines={1}>
-              {fullName}
-            </Text>
-            <Text style={styles.profileMeta} numberOfLines={1}>
-              {age || profile.age} yrs · {GOAL_LABELS[selectedGoals[0] ?? profile.goal]}
-            </Text>
-          </View>
-        </Animated.View>
-
-        {/* Live Theme Customizer */}
-        <ThemePickerSection />
-
-        {/* Personal Information */}
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <User size={16} color={palette.accent} strokeWidth={2.4} />
-            <Text style={styles.cardTitle}>Personal Information</Text>
-          </View>
-          <Text style={styles.cardSub}>Stored locally on this device.</Text>
-
-          <View style={styles.row2}>
-            <Field label="First Name" value={firstName} onChange={setFirstName} placeholder="Abhirup" />
-            <Field label="Last Name" value={lastName} onChange={setLastName} placeholder="Optional" />
-          </View>
-
-          <Field
-            label="Home Gym / Fitness Center (Optional)"
-            value={homeGym}
-            onChange={setHomeGym}
-            placeholder="e.g. Gold's Gym, Iron Den"
-          />
-
-          <View style={styles.row2}>
-            <Field
-              label="Age"
-              value={age}
-              onChange={(v) => setAge(v.replace(/[^0-9]/g, ''))}
-              placeholder="25"
-              keyboardType="number-pad"
-            />
-            <Field
-              label="Daily Steps Goal"
-              value={dailyStepsGoal}
-              onChange={(v) => setDailyStepsGoal(v.replace(/[^0-9]/g, ''))}
-              placeholder="10000"
-              keyboardType="number-pad"
-            />
-          </View>
-
-          {/* Gender chips */}
-          <Text style={styles.fieldLabel}>Gender</Text>
-          <View style={styles.chipWrap}>
-            {GENDER_OPTIONS.map((opt) => {
-              const active = gender === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
+            {/* Account Section */}
+            <Text style={styles.groupHeading}>Account</Text>
+            <View style={styles.groupList}>
+              <SettingsRow
+                icon={User}
+                label="Profile"
+                onPress={() => openSection('profile')}
+              />
+              <SettingsRow
+                icon={Dumbbell}
+                label="Training Preferences"
+                onPress={() => openSection('training')}
+              />
+              {onOpenNotifications && (
+                <SettingsRow
+                  icon={Bell}
+                  label="Notifications"
                   onPress={() => {
                     void Haptics.selectionAsync();
-                    setGender(opt.value);
+                    onOpenNotifications();
                   }}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Units & Week Start */}
-          <View style={styles.row2}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={styles.fieldLabel}>Unit Preference</Text>
-              <View style={styles.segRow}>
-                {(['metric', 'imperial'] as UnitSystem[]).map((u) => {
-                  const active = unitSystem === u;
-                  return (
-                    <Pressable
-                      key={u}
-                      onPress={() => handleSwitchUnits(u)}
-                      style={[styles.segBtn, active && styles.segBtnActive]}
-                    >
-                      <Text style={[styles.segText, active && styles.segTextActive]}>
-                        {u === 'metric' ? 'kg / cm' : 'lb / in'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                  last
+                />
+              )}
             </View>
 
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={styles.fieldLabel}>Week Starts On</Text>
-              <View style={styles.segRow}>
-                {(['monday', 'sunday'] as WeekStart[]).map((w) => {
-                  const active = weekStartsOn === w;
+            {/* Preferences Section */}
+            <Text style={styles.groupHeading}>Preferences</Text>
+            <View style={styles.groupList}>
+              <SettingsRow
+                icon={Ruler}
+                label="Units & Schedule"
+                value={unitSystem === 'metric' ? 'kg / cm' : 'lb / in'}
+                onPress={() => openSection('units')}
+              />
+              <SettingsRow
+                icon={Moon}
+                label="Theme"
+                onPress={() => openSection('theme')}
+              />
+              <SettingsRow
+                icon={Upload}
+                label="Export & Import Data"
+                onPress={() => openSection('data')}
+                last
+              />
+            </View>
+
+            {/* Guides & Help Section */}
+            <Text style={styles.groupHeading}>Guides</Text>
+            <View style={styles.groupList}>
+              <SettingsRow
+                icon={BookOpen}
+                label="Routine & Gym Guide"
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setGuideOpen(true);
+                }}
+              />
+              <SettingsRow
+                icon={Info}
+                label="About"
+                value="v0.7.0"
+                onPress={() => openSection('about')}
+                last
+              />
+            </View>
+
+            {/* Bottom Danger Action (matching Logout slot in reference) */}
+            <View style={styles.dangerSection}>
+              <Pressable onPress={handleDangerReset} style={styles.resetRow}>
+                <Text style={styles.resetRowText}>Reset All Data</Text>
+              </Pressable>
+            </View>
+          </>
+        )}
+
+        {section === 'profile' && (
+          <>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Personal Details</Text>
+              <View style={styles.row2}>
+                <Field label="First Name" value={firstName} onChange={setFirstName} placeholder="Abhirup" />
+                <Field label="Last Name" value={lastName} onChange={setLastName} placeholder="Optional" />
+              </View>
+              <Field
+                label="Home Gym (Optional)"
+                value={homeGym}
+                onChange={setHomeGym}
+                placeholder="e.g. Iron Den"
+              />
+              <View style={styles.row2}>
+                <Field
+                  label="Age"
+                  value={age}
+                  onChange={(v) => setAge(v.replace(/[^0-9]/g, ''))}
+                  placeholder="25"
+                  keyboardType="number-pad"
+                />
+                <Field
+                  label="Daily Steps Goal"
+                  value={dailyStepsGoal}
+                  onChange={(v) => setDailyStepsGoal(v.replace(/[^0-9]/g, ''))}
+                  placeholder="10000"
+                  keyboardType="number-pad"
+                />
+              </View>
+
+              <Text style={styles.fieldLabel}>Gender</Text>
+              <View style={styles.chipWrap}>
+                {GENDER_OPTIONS.map((opt) => {
+                  const active = gender === opt.value;
                   return (
                     <Pressable
-                      key={w}
+                      key={opt.value}
                       onPress={() => {
                         void Haptics.selectionAsync();
-                        setWeekStartsOn(w);
+                        setGender(opt.value);
                       }}
-                      style={[styles.segBtn, active && styles.segBtnActive]}
+                      style={[styles.chip, active && styles.chipActive]}
                     >
-                      <Text style={[styles.segText, active && styles.segTextActive]}>
-                        {w === 'monday' ? 'Mon' : 'Sun'}
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {opt.label}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
+
+              <View style={styles.row2}>
+                <Field
+                  label={`Body Weight (${weightLabel})`}
+                  value={weight}
+                  onChange={(v) => setWeight(v.replace(/[^0-9.]/g, ''))}
+                  keyboardType="decimal-pad"
+                  placeholder="70"
+                />
+                <Field
+                  label={`Height (${lengthLabel})`}
+                  value={height}
+                  onChange={(v) => setHeight(v.replace(/[^0-9.]/g, ''))}
+                  keyboardType="decimal-pad"
+                  placeholder={unitSystem === 'imperial' ? '69' : '175'}
+                />
+              </View>
+
+              <View style={styles.row2}>
+                <Field
+                  label={`Goal Weight (${weightLabel})`}
+                  value={targetWeight}
+                  onChange={(v) => setTargetWeight(v.replace(/[^0-9.]/g, ''))}
+                  keyboardType="decimal-pad"
+                  placeholder="75"
+                />
+                <Field
+                  label={`Waist (${lengthLabel}, Opt.)`}
+                  value={waist}
+                  onChange={(v) => setWaist(v.replace(/[^0-9.]/g, ''))}
+                  keyboardType="decimal-pad"
+                  placeholder="Optional"
+                />
+              </View>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeadBetween}>
+                <View style={styles.cardHead}>
+                  <Flame size={15} color={palette.accent} strokeWidth={2.3} />
+                  <Text style={styles.cardTitle}>Daily Targets</Text>
+                </View>
+                <Pressable onPress={handleRecalculateTargets} style={styles.recalcBtn}>
+                  <Calculator size={13} color={palette.accent} strokeWidth={2.3} />
+                  <Text style={styles.recalcText}>Auto</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.row2}>
+                <Field
+                  label="Calories"
+                  value={calories}
+                  onChange={(v) => setCalories(v.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                />
+                <Field
+                  label="Hydration (ml)"
+                  value={hydration}
+                  onChange={(v) => setHydration(v.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                />
+              </View>
+
+              <View style={styles.row3}>
+                <Field
+                  label="Protein (g)"
+                  value={protein}
+                  onChange={(v) => setProtein(v.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                />
+                <Field
+                  label="Carbs (g)"
+                  value={carbs}
+                  onChange={(v) => setCarbs(v.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                />
+                <Field
+                  label="Fats (g)"
+                  value={fat}
+                  onChange={(v) => setFat(v.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                />
+              </View>
+            </View>
+          </>
+        )}
+
+        {section === 'training' && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Fitness Goals</Text>
+            <View style={styles.goalList}>
+              {GOAL_OPTIONS.map((opt) => {
+                const active = selectedGoals.includes(opt.value);
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => toggleGoal(opt.value)}
+                    style={[styles.goalRow, active && styles.goalRowActive]}
+                  >
+                    <View style={[styles.goalCheck, active && styles.goalCheckActive]}>
+                      {active && <Check size={12} color={palette.accentInk} strokeWidth={3.2} />}
+                    </View>
+                    <View style={{ flex: 1, gap: 1 }}>
+                      <Text style={styles.goalTitle}>{GOAL_LABELS[opt.value]}</Text>
+                      <Text style={styles.goalDesc}>{opt.desc}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Activity Level</Text>
+            <View style={styles.chipWrap}>
+              {ACTIVITY_OPTIONS.map((lvl) => {
+                const active = activityLevel === lvl;
+                return (
+                  <Pressable
+                    key={lvl}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setActivityLevel(lvl);
+                    }}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {ACTIVITY_LABELS[lvl]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Training Days / Week</Text>
+            <View style={styles.daysRow}>
+              {[1, 2, 3, 4, 5, 6, 7].map((d) => {
+                const active = trainingDays === d;
+                return (
+                  <Pressable
+                    key={d}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setTrainingDays(d);
+                    }}
+                    style={[styles.dayCircle, active && styles.dayCircleActive]}
+                  >
+                    <Text style={[styles.dayCircleText, active && styles.dayCircleTextActive]}>
+                      {d}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Training Experience</Text>
+            <View style={styles.chipWrap}>
+              {(['beginner', 'intermediate', 'advanced'] as ExperienceLevel[]).map((exp) => {
+                const active = experienceLevel === exp;
+                return (
+                  <Pressable
+                    key={exp}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setExperienceLevel(exp);
+                    }}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {EXPERIENCE_LABELS[exp].split(' ')[0]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Equipment Access</Text>
+            <View style={styles.chipWrap}>
+              {(['full_gym', 'dumbbells', 'bodyweight'] as EquipmentAccess[]).map((eq) => {
+                const active = equipmentAccess === eq;
+                return (
+                  <Pressable
+                    key={eq}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setEquipmentAccess(eq);
+                    }}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {EQUIPMENT_LABELS[eq]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
+        )}
 
-          <View style={styles.row2}>
-            <Field
-              label={`Body Weight (${weightLabel})`}
-              value={weight}
-              onChange={(v) => setWeight(v.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
-              placeholder="70"
-            />
-            <Field
-              label={`Height (${lengthLabel})`}
-              value={height}
-              onChange={(v) => setHeight(v.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
-              placeholder={unitSystem === 'imperial' ? '69' : '175'}
-            />
+        {section === 'units' && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Units &amp; Week Start</Text>
+            <Text style={styles.cardSub}>Changes apply immediately across the entire app.</Text>
+
+            <Text style={styles.fieldLabel}>Measurement System</Text>
+            <View style={styles.segRow}>
+              {(['metric', 'imperial'] as UnitSystem[]).map((u) => {
+                const active = unitSystem === u;
+                return (
+                  <Pressable
+                    key={u}
+                    onPress={() => void handleInstantUnits(u)}
+                    style={[styles.segBtn, active && styles.segBtnActive]}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {u === 'metric' ? 'Metric (kg / cm)' : 'Imperial (lb / in)'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Week Starts On</Text>
+            <View style={styles.segRow}>
+              {(['monday', 'sunday'] as WeekStart[]).map((w) => {
+                const active = weekStartsOn === w;
+                return (
+                  <Pressable
+                    key={w}
+                    onPress={() => void handleInstantWeekStart(w)}
+                    style={[styles.segBtn, active && styles.segBtnActive]}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {w === 'monday' ? 'Monday' : 'Sunday'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
+        )}
 
-          <View style={styles.row2}>
-            <Field
-              label={`Goal Weight (${weightLabel})`}
-              value={targetWeight}
-              onChange={(v) => setTargetWeight(v.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
-              placeholder="75"
-            />
-            <Field
-              label={`Waist (${lengthLabel}, Optional)`}
-              value={waist}
-              onChange={(v) => setWaist(v.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
-              placeholder="Optional"
-            />
-          </View>
-        </View>
+        {section === 'theme' && <ThemePickerSection />}
 
-        {/* Daily Nutrition & Macro Targets */}
-        <View style={styles.card}>
-          <View style={styles.cardHeadBetween}>
+        {section === 'data' && (
+          <View style={styles.card}>
             <View style={styles.cardHead}>
-              <Flame size={16} color={palette.macroCarbs} strokeWidth={2.4} />
-              <Text style={styles.cardTitle}>Nutrition &amp; Macro Targets</Text>
+              <Database size={16} color={palette.accent} strokeWidth={2.3} />
+              <Text style={styles.cardTitle}>Export &amp; Import Backup</Text>
             </View>
-            <Pressable onPress={handleRecalculateTargets} style={styles.recalcBtn}>
-              <Calculator size={13} color={palette.accent} strokeWidth={2.4} />
-              <Text style={styles.recalcText}>Auto</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.row2}>
-            <Field
-              label="Target Calories"
-              value={calories}
-              onChange={(v) => setCalories(v.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-            />
-            <Field
-              label="Hydration (ml)"
-              value={hydration}
-              onChange={(v) => setHydration(v.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-            />
-          </View>
-
-          <View style={styles.row3}>
-            <Field
-              label="Protein (g)"
-              value={protein}
-              onChange={(v) => setProtein(v.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-            />
-            <Field
-              label="Carbs (g)"
-              value={carbs}
-              onChange={(v) => setCarbs(v.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-            />
-            <Field
-              label="Fats (g)"
-              value={fat}
-              onChange={(v) => setFat(v.replace(/[^0-9]/g, ''))}
-              keyboardType="number-pad"
-            />
-          </View>
-        </View>
-
-        {/* Fitness Goals & Rhythm */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Fitness Goals</Text>
-          <Text style={styles.cardSub}>Select one or more targets you are pursuing.</Text>
-
-          <View style={styles.goalList}>
-            {GOAL_OPTIONS.map((opt) => {
-              const active = selectedGoals.includes(opt.value);
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => toggleGoal(opt.value)}
-                  style={[styles.goalRow, active && styles.goalRowActive]}
-                >
-                  <View style={[styles.goalCheck, active && styles.goalCheckActive]}>
-                    {active && <Check size={12} color={palette.accentInk} strokeWidth={3.2} />}
-                  </View>
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Text style={styles.goalTitle}>{GOAL_LABELS[opt.value]}</Text>
-                    <Text style={styles.goalDesc}>{opt.desc}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.fieldLabel}>Activity Level</Text>
-          <View style={styles.chipWrap}>
-            {ACTIVITY_OPTIONS.map((lvl) => {
-              const active = activityLevel === lvl;
-              return (
-                <Pressable
-                  key={lvl}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setActivityLevel(lvl);
-                  }}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {ACTIVITY_LABELS[lvl]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.fieldLabel}>Training Days / Week</Text>
-          <View style={styles.daysRow}>
-            {[1, 2, 3, 4, 5, 6, 7].map((d) => {
-              const active = trainingDays === d;
-              return (
-                <Pressable
-                  key={d}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setTrainingDays(d);
-                  }}
-                  style={[styles.dayCircle, active && styles.dayCircleActive]}
-                >
-                  <Text style={[styles.dayCircleText, active && styles.dayCircleTextActive]}>
-                    {d}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.fieldLabel}>Training Experience</Text>
-          <View style={styles.chipWrap}>
-            {(['beginner', 'intermediate', 'advanced'] as ExperienceLevel[]).map((exp) => {
-              const active = experienceLevel === exp;
-              return (
-                <Pressable
-                  key={exp}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setExperienceLevel(exp);
-                  }}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {EXPERIENCE_LABELS[exp].split(' ')[0]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.fieldLabel}>Equipment Access</Text>
-          <View style={styles.chipWrap}>
-            {(['full_gym', 'dumbbells', 'bodyweight'] as EquipmentAccess[]).map((eq) => {
-              const active = equipmentAccess === eq;
-              return (
-                <Pressable
-                  key={eq}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setEquipmentAccess(eq);
-                  }}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {EQUIPMENT_LABELS[eq]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Data Backup & Cross-Device Sync */}
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <Database size={16} color={palette.accent} strokeWidth={2.4} />
-            <Text style={styles.cardTitle}>Data Backup &amp; Sync</Text>
-          </View>
-          <Text style={styles.cardSub}>
-            Export your complete Gritlog data to JSON to back up or move to another device.
-          </Text>
-
-          <View style={styles.backupBox}>
-            <Text style={styles.backupBoxTitle}>Export Full Backup (JSON)</Text>
-            <Text style={styles.backupBoxDesc}>
+            <Text style={styles.cardSub}>
               {counts.totalExercises} exercises ({counts.customExercises} custom), {counts.routines}{' '}
-              routines, and {counts.workouts} logged workouts.
+              routines, and {counts.workouts} logged workouts stored locally on this device.
             </Text>
+
             <Pressable
               disabled={exporting}
               onPress={() => void handleExport()}
               style={styles.backupBtn}
             >
-              <Download size={15} color={palette.inkPrimary} strokeWidth={2.4} />
+              <Download size={16} color={palette.inkPrimary} strokeWidth={2.3} />
               <Text style={styles.backupBtnText}>
-                {exporting ? 'Preparing Backup...' : 'Export Backup File'}
+                {exporting ? 'Exporting…' : 'Export Full Backup (JSON)'}
               </Text>
             </Pressable>
-          </View>
 
-          <View style={styles.backupBox}>
-            <Text style={styles.backupBoxTitle}>Import Backup (JSON)</Text>
-            <Text style={styles.backupBoxDesc}>
-              Choose a previously saved Gritlog `.json` backup file from your device storage.
-            </Text>
             <Pressable
               disabled={importing}
               onPress={() => void handleImport()}
               style={styles.backupBtn}
             >
-              <Upload size={15} color={palette.inkPrimary} strokeWidth={2.4} />
+              <Upload size={16} color={palette.inkPrimary} strokeWidth={2.3} />
               <Text style={styles.backupBtnText}>
-                {importing ? 'Reading File...' : 'Choose Backup File'}
+                {importing ? 'Importing…' : 'Import & Restore Backup'}
               </Text>
             </Pressable>
           </View>
-        </View>
+        )}
 
-        {/* Danger Zone */}
-        <View style={[styles.card, styles.dangerCard]}>
-          <View style={styles.cardHead}>
-            <AlertTriangle size={16} color={palette.error} strokeWidth={2.4} />
-            <Text style={[styles.cardTitle, { color: palette.error }]}>Danger Zone</Text>
+        {section === 'about' && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>gritlog</Text>
+            <Text style={styles.cardSub}>
+              Local-first fitness operating system — offline SQLite schema v7 with 897 bundled exercises, periodized programs, analytics, and zero required accounts.
+            </Text>
+            <View style={styles.aboutMeta}>
+              <Text style={styles.aboutKey}>Version</Text>
+              <Text style={styles.aboutVal}>0.7.0</Text>
+            </View>
+            <View style={styles.aboutMeta}>
+              <Text style={styles.aboutKey}>Database</Text>
+              <Text style={styles.aboutVal}>SQLite v7 (Offline)</Text>
+            </View>
+            <View style={styles.aboutMeta}>
+              <Text style={styles.aboutKey}>Exercises</Text>
+              <Text style={styles.aboutVal}>{counts.totalExercises}</Text>
+            </View>
           </View>
-          <Text style={styles.cardSub}>
-            Reset your profile, routines, and workouts back to defaults.
-          </Text>
-          <Pressable onPress={handleDangerReset} style={styles.dangerBtn}>
-            <RotateCcw size={15} color={palette.error} strokeWidth={2.4} />
-            <Text style={styles.dangerBtnText}>Reset All Data</Text>
-          </Pressable>
-        </View>
+        )}
       </ScrollView>
 
-      {/* Sticky Floating Save Bar — appears immediately whenever any setting changes */}
-      {(isDirty || savedFlash) && (
+      {/* Sticky Floating Save Bar inside editable sub-pages */}
+      {(section === 'profile' || section === 'training') && (isDirty || savedFlash) && (
         <Animated.View
           entering={FadeInDown.duration(200)}
           exiting={FadeOutDown.duration(180)}
           style={styles.stickySaveBar}
         >
           <Button3D
-            label={savedFlash ? 'Saved!' : 'Save Profile Changes'}
+            label={savedFlash ? 'Saved!' : 'Save Changes'}
             loading={saving}
             onPress={() => void handleSaveProfile()}
             leftIcon={
@@ -1034,20 +1152,14 @@ export function ProfileSettingsView({
             <View style={styles.sheetHandle} />
             <Text style={styles.photoSheetTitle}>Profile photo</Text>
             <View style={styles.photoActionsRow}>
-              <Pressable
-                onPress={() => void handleTakeAvatarPhoto()}
-                style={styles.photoActionTile}
-              >
+              <Pressable onPress={() => void handleTakeAvatarPhoto()} style={styles.photoActionTile}>
                 <View style={styles.photoIconCircle}>
                   <Camera size={22} color={palette.accent} strokeWidth={2.2} />
                 </View>
                 <Text style={styles.photoActionLabel}>Camera</Text>
               </Pressable>
 
-              <Pressable
-                onPress={() => void handlePickAvatar()}
-                style={styles.photoActionTile}
-              >
+              <Pressable onPress={() => void handlePickAvatar()} style={styles.photoActionTile}>
                 <View style={styles.photoIconCircle}>
                   <ImageIcon size={22} color={palette.accent} strokeWidth={2.2} />
                 </View>
@@ -1055,10 +1167,7 @@ export function ProfileSettingsView({
               </Pressable>
 
               {avatarUri && (
-                <Pressable
-                  onPress={() => void handleRemoveAvatar()}
-                  style={styles.photoActionTile}
-                >
+                <Pressable onPress={() => void handleRemoveAvatar()} style={styles.photoActionTile}>
                   <View style={[styles.photoIconCircle, styles.photoIconDanger]}>
                     <Trash2 size={22} color={palette.error} strokeWidth={2.2} />
                   </View>
@@ -1069,20 +1178,48 @@ export function ProfileSettingsView({
           </Pressable>
         </Pressable>
       </Modal>
+
+      <GymGuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
     </KeyboardAvoidingView>
+  );
+}
+
+function SettingsRow({
+  icon: Icon,
+  label,
+  value,
+  last = false,
+  onPress,
+}: {
+  icon: typeof User;
+  label: string;
+  value?: string;
+  last?: boolean;
+  onPress: () => void;
+}) {
+  const { palette } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.settingsRow, !last && styles.settingsRowBorder]}
+    >
+      <Icon size={20} color={palette.inkPrimary} strokeWidth={1.9} />
+      <Text style={styles.settingsRowLabel}>{label}</Text>
+      {value ? <Text style={styles.settingsRowVal}>{value}</Text> : null}
+      <ChevronRight size={17} color={palette.inkMuted} strokeWidth={2} />
+    </Pressable>
   );
 }
 
 function Field({
   label,
-  labelColor,
   value,
   onChange,
   placeholder,
   keyboardType,
 }: {
   label: string;
-  labelColor?: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
@@ -1092,9 +1229,7 @@ function Field({
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.fieldWrap}>
-      <Text style={[styles.fieldLabel, labelColor ? { color: labelColor } : undefined]}>
-        {label}
-      </Text>
+      <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -1109,103 +1244,141 @@ function Field({
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
-    scroll: {
+    hubScroll: {
+      paddingBottom: 48,
+    },
+    detailScroll: {
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
       paddingBottom: 112,
       gap: 14,
     },
-    stickySaveBar: {
-      position: 'absolute',
-      left: spacing.lg,
-      right: spacing.lg,
-      bottom: 14,
-      padding: 8,
-      borderRadius: radius.lg,
-      backgroundColor: colors.bgCanvas,
-      borderWidth: 1.5,
-      borderColor: colors.borderStrong,
-    },
-    avatarCard: {
+    subHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 15,
-      paddingVertical: 6,
+      gap: 10,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    backBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    subHeaderTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 17,
+    },
+    hubIdentity: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 18,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
     },
     avatarWrap: {
-      width: 72,
-      height: 72,
-      borderRadius: 20,
+      width: 58,
+      height: 58,
+      borderRadius: 29,
       position: 'relative',
     },
     avatarImg: {
-      width: 72,
-      height: 72,
-      borderRadius: 20,
-      borderWidth: 2,
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      borderWidth: 1.5,
       borderColor: colors.accent,
     },
     avatarFallback: {
-      width: 72,
-      height: 72,
-      borderRadius: 20,
+      width: 58,
+      height: 58,
+      borderRadius: 29,
       backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
     },
     cameraBadge: {
       position: 'absolute',
-      right: -3,
-      bottom: -3,
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: colors.bgElevated,
+      right: -2,
+      bottom: -2,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.bgSurface,
       borderWidth: 1.5,
       borderColor: colors.borderStrong,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarCopy: {
-      flex: 1,
-      gap: 4,
-    },
     profileName: {
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 23,
-      letterSpacing: -0.5,
+      fontSize: 18,
     },
     profileMeta: {
       color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12.5,
+    },
+    groupHeading: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 13.5,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 22,
+      paddingBottom: 10,
+    },
+    groupList: {
+      backgroundColor: colors.bgSurface,
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    settingsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 15,
+    },
+    settingsRowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    settingsRowLabel: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 15,
+    },
+    settingsRowVal: {
+      color: colors.inkMuted,
       fontFamily: fonts.monoMedium,
       fontSize: 12,
     },
-    avatarBtns: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginTop: 4,
-    },
-    avatarActionBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: radius.pill,
+    dangerSection: {
+      marginTop: 26,
       backgroundColor: colors.bgSurface,
-      borderWidth: 1,
-      borderColor: colors.borderStrong,
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: colors.borderSubtle,
     },
-    avatarRemoveBtn: {
-      borderColor: colors.error,
-      backgroundColor: colors.errorSoft,
+    resetRow: {
+      paddingVertical: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    avatarActionText: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodyBold,
-      fontSize: 11.5,
+    resetRowText: {
+      color: colors.error,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 15,
     },
     card: {
       backgroundColor: colors.bgSurface,
@@ -1228,14 +1401,13 @@ const makeStyles = (colors: ThemePalette) =>
     cardTitle: {
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 16.5,
+      fontSize: 16,
     },
     cardSub: {
       color: colors.inkSecondary,
       fontFamily: fonts.bodyRegular,
       fontSize: 12.5,
       lineHeight: 18,
-      marginTop: -6,
     },
     row2: {
       flexDirection: 'row',
@@ -1251,21 +1423,19 @@ const makeStyles = (colors: ThemePalette) =>
     },
     fieldLabel: {
       color: colors.inkSecondary,
-      fontFamily: fonts.monoBold,
-      fontSize: 10,
-      letterSpacing: 0.4,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
     },
     input: {
-      minHeight: 44,
+      minHeight: 42,
       backgroundColor: colors.bgElevated,
       borderWidth: 1,
       borderColor: colors.borderSubtle,
       borderRadius: radius.sm,
-      paddingHorizontal: 12,
+      paddingHorizontal: 11,
       color: colors.inkPrimary,
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 14,
-      fontVariant: ['tabular-nums'],
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13.5,
     },
     chipWrap: {
       flexDirection: 'row',
@@ -1273,70 +1443,52 @@ const makeStyles = (colors: ThemePalette) =>
       gap: 7,
     },
     chip: {
-      paddingHorizontal: 11,
-      paddingVertical: 7,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       borderRadius: radius.pill,
       backgroundColor: colors.bgElevated,
-      borderWidth: 1,
+      borderWidth: 1.2,
       borderColor: colors.borderSubtle,
     },
     chipActive: {
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.accent,
       borderColor: colors.accent,
     },
     chipText: {
       color: colors.inkSecondary,
-      fontFamily: fonts.bodySemiBold,
-      fontSize: 12,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12.5,
     },
     chipTextActive: {
-      color: colors.accent,
-      fontFamily: fonts.bodyBold,
+      color: colors.accentInk,
     },
     segRow: {
       flexDirection: 'row',
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-      borderRadius: radius.sm,
-      padding: 3,
-      gap: 3,
+      gap: 8,
     },
     segBtn: {
       flex: 1,
-      paddingVertical: 9,
-      borderRadius: 7,
+      paddingVertical: 11,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1.2,
+      borderColor: colors.borderSubtle,
       alignItems: 'center',
     },
     segBtnActive: {
       backgroundColor: colors.accent,
+      borderColor: colors.accent,
     },
     segText: {
       color: colors.inkSecondary,
-      fontFamily: fonts.monoBold,
-      fontSize: 11,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12.5,
     },
     segTextActive: {
       color: colors.accentInk,
     },
-    recalcBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: radius.pill,
-      backgroundColor: colors.accentSoft,
-      borderWidth: 1,
-      borderColor: colors.accent,
-    },
-    recalcText: {
-      color: colors.accent,
-      fontFamily: fonts.monoBold,
-      fontSize: 10.5,
-    },
     goalList: {
-      gap: 8,
+      gap: 7,
     },
     goalRow: {
       flexDirection: 'row',
@@ -1345,17 +1497,16 @@ const makeStyles = (colors: ThemePalette) =>
       padding: 12,
       borderRadius: radius.md,
       backgroundColor: colors.bgElevated,
-      borderWidth: 1,
+      borderWidth: 1.2,
       borderColor: colors.borderSubtle,
     },
     goalRowActive: {
       borderColor: colors.accent,
-      backgroundColor: colors.accentSoft,
     },
     goalCheck: {
       width: 20,
       height: 20,
-      borderRadius: 10,
+      borderRadius: 6,
       borderWidth: 1.5,
       borderColor: colors.borderStrong,
       alignItems: 'center',
@@ -1367,11 +1518,11 @@ const makeStyles = (colors: ThemePalette) =>
     },
     goalTitle: {
       color: colors.inkPrimary,
-      fontFamily: fonts.bodyBold,
+      fontFamily: fonts.bodyMedium,
       fontSize: 13.5,
     },
     goalDesc: {
-      color: colors.inkSecondary,
+      color: colors.inkMuted,
       fontFamily: fonts.bodyRegular,
       fontSize: 11.5,
     },
@@ -1382,10 +1533,11 @@ const makeStyles = (colors: ThemePalette) =>
     },
     dayCircle: {
       flex: 1,
-      height: 38,
-      borderRadius: radius.pill,
+      aspectRatio: 1,
+      maxWidth: 40,
+      borderRadius: 20,
       backgroundColor: colors.bgElevated,
-      borderWidth: 1,
+      borderWidth: 1.2,
       borderColor: colors.borderSubtle,
       alignItems: 'center',
       justifyContent: 'center',
@@ -1396,66 +1548,71 @@ const makeStyles = (colors: ThemePalette) =>
     },
     dayCircleText: {
       color: colors.inkSecondary,
-      fontFamily: fonts.monoBold,
+      fontFamily: fonts.monoMedium,
       fontSize: 13,
     },
     dayCircleTextActive: {
       color: colors.accentInk,
     },
-    backupBox: {
+    recalcBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: radius.pill,
       backgroundColor: colors.bgElevated,
       borderWidth: 1,
       borderColor: colors.borderSubtle,
-      borderRadius: radius.md,
-      padding: 13,
-      gap: 8,
     },
-    backupBoxTitle: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodyBold,
-      fontSize: 13.5,
-    },
-    backupBoxDesc: {
-      color: colors.inkSecondary,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 12,
-      lineHeight: 17,
+    recalcText: {
+      color: colors.accent,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
     },
     backupBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
-      minHeight: 42,
-      borderRadius: radius.sm,
-      backgroundColor: colors.bgSurface,
-      borderWidth: 1.5,
+      paddingVertical: 13,
+      borderRadius: radius.md,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1.2,
       borderColor: colors.borderStrong,
-      marginTop: 2,
     },
     backupBtnText: {
       color: colors.inkPrimary,
-      fontFamily: fonts.bodyBold,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13.5,
+    },
+    aboutMeta: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+    },
+    aboutKey: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
       fontSize: 13,
     },
-    dangerCard: {
-      borderColor: colors.error,
+    aboutVal: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 13,
     },
-    dangerBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      minHeight: 44,
-      borderRadius: radius.sm,
-      backgroundColor: colors.errorSoft,
+    stickySaveBar: {
+      position: 'absolute',
+      left: spacing.lg,
+      right: spacing.lg,
+      bottom: 14,
+      padding: 8,
+      borderRadius: radius.lg,
+      backgroundColor: colors.bgCanvas,
       borderWidth: 1.5,
-      borderColor: colors.error,
-    },
-    dangerBtnText: {
-      color: colors.error,
-      fontFamily: fonts.bodyBold,
-      fontSize: 13.5,
+      borderColor: colors.borderStrong,
     },
     sheetBackdrop: {
       flex: 1,
@@ -1466,17 +1623,16 @@ const makeStyles = (colors: ThemePalette) =>
       backgroundColor: colors.bgCanvas,
       borderTopLeftRadius: radius.xl,
       borderTopRightRadius: radius.xl,
-      borderWidth: 1.5,
-      borderBottomWidth: 0,
+      borderTopWidth: 1.5,
       borderColor: colors.borderStrong,
       paddingHorizontal: spacing.lg,
       paddingTop: 12,
-      paddingBottom: 34,
+      paddingBottom: 30,
       gap: 18,
     },
     sheetHandle: {
       alignSelf: 'center',
-      width: 42,
+      width: 40,
       height: 4,
       borderRadius: 2,
       backgroundColor: colors.borderStrong,
@@ -1484,35 +1640,34 @@ const makeStyles = (colors: ThemePalette) =>
     photoSheetTitle: {
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 19,
-      letterSpacing: -0.3,
+      fontSize: 18,
+      textAlign: 'center',
     },
     photoActionsRow: {
       flexDirection: 'row',
-      gap: 26,
-      paddingTop: 2,
+      justifyContent: 'center',
+      gap: 28,
     },
     photoActionTile: {
       alignItems: 'center',
       gap: 8,
     },
     photoIconCircle: {
-      width: 58,
-      height: 58,
-      borderRadius: 29,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
       backgroundColor: colors.bgSurface,
       borderWidth: 1.5,
-      borderColor: colors.borderStrong,
+      borderColor: colors.borderSubtle,
       alignItems: 'center',
       justifyContent: 'center',
     },
     photoIconDanger: {
       borderColor: colors.error,
-      backgroundColor: colors.errorSoft,
     },
     photoActionLabel: {
       color: colors.inkPrimary,
-      fontFamily: fonts.bodySemiBold,
+      fontFamily: fonts.bodyRegular,
       fontSize: 12.5,
     },
   });
