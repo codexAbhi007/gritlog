@@ -26,15 +26,15 @@ export const colors = {
 } as const;
 
 export const fonts = {
-  displayBold: 'SpaceGrotesk_700Bold',
-  displaySemiBold: 'SpaceGrotesk_600SemiBold',
-  bodyRegular: 'PlusJakartaSans_400Regular',
-  bodyMedium: 'PlusJakartaSans_500Medium',
-  bodySemiBold: 'PlusJakartaSans_600SemiBold',
-  bodyBold: 'PlusJakartaSans_700Bold',
-  bodyExtraBold: 'PlusJakartaSans_800ExtraBold',
-  monoMedium: 'JetBrainsMono_500Medium',
-  monoBold: 'JetBrainsMono_700Bold',
+  displayBold: 'Inter_400Regular',
+  displaySemiBold: 'Inter_400Regular',
+  bodyRegular: 'Inter_400Regular',
+  bodyMedium: 'Inter_400Regular',
+  bodySemiBold: 'Inter_400Regular',
+  bodyBold: 'Inter_400Regular',
+  bodyExtraBold: 'Inter_400Regular',
+  monoMedium: 'Inter_400Regular',
+  monoBold: 'Inter_400Regular',
 } as const;
 
 export const spacing = {
