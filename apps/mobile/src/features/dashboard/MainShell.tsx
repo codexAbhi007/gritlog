@@ -5,7 +5,6 @@ import {
   Calendar,
   ChevronRight,
   ClipboardList,
-  Cloud,
   Download,
   Dumbbell,
   Home,
@@ -14,7 +13,6 @@ import {
   MoreHorizontal,
   Play,
   Settings,
-  Shield,
   TrendingUp,
   User,
   Utensils,
@@ -384,20 +382,6 @@ export function MainShell({
                 title="Profile & Settings"
                 subtitle={`${profile.firstName} · Preferences`}
                 onPress={() => openOverlay('settings')}
-              />
-              <MenuRow
-                icon={Shield}
-                title="RPG Ranks & Quests"
-                subtitle="Iron → Titan ladder"
-                badge="SOON"
-                disabled
-              />
-              <MenuRow
-                icon={Cloud}
-                title="Cloud Sync & Web"
-                subtitle="Optional backup to Vercel"
-                badge="SOON"
-                disabled
               />
               <MenuRow
                 icon={Download}
