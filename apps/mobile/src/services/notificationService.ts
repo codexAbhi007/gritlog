@@ -10,37 +10,76 @@ let handlerConfigured = false;
 export function configureNotificationHandler(): void {
   if (handlerConfigured) return;
   handlerConfigured = true;
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+  } catch (err) {
+    console.warn('[gritlog/notifications] setNotificationHandler failed:', err);
+  }
 }
 
 export async function ensureNotificationChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
-    name: 'Gritlog Reminders',
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 200, 120, 200],
-    lightColor: '#C8F135',
-    sound: 'default',
-  });
+  try {
+    await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
+      name: 'Gritlog Reminders',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 200, 120, 200],
+      lightColor: '#C8F135',
+    });
+  } catch (err) {
+    // Non-fatal in Expo Go or older Android builds
+    console.warn('[gritlog/notifications] setNotificationChannelAsync failed:', err);
+  }
 }
 
-export async function requestNotificationPermissions(): Promise<boolean> {
+export interface PermissionCheckResult {
+  granted: boolean;
+  status: string;
+  canAskAgain: boolean;
+  error?: string;
+}
+
+export async function requestNotificationPermissions(): Promise<PermissionCheckResult> {
+  configureNotificationHandler();
+  // Create channel best-effort BEFORE checking permissions so Android 13+ sees an active channel
+  await ensureNotificationChannel();
+
   try {
-    configureNotificationHandler();
-    await ensureNotificationChannel();
     const existing = await Notifications.getPermissionsAsync();
-    if (existing.granted) return true;
+    const isGranted =
+      Boolean(existing.granted) || existing.status === 'granted';
+    if (isGranted) {
+      return {
+        granted: true,
+        status: existing.status,
+        canAskAgain: Boolean(existing.canAskAgain),
+      };
+    }
+
     const asked = await Notifications.requestPermissionsAsync();
-    return asked.granted;
-  } catch {
-    return false;
+    const askedGranted =
+      Boolean(asked.granted) || asked.status === 'granted';
+    return {
+      granted: askedGranted,
+      status: asked.status,
+      canAskAgain: Boolean(asked.canAskAgain),
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn('[gritlog/notifications] permission error:', msg);
+    return {
+      granted: false,
+      status: 'error',
+      canAskAgain: false,
+      error: msg,
+    };
   }
 }
 
@@ -50,8 +89,9 @@ export async function syncAllReminderNotifications(reminders: Reminder[]): Promi
     await ensureNotificationChannel();
 
     const perms = await Notifications.getPermissionsAsync();
+    const isGranted = Boolean(perms.granted) || perms.status === 'granted';
     await Notifications.cancelAllScheduledNotificationsAsync();
-    if (!perms.granted) return 0;
+    if (!isGranted) return 0;
 
     let scheduledCount = 0;
 
@@ -118,26 +158,38 @@ export async function syncAllReminderNotifications(reminders: Reminder[]): Promi
     }
 
     return scheduledCount;
-  } catch {
+  } catch (err) {
+    console.warn('[gritlog/notifications] syncAllReminderNotifications failed:', err);
     return 0;
   }
 }
 
-export async function sendTestNotification(title: string, body: string): Promise<boolean> {
-  const granted = await requestNotificationPermissions();
-  if (!granted) return false;
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title,
-      body: body || 'Notifications are working on your device.',
-      sound: true,
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds: 2,
-      repeats: false,
-      channelId: REMINDER_CHANNEL_ID,
-    },
-  });
-  return true;
+export async function sendTestNotification(
+  title: string,
+  body: string,
+): Promise<{ ok: boolean; error?: string; status?: string }> {
+  const perm = await requestNotificationPermissions();
+  if (!perm.granted) {
+    return { ok: false, error: perm.error, status: perm.status };
+  }
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body: body || 'Notifications are working on your device.',
+        sound: true,
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: 2,
+        repeats: false,
+        channelId: REMINDER_CHANNEL_ID,
+      },
+    });
+    return { ok: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn('[gritlog/notifications] test notification failed:', msg);
+    return { ok: false, error: msg };
+  }
 }

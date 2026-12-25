@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -120,15 +121,22 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
       )
     : [];
 
+  const showPermissionAlert = (title: string, status?: string, error?: string) => {
+    const detail = error
+      ? `Error: ${error}`
+      : `Permission status: ${status ?? 'denied'}.\n\nEnable notifications in Android Settings → Apps → Expo Go / gritlog → Notifications.`;
+    Alert.alert(title, detail, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+    ]);
+  };
+
   const handleToggle = async (rem: Reminder, next: boolean) => {
     void Haptics.selectionAsync();
     if (next) {
-      const granted = await requestNotificationPermissions();
-      if (!granted) {
-        Alert.alert(
-          'Notifications Disabled',
-          'Enable notifications for gritlog in Android Settings to receive scheduled reminders.',
-        );
+      const perm = await requestNotificationPermissions();
+      if (!perm.granted) {
+        showPermissionAlert('Notifications Disabled', perm.status, perm.error);
         return;
       }
     }
@@ -181,12 +189,9 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
 
   const handleTestNotification = async (title: string, body: string) => {
     void Haptics.selectionAsync();
-    const sent = await sendTestNotification(title, body);
-    if (!sent) {
-      Alert.alert(
-        'Permission Required',
-        'Allow notifications for gritlog in your Android settings to test alerts.',
-      );
+    const res = await sendTestNotification(title, body);
+    if (!res.ok) {
+      showPermissionAlert('Permission Required', res.status, res.error);
       return;
     }
     Alert.alert('Test Scheduled', 'You will receive a notification in ~2 seconds.');
@@ -233,13 +238,10 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     try {
       let enabled = draftEnabled;
       if (enabled) {
-        const granted = await requestNotificationPermissions();
-        if (!granted) {
+        const perm = await requestNotificationPermissions();
+        if (!perm.granted) {
           enabled = false;
-          Alert.alert(
-            'Saved as OFF',
-            'Notification permission was not granted yet. Enable it in Android Settings anytime.',
-          );
+          showPermissionAlert('Saved as OFF', perm.status, perm.error);
         }
       }
       await saveReminder({
