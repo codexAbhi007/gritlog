@@ -730,14 +730,12 @@ export function ProfileSettingsView({
           <View style={styles.row2}>
             <Field
               label="Target Calories"
-              labelColor={palette.macroCarbs}
               value={calories}
               onChange={(v) => setCalories(v.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"
             />
             <Field
               label="Hydration (ml)"
-              labelColor={palette.hydration}
               value={hydration}
               onChange={(v) => setHydration(v.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"
@@ -747,21 +745,18 @@ export function ProfileSettingsView({
           <View style={styles.row3}>
             <Field
               label="Protein (g)"
-              labelColor={palette.macroProtein}
               value={protein}
               onChange={(v) => setProtein(v.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"
             />
             <Field
               label="Carbs (g)"
-              labelColor={palette.accent}
               value={carbs}
               onChange={(v) => setCarbs(v.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"
             />
             <Field
               label="Fats (g)"
-              labelColor={palette.macroFat}
               value={fat}
               onChange={(v) => setFat(v.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"

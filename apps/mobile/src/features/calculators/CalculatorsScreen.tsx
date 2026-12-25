@@ -47,7 +47,7 @@ import {
   type Gender,
   type UserProfile,
 } from '../../domain/profile';
-import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import {
   BmiGaugeChart,
@@ -286,7 +286,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                     <MetricRow
                       label="Healthy Weight Range"
                       value={`${dispWeight(bmiRes.healthyMinKg)} – ${dispWeight(bmiRes.healthyMaxKg)} ${weightUnit}`}
-                      valueColor="#34D399"
+                      valueColor={palette.accent}
                     />
                     <MetricRow label="BMI Prime" value={`${bmiRes.bmiPrime} (< 1.0 healthy)`} />
                     <MetricRow label="Ponderal Index" value={`${bmiRes.ponderalIndex} kg/m³`} />
@@ -328,7 +328,6 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                     label="BODY FAT PERCENTAGE"
                     value={`${bfRes.bodyFatPct}%`}
                     sub={bfRes.category}
-                    accentColor={bfRes.color}
                   />
                   <SegmentedRangeBar value={bfRes.bodyFatPct} bands={bfRes.bands} />
                   <View style={styles.divider} />
@@ -388,7 +387,10 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                       sub: t.desc,
                       valueText: `${t.kcal.toLocaleString()} kcal`,
                       ratio: t.kcal / (bmrRes.tiers[bmrRes.tiers.length - 1]?.kcal || 1),
-                      color: t.key === profile.activityLevel ? palette.accent : '#60A5FA',
+                      color:
+                        t.key === profile.activityLevel
+                          ? palette.accent
+                          : withAlpha(palette.accent, 0.35),
                       highlight: t.key === profile.activityLevel,
                     }))}
                   />
@@ -475,7 +477,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                       label: `${f.name} Equation`,
                       valueText: `${dispWeight(f.kg)} ${weightUnit}`,
                       ratio: f.kg / Math.max(...lbmRes.formulas.map((x) => x.kg), 1),
-                      color: '#34D399',
+                      color: withAlpha(palette.accent, 0.78),
                     }))}
                   />
                 </View>
@@ -514,15 +516,17 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                   />
                   <Text style={styles.subHead}>TRAINING PERCENTAGES</Text>
                   <HorizontalBarList
-                    items={oneRmRes.ranges.map((r) => ({
-                      label: `${r.pct}%  ·  ${r.estReps}`,
-                      sub: r.zone,
-                      valueText: `${r.load} ${weightUnit}`,
-                      ratio: r.pct / 100,
-                      color:
-                        r.pct >= 90 ? '#FF5A36' : r.pct >= 75 ? palette.accent : '#5CE1E6',
-                      highlight: r.pct === 100,
-                    }))}
+                    items={oneRmRes.ranges.map((r, idx) => {
+                      const alpha = Math.max(0.28, 1 - idx * 0.085);
+                      return {
+                        label: `${r.pct}%  ·  ${r.estReps}`,
+                        sub: r.zone,
+                        valueText: `${r.load} ${weightUnit}`,
+                        ratio: r.pct / 100,
+                        color: r.pct >= 90 ? palette.accent : withAlpha(palette.accent, alpha),
+                        highlight: r.pct === 100,
+                      };
+                    })}
                   />
                 </View>
                 <InterpretationCard text={oneRmRes.interpretation} />
@@ -566,7 +570,7 @@ export function CalculatorsScreen({ profile }: CalculatorsScreenProps) {
                       sub: z.desc,
                       valueText: `${z.minBpm}–${z.maxBpm} bpm`,
                       ratio: 0.45 + idx * 0.135,
-                      color: z.color,
+                      color: withAlpha(palette.accent, 0.28 + idx * 0.18),
                     }))}
                   />
                 </View>
@@ -724,20 +728,17 @@ function BigReadout({
   label,
   value,
   sub,
-  accentColor,
 }: {
   label: string;
   value: string;
   sub: string;
-  accentColor?: string;
 }) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const c = accentColor ?? palette.accent;
   return (
-    <View style={[styles.readoutBox, { borderColor: c, backgroundColor: `${c}14` }]}>
-      <Text style={[styles.readoutLabel, { color: c }]}>{label}</Text>
-      <Text style={[styles.readoutValue, { color: c }]}>{value}</Text>
+    <View style={styles.readoutBox}>
+      <Text style={styles.readoutLabel}>{label}</Text>
+      <Text style={[styles.readoutValue, { color: palette.inkPrimary }]}>{value}</Text>
       <Text style={styles.readoutSub}>{sub}</Text>
     </View>
   );
@@ -937,14 +938,17 @@ const makeStyles = (colors: ThemePalette) =>
       fontVariant: ['tabular-nums'],
     },
     readoutBox: {
+      backgroundColor: colors.bgElevated,
       borderRadius: radius.md,
-      borderWidth: 1.5,
-      paddingVertical: 14,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      paddingVertical: 16,
       paddingHorizontal: 14,
       alignItems: 'center',
       gap: 4,
     },
     readoutLabel: {
+      color: colors.accent,
       fontFamily: fonts.monoBold,
       fontSize: 10,
       letterSpacing: 1,

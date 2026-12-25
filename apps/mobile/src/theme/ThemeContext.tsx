@@ -208,6 +208,15 @@ export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }
 
+export function withAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return hex;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
 export function useThemedStyles<T>(
   factory: (colors: ThemePalette) => T,
 ): T {

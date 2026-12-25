@@ -314,7 +314,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
           >
             <View style={styles.waterHead}>
               <View style={styles.waterIconWrap}>
-                <Droplets size={20} color={palette.hydration} strokeWidth={2.5} />
+                <Droplets size={20} color={palette.accent} strokeWidth={2.3} />
               </View>
               <View style={{ flex: 1, gap: 1 }}>
                 <Text style={styles.cardTitle}>Drink Water</Text>
@@ -327,7 +327,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
               <Switch
                 value={waterReminder.enabled}
                 onValueChange={(next) => void handleToggle(waterReminder, next)}
-                trackColor={{ false: palette.borderStrong, true: palette.hydration }}
+                trackColor={{ false: palette.borderStrong, true: palette.accent }}
                 thumbColor={palette.inkPrimary}
               />
             </View>
@@ -355,7 +355,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
                 <View
                   style={[
                     styles.progressFill,
-                    { width: `${waterPct}%`, backgroundColor: palette.hydration },
+                    { width: `${waterPct}%`, backgroundColor: palette.accent },
                   ]}
                 />
               </View>
@@ -442,8 +442,8 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
                 }
                 style={styles.outlineBtn}
               >
-                <BellRing size={14} color={palette.hydration} strokeWidth={2.3} />
-                <Text style={[styles.outlineBtnText, { color: palette.hydration }]}>Test</Text>
+                <BellRing size={14} color={palette.accent} strokeWidth={2.3} />
+                <Text style={[styles.outlineBtnText, { color: palette.accent }]}>Test</Text>
               </Pressable>
             </View>
           </Animated.View>
@@ -815,7 +815,7 @@ const makeStyles = (colors: ThemePalette) =>
       gap: 14,
     },
     cardActiveWater: {
-      borderColor: colors.hydration,
+      borderColor: colors.borderStrong,
     },
     waterHead: {
       flexDirection: 'row',
@@ -826,9 +826,9 @@ const makeStyles = (colors: ThemePalette) =>
       width: 42,
       height: 42,
       borderRadius: radius.md,
-      backgroundColor: 'rgba(56, 189, 248, 0.14)',
+      backgroundColor: colors.accentSoft,
       borderWidth: 1,
-      borderColor: colors.hydration,
+      borderColor: colors.borderStrong,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -868,7 +868,7 @@ const makeStyles = (colors: ThemePalette) =>
       fontSize: 13,
     },
     editGoalLink: {
-      color: colors.hydration,
+      color: colors.accent,
       fontFamily: fonts.bodyBold,
       fontSize: 12.5,
     },
@@ -908,12 +908,12 @@ const makeStyles = (colors: ThemePalette) =>
       minHeight: 40,
       paddingHorizontal: 16,
       borderRadius: radius.sm,
-      backgroundColor: colors.hydration,
+      backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
     },
     goalSaveText: {
-      color: '#0B0C0B',
+      color: colors.accentInk,
       fontFamily: fonts.displayBold,
       fontSize: 13,
     },

@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
-import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius } from '../../theme/tokens';
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -46,10 +46,10 @@ export function BmiGaugeChart({
   const tip = polarToCartesian(cx, cy, r - 6, needleAngle);
 
   const segments = [
-    { start: 15, end: 18.5, color: '#38BDF8', label: 'Under' },
-    { start: 18.5, end: 25, color: '#34D399', label: 'Normal' },
-    { start: 25, end: 30, color: '#F7B955', label: 'Over' },
-    { start: 30, end: 40, color: '#F43F5E', label: 'Obese' },
+    { start: 15, end: 18.5, color: withAlpha(palette.accent, 0.25), label: 'Under' },
+    { start: 18.5, end: 25, color: withAlpha(palette.accent, 0.9), label: 'Normal' },
+    { start: 25, end: 30, color: withAlpha(palette.accent, 0.55), label: 'Over' },
+    { start: 30, end: 40, color: withAlpha(palette.accent, 0.32), label: 'Obese' },
   ];
 
   return (
@@ -58,16 +58,15 @@ export function BmiGaugeChart({
         {segments.map((seg) => {
           const a1 = bmiToAngle(seg.start);
           const a2 = bmiToAngle(seg.end);
-          const mid = polarToCartesian(cx, cy, r + 24, (a1 + a2) / 2);
+          const isActive = category.toLowerCase().startsWith(seg.label.toLowerCase().slice(0, 4));
           return (
             <Path
               key={seg.label}
-              d={describeArc(cx, cy, r, a1 + 0.8, a2 - 0.8)}
-              stroke={seg.color}
+              d={describeArc(cx, cy, r, a1 + 0.9, a2 - 0.9)}
+              stroke={isActive ? palette.accent : seg.color}
               strokeWidth={strokeW}
               fill="none"
               strokeLinecap="butt"
-              opacity={category.toLowerCase().startsWith(seg.label.toLowerCase().slice(0, 4)) ? 1 : 0.72}
             />
           );
         })}
@@ -76,12 +75,13 @@ export function BmiGaugeChart({
           const a1 = bmiToAngle(seg.start);
           const a2 = bmiToAngle(seg.end);
           const mid = polarToCartesian(cx, cy, r + 23, (a1 + a2) / 2);
+          const isActive = category.toLowerCase().startsWith(seg.label.toLowerCase().slice(0, 4));
           return (
             <SvgText
               key={`${seg.label}-lbl`}
               x={mid.x}
               y={mid.y}
-              fill={seg.color}
+              fill={isActive ? palette.accent : palette.inkMuted}
               fontSize={9.5}
               fontWeight="700"
               textAnchor="middle"
@@ -116,7 +116,7 @@ export function BmiGaugeChart({
         <Text style={styles.gaugeValue}>
           <Text style={{ color: palette.inkPrimary }}>{bmi}</Text>
           <Text style={styles.gaugeUnit}> kg/m² · </Text>
-          <Text style={{ color: categoryColor, fontSize: 13.5 }}>{category}</Text>
+          <Text style={{ color: palette.accent, fontSize: 13.5 }}>{category}</Text>
         </Text>
       </View>
     </View>
@@ -144,9 +144,18 @@ export function SegmentedRangeBar({
   return (
     <View style={styles.rangeContainer}>
       <View style={styles.rangeTrack}>
-        {bands.map((b) => {
+        {bands.map((b, idx) => {
           const flex = Math.max(1, b.max - b.min);
-          return <View key={b.label} style={[styles.rangeSeg, { flex, backgroundColor: b.color }]} />;
+          const shadeAlpha = 0.22 + (idx / Math.max(1, bands.length - 1)) * 0.78;
+          return (
+            <View
+              key={b.label}
+              style={[
+                styles.rangeSeg,
+                { flex, backgroundColor: withAlpha(palette.accent, shadeAlpha) },
+              ]}
+            />
+          );
         })}
         <View
           style={[
@@ -160,14 +169,23 @@ export function SegmentedRangeBar({
         />
       </View>
       <View style={styles.rangeLegend}>
-        {bands.map((b) => (
-          <View key={b.label} style={styles.rangeLegendItem}>
-            <Text style={[styles.rangeLegendName, { color: b.color }]} numberOfLines={1}>
-              {b.label}
-            </Text>
-            <Text style={styles.rangeLegendVal}>{b.range}</Text>
-          </View>
-        ))}
+        {bands.map((b) => {
+          const isActive = value >= b.min && value < b.max;
+          return (
+            <View key={b.label} style={styles.rangeLegendItem}>
+              <Text
+                style={[
+                  styles.rangeLegendName,
+                  { color: isActive ? palette.accent : palette.inkSecondary },
+                ]}
+                numberOfLines={1}
+              >
+                {b.label}
+              </Text>
+              <Text style={styles.rangeLegendVal}>{b.range}</Text>
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -196,7 +214,12 @@ export function StackedMassBar({
     <View style={styles.stackWrap}>
       <View style={styles.stackBar}>
         <View style={[styles.stackSeg, { width: `${lPct}%`, backgroundColor: palette.accent }]} />
-        <View style={[styles.stackSeg, { width: `${fPct}%`, backgroundColor: '#F7B955' }]} />
+        <View
+          style={[
+            styles.stackSeg,
+            { width: `${fPct}%`, backgroundColor: withAlpha(palette.accent, 0.25) },
+          ]}
+        />
       </View>
       <View style={styles.stackLegend}>
         <View style={styles.stackLegendItem}>
@@ -206,7 +229,7 @@ export function StackedMassBar({
           </Text>
         </View>
         <View style={styles.stackLegendItem}>
-          <View style={[styles.dot, { backgroundColor: '#F7B955' }]} />
+          <View style={[styles.dot, { backgroundColor: withAlpha(palette.accent, 0.3) }]} />
           <Text style={styles.stackText}>
             Fat Mass: <Text style={styles.stackVal}>{fatValue} {unit}</Text> ({Math.round(fPct)}%)
           </Text>
@@ -380,8 +403,8 @@ const makeStyles = (colors: ThemePalette) =>
       borderColor: colors.borderSubtle,
     },
     barRowHighlight: {
-      borderColor: colors.accent,
-      backgroundColor: colors.accentSoft,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.bgElevated,
     },
     barTop: {
       flexDirection: 'row',

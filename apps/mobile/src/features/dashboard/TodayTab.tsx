@@ -31,7 +31,7 @@ import {
   getTodayScheduledSession,
   getWeeklyWorkoutStats,
 } from '../../storage/routineRepository';
-import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 
 interface TodayTabProps {
@@ -312,9 +312,9 @@ export function TodayTab({
         </View>
 
         <View style={styles.macroList}>
-          <MacroBar label="Protein" current={0} target={targets.proteinGrams} unit="g" color={colors.macroProtein} />
-          <MacroBar label="Carbs" current={0} target={targets.carbsGrams} unit="g" color={colors.macroCarbs} />
-          <MacroBar label="Fat" current={0} target={targets.fatGrams} unit="g" color={colors.macroFat} />
+          <MacroBar label="Protein" current={0} target={targets.proteinGrams} unit="g" color={palette.accent} />
+          <MacroBar label="Carbs" current={0} target={targets.carbsGrams} unit="g" color={withAlpha(palette.accent, 0.65)} />
+          <MacroBar label="Fat" current={0} target={targets.fatGrams} unit="g" color={withAlpha(palette.accent, 0.35)} />
         </View>
       </Animated.View>
 
@@ -328,7 +328,7 @@ export function TodayTab({
           }}
         >
           <View style={styles.quickIcon}>
-            <Utensils size={17} color={colors.macroCarbs} strokeWidth={2.4} />
+            <Utensils size={17} color={palette.accent} strokeWidth={2.2} />
           </View>
           <Text style={styles.quickLabel}>Fuel Log</Text>
           <Text style={styles.quickMeta}>Soon</Text>
@@ -344,7 +344,7 @@ export function TodayTab({
           }}
         >
           <View style={styles.quickIcon}>
-            <Droplets size={17} color={colors.hydration} strokeWidth={2.4} />
+            <Droplets size={17} color={palette.accent} strokeWidth={2.2} />
           </View>
           <Text style={styles.quickLabel}>+250 ml</Text>
           <Text style={styles.quickMeta}>
