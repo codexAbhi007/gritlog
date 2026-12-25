@@ -1,12 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import {
   Check,
+  CheckCheck,
   ChevronDown,
   Clock,
   Link2,
+  MapPin,
   Plus,
   Search,
-  Timer,
   Trash2,
   X,
 } from 'lucide-react-native';
@@ -26,11 +27,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button3D } from '../../components/Button3D';
-import { createClientId, TRACKING_META_MAP, type Exercise, type LoadMode } from '../../domain/exercise';
+import {
+  createClientId,
+  getLocalDateString,
+  TRACKING_META_MAP,
+  type Exercise,
+  type LoadMode,
+} from '../../domain/exercise';
 import type { UnitSystem } from '../../domain/profile';
 import {
-  formatRestLabel,
-  formatTimer,
   getSetTypeStyle,
   SET_TYPES,
   type ActiveWorkoutExerciseDraft,
@@ -43,8 +48,8 @@ import {
   MIN_WORKOUT_DURATION_SECONDS,
   saveCompletedWorkout,
 } from '../../storage/routineRepository';
-import { fonts, radius, spacing } from '../../theme/tokens';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { fonts, radius, spacing } from '../../theme/tokens';
 import { ExercisePickerModal } from '../routines/ExercisePickerModal';
 
 interface ActiveWorkoutModalProps {
@@ -59,8 +64,20 @@ interface ActiveWorkoutModalProps {
 interface WorkoutBlockExtra {
   notes?: string | null;
   supersetGroup?: string | null;
-  restSec?: number | null;
   targetRepsHints?: (string | undefined)[];
+}
+
+function parseHhMm(raw: string): number | null {
+  const m = raw.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function formatHhMm(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 export function ActiveWorkoutModal({
@@ -71,11 +88,16 @@ export function ActiveWorkoutModal({
   onClose,
   onFinished,
 }: ActiveWorkoutModalProps) {
-  const { palette: colors } = useTheme();
+  const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
+
   const [title, setTitle] = useState('Workout Session');
-  const [startedAtUtc, setStartedAtUtc] = useState('');
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [location, setLocation] = useState('Gym');
+  const [dateStr, setDateStr] = useState(getLocalDateString());
+  const [startTimeStr, setStartTimeStr] = useState('');
+  const [endTimeStr, setEndTimeStr] = useState('');
+  const [durationMinStr, setDurationMinStr] = useState('45');
+  const [sessionNotes, setSessionNotes] = useState('');
   const [blocks, setBlocks] = useState<(ActiveWorkoutExerciseDraft & WorkoutBlockExtra)[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -84,20 +106,23 @@ export function ActiveWorkoutModal({
 
   useEffect(() => {
     if (!visible) return;
-    const nowIso = new Date().toISOString();
-    setStartedAtUtc(nowIso);
-    setElapsedSec(0);
-    setTitle(day ? `${day.title}` : 'Freestyle Workout');
+    const now = new Date();
+    const start = new Date(now.getTime() - 45 * 60 * 1000);
+    setDateStr(getLocalDateString(now));
+    setStartTimeStr(formatHhMm(start));
+    setEndTimeStr(formatHhMm(now));
+    setDurationMinStr('45');
+    setLocation('Gym');
+    setSessionNotes('');
+    setTitle(day ? day.title : 'Workout Session');
 
     if (day && day.exercises.length > 0) {
-      const defaultRest = routine?.restEnabled ? routine.restBetweenSetsSec : 0;
       setBlocks(
         day.exercises.map((item) => ({
           id: createClientId('wb'),
           exercise: item.exercise,
           notes: item.notes,
           supersetGroup: item.supersetGroup,
-          restSec: item.customRestSec !== null ? item.customRestSec : defaultRest,
           targetRepsHints: item.sets.map((s) =>
             s.targetRepsMax ? `${s.targetReps || '8'}-${s.targetRepsMax}` : undefined,
           ),
@@ -111,7 +136,7 @@ export function ActiveWorkoutModal({
                   durationSec: s.targetTimeSec,
                   distanceM: s.targetDistanceM,
                   setType: s.setType,
-                  completed: false,
+                  completed: true,
                 }))
               : [
                   {
@@ -122,7 +147,7 @@ export function ActiveWorkoutModal({
                     durationSec: '60',
                     distanceM: '500',
                     setType: 'normal',
-                    completed: false,
+                    completed: true,
                   },
                 ],
         })),
@@ -130,13 +155,24 @@ export function ActiveWorkoutModal({
     } else {
       setBlocks([]);
     }
-  }, [visible, day, routine]);
+  }, [visible, day]);
 
-  useEffect(() => {
-    if (!visible) return;
-    const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, [visible]);
+  // Auto-calculate duration whenever Start or End time changes cleanly
+  const handleTimeChange = (which: 'start' | 'end', val: string) => {
+    const cleaned = val.replace(/[^0-9:]/g, '').slice(0, 5);
+    const nextStart = which === 'start' ? cleaned : startTimeStr;
+    const nextEnd = which === 'end' ? cleaned : endTimeStr;
+    if (which === 'start') setStartTimeStr(cleaned);
+    else setEndTimeStr(cleaned);
+
+    const sMin = parseHhMm(nextStart);
+    const eMin = parseHhMm(nextEnd);
+    if (sMin !== null && eMin !== null) {
+      let diff = eMin - sMin;
+      if (diff <= 0) diff += 24 * 60; // handle midnight crossover cleanly
+      setDurationMinStr(String(diff));
+    }
+  };
 
   const completedCount = blocks.reduce(
     (acc, b) => acc + b.sets.filter((s) => s.completed).length,
@@ -160,7 +196,7 @@ export function ActiveWorkoutModal({
             durationSec: '60',
             distanceM: '500',
             setType: 'normal',
-            completed: false,
+            completed: true,
           },
         ],
       },
@@ -181,8 +217,7 @@ export function ActiveWorkoutModal({
               ...b,
               sets: b.sets.map((s, j) => {
                 if (j === sIdx) return { ...s, ...patch };
-                // Cascade forward only to uncompleted consecutive sets below so checked sets stay locked
-                if (cascade && j > sIdx && !s.completed) return { ...s, ...patch };
+                if (cascade && j > sIdx) return { ...s, ...patch };
                 return s;
               }),
             },
@@ -203,10 +238,7 @@ export function ActiveWorkoutModal({
       prev.map((b, i) => {
         if (i !== bIdx) return b;
         const nextMode: LoadMode = b.sets[0]?.loadMode === 'pin' ? 'weight' : 'pin';
-        return {
-          ...b,
-          sets: b.sets.map((s) => ({ ...s, loadMode: nextMode })),
-        };
+        return { ...b, sets: b.sets.map((s) => ({ ...s, loadMode: nextMode })) };
       }),
     );
   };
@@ -223,13 +255,14 @@ export function ActiveWorkoutModal({
             ...b.sets,
             {
               id: createClientId('ws'),
-              loadMode: last?.loadMode ?? (b.exercise.isPinLoaded ? b.exercise.defaultLoadMode : 'weight'),
+              loadMode:
+                last?.loadMode ?? (b.exercise.isPinLoaded ? b.exercise.defaultLoadMode : 'weight'),
               loadValue: last?.loadValue ?? '',
               reps: last?.reps ?? '10',
               durationSec: last?.durationSec ?? '60',
               distanceM: last?.distanceM ?? '500',
               setType: 'normal' as SetType,
-              completed: false,
+              completed: true,
             },
           ],
         };
@@ -237,46 +270,54 @@ export function ActiveWorkoutModal({
     );
   };
 
-  const removeSet = (bIdx: number, sIdx: number) => {
+  const checkAllSets = () => {
+    void Haptics.selectionAsync();
     setBlocks((prev) =>
-      prev.map((b, i) =>
-        i !== bIdx || b.sets.length <= 1
-          ? b
-          : { ...b, sets: b.sets.filter((_, j) => j !== sIdx) },
-      ),
+      prev.map((b) => ({ ...b, sets: b.sets.map((s) => ({ ...s, completed: true })) })),
     );
   };
 
-  const confirmDiscard = () => {
-    Alert.alert('Discard Workout?', 'Your current session will not be saved.', [
-      { text: 'Keep Training', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onClose },
-    ]);
-  };
-
-  const handleFinish = async () => {
+  const handleSave = async () => {
     if (completedCount < MIN_COMPLETED_SETS) {
-      Alert.alert('No sets completed', 'Complete at least 1 exercise set before finishing.');
+      Alert.alert('No sets logged', 'Mark at least 1 exercise set as completed.');
       return;
     }
-    if (elapsedSec < MIN_WORKOUT_DURATION_SECONDS) {
-      const remaining = MIN_WORKOUT_DURATION_SECONDS - elapsedSec;
-      Alert.alert(
-        'Session too short',
-        `A workout counts once you train for at least 1 minute (${remaining}s left).`,
-      );
+    const mins = parseInt(durationMinStr, 10) || 0;
+    const durationSec = mins * 60;
+    if (durationSec < MIN_WORKOUT_DURATION_SECONDS) {
+      Alert.alert('Duration too short', 'Enter a workout duration of at least 1 minute.');
       return;
     }
+
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())
+      ? dateStr.trim()
+      : getLocalDateString();
+
+    const sMin = parseHhMm(startTimeStr);
+    const [yr, mo, dy] = validDate.split('-').map((n) => parseInt(n, 10));
+    const startDate =
+      sMin !== null
+        ? new Date(yr, mo - 1, dy, Math.floor(sMin / 60), sMin % 60, 0)
+        : new Date(Date.now() - durationSec * 1000);
+    const finishDate = new Date(startDate.getTime() + durationSec * 1000);
+
+    const combinedNotes = [location.trim() ? `Location: ${location.trim()}` : '', sessionNotes.trim()]
+      .filter(Boolean)
+      .join(' · ');
+
     setSaving(true);
     try {
       await saveCompletedWorkout({
         routineId: routine?.id ?? null,
         routineDayId: day?.id ?? null,
-        title,
-        startedAtUtc: startedAtUtc || new Date().toISOString(),
-        durationSeconds: elapsedSec,
+        title: title.trim() || 'Workout Session',
+        startedAtUtc: startDate.toISOString(),
+        finishedAtUtc: finishDate.toISOString(),
+        localDate: validDate,
+        durationSeconds: durationSec,
         unitSystem: units,
         exercises: blocks,
+        notes: combinedNotes || undefined,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onFinished();
@@ -287,7 +328,7 @@ export function ActiveWorkoutModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={confirmDiscard}>
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         <KeyboardAvoidingView
           style={styles.flex}
@@ -295,28 +336,12 @@ export function ActiveWorkoutModal({
         >
           {/* Top Bar */}
           <View style={styles.topBar}>
-            <Pressable onPress={confirmDiscard} style={styles.closeBtn} accessibilityLabel="Discard">
-              <X size={18} color={colors.inkSecondary} strokeWidth={2.5} />
-            </Pressable>
-
-            <View style={styles.titleCenter}>
-              <TextInput
-                value={title}
-                onChangeText={setTitle}
-                style={styles.titleInput}
-                placeholder="Workout Title"
-                placeholderTextColor={colors.inkMuted}
-              />
-              <View style={styles.timerRow}>
-                <Clock size={12} color={colors.accentVolt} strokeWidth={2.5} />
-                <Text style={styles.timerText}>{formatTimer(elapsedSec)}</Text>
-                <Text style={styles.countText}>
-                  · {completedCount}/{totalCount} sets
-                </Text>
-              </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>Log Workout Session</Text>
             </View>
-
-            <View style={{ width: 38 }} />
+            <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close">
+              <X size={18} color={palette.inkSecondary} strokeWidth={2.4} />
+            </Pressable>
           </View>
 
           <ScrollView
@@ -324,59 +349,151 @@ export function ActiveWorkoutModal({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {blocks.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyTitle}>Empty session</Text>
-                <Text style={styles.emptySub}>Add exercises below to start logging.</Text>
+            {/* Session Details Card */}
+            <View style={styles.metaCard}>
+              <View style={styles.row2}>
+                <View style={styles.fieldWrap}>
+                  <Text style={styles.fieldLabel}>WORKOUT TITLE</Text>
+                  <TextInput
+                    value={title}
+                    onChangeText={setTitle}
+                    placeholder="Workout Session"
+                    placeholderTextColor={palette.inkMuted}
+                    style={styles.metaInput}
+                  />
+                </View>
+                <View style={[styles.fieldWrap, { maxWidth: 128 }]}>
+                  <Text style={styles.fieldLabel}>LOCATION</Text>
+                  <View style={styles.iconInputWrap}>
+                    <MapPin size={13} color={palette.inkMuted} strokeWidth={2.2} />
+                    <TextInput
+                      value={location}
+                      onChangeText={setLocation}
+                      placeholder="Gym"
+                      placeholderTextColor={palette.inkMuted}
+                      style={styles.iconInput}
+                    />
+                  </View>
+                </View>
               </View>
+
+              <View style={styles.row3}>
+                <View style={[styles.fieldWrap, { flex: 1.35 }]}>
+                  <Text style={styles.fieldLabel}>DATE</Text>
+                  <TextInput
+                    value={dateStr}
+                    onChangeText={setDateStr}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor={palette.inkMuted}
+                    style={styles.metaInput}
+                    maxLength={10}
+                  />
+                </View>
+                <View style={styles.fieldWrap}>
+                  <Text style={styles.fieldLabel}>START</Text>
+                  <TextInput
+                    value={startTimeStr}
+                    onChangeText={(v) => handleTimeChange('start', v)}
+                    placeholder="17:00"
+                    placeholderTextColor={palette.inkMuted}
+                    style={styles.metaInput}
+                    maxLength={5}
+                  />
+                </View>
+                <View style={styles.fieldWrap}>
+                  <Text style={styles.fieldLabel}>END</Text>
+                  <TextInput
+                    value={endTimeStr}
+                    onChangeText={(v) => handleTimeChange('end', v)}
+                    placeholder="17:45"
+                    placeholderTextColor={palette.inkMuted}
+                    style={styles.metaInput}
+                    maxLength={5}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.durationBanner}>
+                <Clock size={14} color={palette.accent} strokeWidth={2.3} />
+                <Text style={styles.durationLabel}>Duration</Text>
+                <TextInput
+                  value={durationMinStr}
+                  onChangeText={(v) => setDurationMinStr(v.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                  style={styles.durationInput}
+                  maxLength={4}
+                />
+                <Text style={styles.durationUnit}>min</Text>
+              </View>
+
+              <View style={styles.fieldWrap}>
+                <Text style={styles.fieldLabel}>NOTES (OPTIONAL)</Text>
+                <TextInput
+                  value={sessionNotes}
+                  onChangeText={setSessionNotes}
+                  placeholder="Felt strong on presses, energy was high..."
+                  placeholderTextColor={palette.inkMuted}
+                  style={styles.metaInput}
+                  maxLength={200}
+                />
+              </View>
+            </View>
+
+            {/* Exercises Header */}
+            <View style={styles.exSectionHead}>
+              <Text style={styles.sectionTag}>
+                EXERCISES &amp; SETS ({completedCount}/{totalCount})
+              </Text>
+              <View style={styles.exSectionBtns}>
+                {blocks.length > 0 && completedCount < totalCount && (
+                  <Pressable onPress={checkAllSets} style={styles.miniActionBtn}>
+                    <CheckCheck size={13} color={palette.accent} strokeWidth={2.4} />
+                    <Text style={styles.miniActionText}>All</Text>
+                  </Pressable>
+                )}
+                <Pressable onPress={() => setPickerOpen(true)} style={styles.miniActionBtn}>
+                  <Search size={13} color={palette.inkPrimary} strokeWidth={2.3} />
+                  <Text style={[styles.miniActionText, { color: palette.inkPrimary }]}>
+                    Add
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {blocks.length === 0 ? (
+              <Pressable onPress={() => setPickerOpen(true)} style={styles.emptyBox}>
+                <Plus size={22} color={palette.accent} strokeWidth={2.2} />
+                <Text style={styles.emptyTitle}>No exercises added</Text>
+                <Text style={styles.emptySub}>Tap to add exercises from your offline library.</Text>
+              </Pressable>
             ) : (
               blocks.map((block, bIdx) => {
                 const meta = TRACKING_META_MAP[block.exercise.trackingType];
                 const curMode = block.sets[0]?.loadMode ?? 'weight';
-                const isSuperset = Boolean(block.supersetGroup);
-                const hasRest = Boolean(block.restSec && block.restSec > 0);
                 return (
-                  <View key={block.id} style={[styles.card, isSuperset && styles.cardSuperset]}>
+                  <View key={block.id} style={styles.card}>
                     <View style={styles.cardHead}>
-                      <View style={styles.exTitleWrap}>
+                      <View style={{ flex: 1, gap: 2 }}>
                         <Text style={styles.exName} numberOfLines={1}>
                           {block.exercise.name}
                         </Text>
-                        {(isSuperset || hasRest) && (
-                          <View style={styles.metaPillRow}>
-                            {isSuperset && (
-                              <View style={styles.metaChip}>
-                                <Link2 size={10} color={colors.accentVolt} strokeWidth={2.5} />
-                                <Text style={styles.metaChipText}>SUPERSET</Text>
-                              </View>
-                            )}
-                            {hasRest && (
-                              <View style={styles.metaChip}>
-                                <Timer size={10} color={colors.inkSecondary} strokeWidth={2.5} />
-                                <Text style={[styles.metaChipText, { color: colors.inkSecondary }]}>
-                                  Rest {formatRestLabel(block.restSec)}
-                                </Text>
-                              </View>
-                            )}
+                        {block.supersetGroup ? (
+                          <View style={styles.ssRow}>
+                            <Link2 size={10} color={palette.accent} strokeWidth={2.4} />
+                            <Text style={styles.ssText}>SUPERSET</Text>
                           </View>
-                        )}
+                        ) : null}
                       </View>
                       <Pressable
                         onPress={() => setBlocks((p) => p.filter((_, i) => i !== bIdx))}
                         hitSlop={6}
                       >
-                        <Trash2 size={15} color={colors.inkMuted} />
+                        <Trash2 size={15} color={palette.inkMuted} />
                       </Pressable>
                     </View>
 
-                    {block.notes ? (
-                      <Text style={styles.exNote} numberOfLines={2}>
-                        {block.notes}
-                      </Text>
-                    ) : null}
-
                     <View style={styles.colHead}>
-                      <Text style={[styles.colLbl, { width: 24 }]}>#</Text>
+                      <Text style={[styles.colLbl, { width: 28, textAlign: 'center' }]}>SET</Text>
                       {meta.needsLoad &&
                         (block.exercise.isPinLoaded ? (
                           <Pressable
@@ -386,7 +503,7 @@ export function ActiveWorkoutModal({
                             <Text style={styles.colToggleText}>
                               {curMode === 'pin' ? 'PIN' : weightUnit}
                             </Text>
-                            <ChevronDown size={11} color={colors.accentVolt} strokeWidth={2.6} />
+                            <ChevronDown size={11} color={palette.accent} strokeWidth={2.5} />
                           </Pressable>
                         ) : (
                           <Text style={[styles.colLbl, { flex: 1, textAlign: 'center' }]}>
@@ -394,130 +511,101 @@ export function ActiveWorkoutModal({
                           </Text>
                         ))}
                       {meta.needsReps && (
-                        <Text style={[styles.colLbl, { flex: 1 }]}>REPS</Text>
+                        <Text style={[styles.colLbl, { flex: 1, textAlign: 'center' }]}>REPS</Text>
                       )}
                       {meta.needsTime && (
-                        <Text style={[styles.colLbl, { flex: 1 }]}>SEC</Text>
+                        <Text style={[styles.colLbl, { flex: 1, textAlign: 'center' }]}>SEC</Text>
                       )}
-                      {meta.needsDistance && (
-                        <Text style={[styles.colLbl, { flex: 1 }]}>M</Text>
-                      )}
-                      <Text style={[styles.colLbl, { width: 42, textAlign: 'center' }]}>✓</Text>
+                      <Text style={[styles.colLbl, { width: 40, textAlign: 'center' }]}>✓</Text>
                     </View>
 
                     {block.sets.map((s, sIdx) => {
-                      const tStyle = getSetTypeStyle(
-                        s.setType,
-                        colors.accentVolt,
-                        colors.accentVoltSoft,
-                      );
+                      const tStyle = getSetTypeStyle(s.setType, palette.accent, palette.accentSoft);
                       return (
-                      <View
-                        key={s.id}
-                        style={[styles.setRow, s.completed && styles.setRowDone]}
-                      >
-                        <Pressable
-                          onPress={() => cycleSetType(bIdx, sIdx, s.setType)}
-                          onLongPress={() => removeSet(bIdx, sIdx)}
-                          style={[
-                            styles.setIdxWrap,
-                            { backgroundColor: tStyle.bg, borderColor: tStyle.border },
-                          ]}
-                          accessibilityLabel={`Set ${sIdx + 1} ${tStyle.label}. Tap to cycle type.`}
-                        >
-                          <Text style={[styles.setIdx, { color: tStyle.text }]}>{sIdx + 1}</Text>
-                        </Pressable>
-                        {meta.needsLoad && (
-                          <TextInput
-                            value={s.loadValue}
-                            onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
-                            }
-                            placeholder={curMode === 'pin' ? 'Pin' : '0'}
-                            placeholderTextColor={colors.inkMuted}
-                            keyboardType="decimal-pad"
-                            style={[styles.input, s.completed && styles.inputDone]}
-                          />
-                        )}
-                        {meta.needsReps && (
-                          <TextInput
-                            value={s.reps}
-                            onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
-                            }
-                            placeholder={block.targetRepsHints?.[sIdx] ?? '10'}
-                            placeholderTextColor={colors.inkMuted}
-                            keyboardType="number-pad"
-                            style={[styles.input, s.completed && styles.inputDone]}
-                          />
-                        )}
-                        {meta.needsTime && (
-                          <TextInput
-                            value={s.durationSec}
-                            onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { durationSec: v.replace(/[^0-9]/g, '') }, true)
-                            }
-                            placeholder="60"
-                            placeholderTextColor={colors.inkMuted}
-                            keyboardType="number-pad"
-                            style={[styles.input, s.completed && styles.inputDone]}
-                          />
-                        )}
-                        {meta.needsDistance && (
-                          <TextInput
-                            value={s.distanceM}
-                            onChangeText={(v) =>
-                              patchSet(bIdx, sIdx, { distanceM: v.replace(/[^0-9.]/g, '') }, true)
-                            }
-                            placeholder="500"
-                            placeholderTextColor={colors.inkMuted}
-                            keyboardType="decimal-pad"
-                            style={[styles.input, s.completed && styles.inputDone]}
-                          />
-                        )}
-                        <Pressable
-                          onPress={() => {
-                            void Haptics.impactAsync(
-                              s.completed
-                                ? Haptics.ImpactFeedbackStyle.Light
-                                : Haptics.ImpactFeedbackStyle.Medium,
-                            );
-                            patchSet(bIdx, sIdx, { completed: !s.completed }, false);
-                          }}
-                          style={[styles.checkBtn, s.completed && styles.checkBtnDone]}
-                        >
-                          <Check
-                            size={16}
-                            strokeWidth={3.2}
-                            color={s.completed ? colors.accentVoltInk : colors.inkMuted}
-                          />
-                        </Pressable>
-                      </View>
+                        <View key={s.id} style={styles.setRow}>
+                          <Pressable
+                            onPress={() => cycleSetType(bIdx, sIdx, s.setType)}
+                            style={[
+                              styles.setIdxWrap,
+                              { backgroundColor: tStyle.bg, borderColor: tStyle.border },
+                            ]}
+                          >
+                            <Text style={[styles.setIdx, { color: tStyle.text }]}>{sIdx + 1}</Text>
+                          </Pressable>
+                          {meta.needsLoad && (
+                            <TextInput
+                              value={s.loadValue}
+                              onChangeText={(v) =>
+                                patchSet(bIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
+                              }
+                              placeholder={curMode === 'pin' ? 'Pin' : '0'}
+                              placeholderTextColor={palette.inkMuted}
+                              keyboardType="decimal-pad"
+                              style={styles.input}
+                            />
+                          )}
+                          {meta.needsReps && (
+                            <TextInput
+                              value={s.reps}
+                              onChangeText={(v) =>
+                                patchSet(bIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
+                              }
+                              placeholder={block.targetRepsHints?.[sIdx] ?? '10'}
+                              placeholderTextColor={palette.inkMuted}
+                              keyboardType="number-pad"
+                              style={styles.input}
+                            />
+                          )}
+                          {meta.needsTime && (
+                            <TextInput
+                              value={s.durationSec}
+                              onChangeText={(v) =>
+                                patchSet(bIdx, sIdx, { durationSec: v.replace(/[^0-9]/g, '') }, true)
+                              }
+                              placeholder="60"
+                              placeholderTextColor={palette.inkMuted}
+                              keyboardType="number-pad"
+                              style={styles.input}
+                            />
+                          )}
+                          <Pressable
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              patchSet(bIdx, sIdx, { completed: !s.completed }, false);
+                            }}
+                            style={[styles.checkBtn, s.completed && styles.checkBtnDone]}
+                          >
+                            <Check
+                              size={15}
+                              strokeWidth={2.8}
+                              color={s.completed ? palette.accentInk : palette.inkMuted}
+                            />
+                          </Pressable>
+                        </View>
                       );
                     })}
 
                     <Pressable onPress={() => addSet(bIdx)} style={styles.addSetBtn}>
-                      <Plus size={13} color={colors.accentVolt} strokeWidth={2.6} />
+                      <Plus size={13} color={palette.accent} strokeWidth={2.5} />
                       <Text style={styles.addSetText}>Add Set</Text>
                     </Pressable>
                   </View>
                 );
               })
             )}
-
-            <Pressable onPress={() => setPickerOpen(true)} style={styles.addExBtn}>
-              <Search size={16} color={colors.accentVolt} strokeWidth={2.5} />
-              <Text style={styles.addExText}>Add Exercise</Text>
-            </Pressable>
           </ScrollView>
 
           <View style={styles.footer}>
-            <Button3D
-              label="Finish Workout"
-              onPress={() => void handleFinish()}
-              loading={saving}
-              leftIcon={<Check size={18} strokeWidth={3} color={colors.accentVoltInk} />}
-            />
+            <Pressable onPress={onClose} style={styles.cancelBtn}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Button3D
+                label="Save Workout"
+                onPress={() => void handleSave()}
+                loading={saving}
+              />
+            </View>
           </View>
         </KeyboardAvoidingView>
 
@@ -531,262 +619,307 @@ export function ActiveWorkoutModal({
   );
 }
 
-const makeStyles = (colors: ThemePalette) => StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.bgCanvas,
-  },
-  flex: {
-    flex: 1,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-    gap: 10,
-  },
-  closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.sm,
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleCenter: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  titleInput: {
-    color: colors.inkPrimary,
-    fontFamily: fonts.displayBold,
-    fontSize: 18,
-    textAlign: 'center',
-    paddingVertical: 0,
-  },
-  timerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  timerText: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
-  countText: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.monoMedium,
-    fontSize: 11.5,
-    fontVariant: ['tabular-nums'],
-  },
-  scroll: {
-    padding: spacing.lg,
-    gap: 14,
-    paddingBottom: 32,
-  },
-  emptyBox: {
-    paddingVertical: 36,
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.bgSurface,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
-  },
-  emptyTitle: {
-    color: colors.inkPrimary,
-    fontFamily: fonts.displayBold,
-    fontSize: 19,
-  },
-  emptySub: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 13,
-  },
-  card: {
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.lg,
-    padding: 14,
-    gap: 9,
-  },
-  cardSuperset: {
-    borderLeftWidth: 4,
-    borderLeftColor: colors.accentVolt,
-  },
-  cardHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  exTitleWrap: {
-    flex: 1,
-    gap: 3,
-  },
-  exName: {
-    color: colors.inkPrimary,
-    fontFamily: fonts.displayBold,
-    fontSize: 16,
-  },
-  metaPillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  metaChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaChipText: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 9.5,
-    letterSpacing: 0.4,
-  },
-  exNote: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 12,
-    fontStyle: 'italic',
-    lineHeight: 16,
-  },
-  modeChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(247, 185, 85, 0.14)',
-    borderWidth: 1,
-    borderColor: colors.macroCarbs,
-  },
-  modeChipText: {
-    color: colors.macroCarbs,
-    fontFamily: fonts.monoBold,
-    fontSize: 10,
-    letterSpacing: 0.5,
-  },
-  colHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  colLbl: {
-    color: colors.inkMuted,
-    fontFamily: fonts.monoBold,
-    fontSize: 9.5,
-    letterSpacing: 0.7,
-  },
-  colToggle: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    paddingVertical: 2,
-  },
-  colToggleText: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 9.5,
-    letterSpacing: 0.6,
-  },
-  setRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    borderRadius: radius.sm,
-    paddingVertical: 2,
-  },
-  setRowDone: {
-    opacity: 0.92,
-  },
-  setIdxWrap: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  setIdx: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.monoBold,
-    fontSize: 13,
-    fontVariant: ['tabular-nums'],
-  },
-  input: {
-    flex: 1,
-    minHeight: 40,
-    backgroundColor: colors.bgElevated,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    color: colors.inkPrimary,
-    fontFamily: fonts.monoBold,
-    fontSize: 14,
-    fontVariant: ['tabular-nums'],
-  },
-  inputDone: {
-    borderColor: colors.accentVolt,
-    backgroundColor: colors.accentVoltSoft,
-  },
-  checkBtn: {
-    width: 42,
-    height: 40,
-    borderRadius: radius.sm,
-    backgroundColor: colors.bgElevated,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkBtnDone: {
-    backgroundColor: colors.accentVolt,
-    borderColor: colors.accentVolt,
-  },
-  addSetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    alignSelf: 'flex-start',
-    paddingTop: 2,
-  },
-  addSetText: {
-    color: colors.accentVolt,
-    fontFamily: fonts.bodyBold,
-    fontSize: 12.5,
-  },
-  addExBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minHeight: 48,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderColor: colors.accentVolt,
-    backgroundColor: colors.bgSurface,
-  },
-  addExText: {
-    color: colors.accentVolt,
-    fontFamily: fonts.bodyBold,
-    fontSize: 14,
-  },
-  footer: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle,
-  },
-});
+const makeStyles = (colors: ThemePalette) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: colors.bgCanvas,
+    },
+    flex: {
+      flex: 1,
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    headerTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 21,
+      letterSpacing: -0.4,
+    },
+    closeBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    scroll: {
+      padding: spacing.lg,
+      gap: 14,
+      paddingBottom: 32,
+    },
+    metaCard: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      padding: 15,
+      gap: 12,
+    },
+    row2: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    row3: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    fieldWrap: {
+      flex: 1,
+      gap: 5,
+    },
+    fieldLabel: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+      letterSpacing: 0.6,
+    },
+    metaInput: {
+      minHeight: 42,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 11,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13.5,
+      fontVariant: ['tabular-nums'],
+    },
+    iconInputWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 42,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 10,
+    },
+    iconInput: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13.5,
+      paddingVertical: 0,
+    },
+    durationBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    durationLabel: {
+      flex: 1,
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13,
+    },
+    durationInput: {
+      minWidth: 52,
+      textAlign: 'right',
+      color: colors.accent,
+      fontFamily: fonts.displayBold,
+      fontSize: 16,
+      paddingVertical: 0,
+      fontVariant: ['tabular-nums'],
+    },
+    durationUnit: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 12,
+    },
+    exSectionHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: 2,
+    },
+    sectionTag: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 10.5,
+      letterSpacing: 0.8,
+    },
+    exSectionBtns: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    miniActionBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    miniActionText: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 11,
+    },
+    emptyBox: {
+      paddingVertical: 30,
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: colors.bgSurface,
+      borderRadius: radius.lg,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+    },
+    emptyTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 16,
+    },
+    emptySub: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12.5,
+    },
+    card: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      padding: 14,
+      gap: 9,
+    },
+    cardHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    exName: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 15.5,
+    },
+    ssRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    ssText: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 9,
+    },
+    colHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+    },
+    colLbl: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+      letterSpacing: 0.6,
+    },
+    colToggle: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 3,
+    },
+    colToggleText: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+    },
+    setRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+    },
+    setIdxWrap: {
+      width: 28,
+      height: 38,
+      borderRadius: 8,
+      borderWidth: 1.3,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    setIdx: {
+      fontFamily: fonts.monoBold,
+      fontSize: 12.5,
+    },
+    input: {
+      flex: 1,
+      minHeight: 38,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 8,
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 13.5,
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    checkBtn: {
+      width: 40,
+      height: 38,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkBtnDone: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    addSetBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      alignSelf: 'flex-start',
+      paddingTop: 2,
+    },
+    addSetText: {
+      color: colors.accent,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12.5,
+    },
+    footer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+    },
+    cancelBtn: {
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    cancelText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+    },
+  });

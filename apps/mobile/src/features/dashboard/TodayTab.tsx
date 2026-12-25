@@ -37,8 +37,9 @@ import { fonts, radius, spacing } from '../../theme/tokens';
 interface TodayTabProps {
   profile: UserProfile;
   refreshToken: number;
-  onStartScheduled: (routine: Routine, day: RoutineDay) => void;
-  onStartEmptyWorkout: () => void;
+  onStartZen: (routine: Routine, day: RoutineDay) => void;
+  onLogManual: (routine: Routine, day: RoutineDay) => void;
+  onOpenModePicker: () => void;
   onNavigateTab: (tab: 'workouts' | 'routines' | 'exercises') => void;
   onOpenFuel: () => void;
 }
@@ -49,8 +50,9 @@ const SUNDAY_WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 export function TodayTab({
   profile,
   refreshToken,
-  onStartScheduled,
-  onStartEmptyWorkout,
+  onStartZen,
+  onLogManual,
+  onOpenModePicker,
   onNavigateTab,
   onOpenFuel,
 }: TodayTabProps) {
@@ -242,8 +244,8 @@ export function TodayTab({
               </Text>
             </View>
             <Button3D
-              label={`Start ${scheduled.day.title}`}
-              onPress={() => onStartScheduled(scheduled.routine!, scheduled.day!)}
+              label={`Start ${scheduled.day.title} · Zen Mode`}
+              onPress={() => onStartZen(scheduled.routine!, scheduled.day!)}
               leftIcon={
                 <Play
                   size={16}
@@ -253,19 +255,30 @@ export function TodayTab({
                 />
               }
             />
+            <View style={styles.altActionsRow}>
+              <Pressable
+                onPress={() => onLogManual(scheduled.routine!, scheduled.day!)}
+                style={styles.altActionBtn}
+              >
+                <Text style={styles.altActionText}>Log Manually</Text>
+              </Pressable>
+              <Pressable onPress={onOpenModePicker} style={styles.altActionBtn}>
+                <Text style={styles.altActionText}>Something Else</Text>
+              </Pressable>
+            </View>
           </>
         ) : scheduled.routine ? (
           <>
             <View style={{ gap: 4 }}>
               <Text style={[styles.heroTitle, { color: palette.inkPrimary }]}>Rest Day</Text>
               <Text style={[styles.heroDesc, { color: palette.inkSecondary }]}>
-                Recovery is part of your split. Start a freestyle session anytime.
+                Recovery is part of your split. Start or log a session anytime.
               </Text>
             </View>
             <Button3D
-              label="Start Freestyle Workout"
+              label="Start / Log Workout"
               variant="secondary"
-              onPress={onStartEmptyWorkout}
+              onPress={onOpenModePicker}
             />
           </>
         ) : (
@@ -556,6 +569,25 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     fontFamily: fonts.displayBold,
     fontSize: 25,
     letterSpacing: -0.7,
+  },
+  altActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingTop: 2,
+  },
+  altActionBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+  },
+  altActionText: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 12.5,
   },
   heroDesc: {
     color: colors.inkSecondary,

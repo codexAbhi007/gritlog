@@ -70,7 +70,7 @@ pnpm --dir apps/web dev
 - [x] Universal SQLite ↔ Postgres schema & append-only migrations (`v1`, `v2`, `v3`, `v4`) in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
 - [x] Mobile: Offline **897-exercise** `Exercises` tab (search, muscle/pin filters, Start/Peak images, Add/Edit/Delete custom exercises, pin-loaded config, all 9 tracking types)
 - [x] Mobile: **Routines & Splits Manager** (Active toggle, 6 base templates picker, Universal/Custom Rest Timers, Supersets, Rep Ranges, `Select Set Type` & `⋮` sheets, Gym Guide)
-- [x] Mobile: **Active Workout Logger & Workouts History** (live timer, pre-filled sets, Weight/Pin # switch, SQLite session history, live `Today` dashboard card)
+- [x] Mobile: **Dual-Mode Workout Logger & Zen Focus Mode ("Discipline Mode")** — choose **Live Zen Mode** (one exercise at a time, spring progress bar, auto rest countdown, celebration payoff, Pause-to-browse floating resume bar) or **Log Past Workout** (date, location, start/end time with auto-calculated duration)
 - [x] Mobile: **Body Metrics Calculators** (`BMI & Gauge`, `Body Fat %`, `BMR & Burn`, `Ideal Weight`, `Lean Mass & FFMI`, `1-Rep Max`, `Target Heart Rate`) with offline SVG charts, `?` formula guides & interpretations
 - [x] Mobile: **Utilities & Customizable Reminders** (`Drink Water` template synced to profile hydration goal + SQLite water logging + custom daily/interval phone notifications via `expo-notifications`, DB `v5`)
 - [ ] Mobile: Nutrition & hydration logger (meals, macros, quick-add)

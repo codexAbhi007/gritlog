@@ -721,6 +721,8 @@ export interface SaveCompletedWorkoutInput {
   routineDayId: string | null;
   title: string;
   startedAtUtc: string;
+  finishedAtUtc?: string;
+  localDate?: string;
   durationSeconds: number;
   unitSystem: 'metric' | 'imperial';
   exercises: ActiveWorkoutExerciseDraft[];
@@ -730,8 +732,8 @@ export interface SaveCompletedWorkoutInput {
 export async function saveCompletedWorkout(input: SaveCompletedWorkoutInput): Promise<string> {
   const db = await getDatabase();
   const sessionId = createClientId('ws');
-  const finishedAtUtc = new Date().toISOString();
-  const localDate = getLocalDateString();
+  const finishedAtUtc = input.finishedAtUtc ?? new Date().toISOString();
+  const localDate = input.localDate ?? getLocalDateString();
   const weightUnit = input.unitSystem === 'imperial' ? 'lb' : 'kg';
 
   let totalSets = 0;

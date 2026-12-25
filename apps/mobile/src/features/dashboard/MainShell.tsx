@@ -11,6 +11,7 @@ import {
   Home,
   Info,
   MoreHorizontal,
+  Play,
   Settings,
   Shield,
   TrendingUp,
@@ -18,7 +19,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Image,
   Modal,
@@ -36,7 +37,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { GritLogo } from '../../components/GritLogo';
 import type { UserProfile } from '../../domain/profile';
-import type { Routine, RoutineDay } from '../../domain/routine';
+import { formatTimer, type Routine, type RoutineDay } from '../../domain/routine';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { CalculatorsScreen } from '../calculators/CalculatorsScreen';
@@ -44,7 +45,13 @@ import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
 import { UtilitiesScreen } from '../utilities/UtilitiesScreen';
 import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
+import { WorkoutModeSheet } from '../workouts/WorkoutModeSheet';
 import { WorkoutsScreen } from '../workouts/WorkoutsScreen';
+import {
+  createInitialZenSession,
+  ZenWorkoutModal,
+  type LiveZenSession,
+} from '../workouts/ZenWorkoutModal';
 import { ProfileSettingsView } from '../settings/ProfileSettingsView';
 import { FuelTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
@@ -77,11 +84,32 @@ export function MainShell({
   >(null);
   const [refreshToken, setRefreshToken] = useState(0);
 
-  const [workoutOpen, setWorkoutOpen] = useState(false);
-  const [workoutRoutine, setWorkoutRoutine] = useState<Routine | null>(null);
-  const [workoutDay, setWorkoutDay] = useState<RoutineDay | null>(null);
+  // Manual past-workout modal state
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualRoutine, setManualRoutine] = useState<Routine | null>(null);
+  const [manualDay, setManualDay] = useState<RoutineDay | null>(null);
+
+  // Mode picker sheet (Live Zen Mode vs Log Past Workout)
+  const [modeSheetOpen, setModeSheetOpen] = useState(false);
+  const [pendingRoutine, setPendingRoutine] = useState<Routine | null>(null);
+  const [pendingDay, setPendingDay] = useState<RoutineDay | null>(null);
+
+  // Persistent Live Zen Mode ("Discipline Mode") session state
+  const [zenSession, setZenSession] = useState<LiveZenSession | null>(null);
+  const [zenVisible, setZenVisible] = useState(false);
 
   const insets = useSafeAreaInsets();
+
+  // Live Zen timer ticks ONLY while session exists and is NOT paused
+  useEffect(() => {
+    if (!zenSession || zenSession.paused) return;
+    const id = setInterval(() => {
+      setZenSession((prev) =>
+        prev && !prev.paused ? { ...prev, elapsedSec: prev.elapsedSec + 1 } : prev,
+      );
+    }, 1000);
+    return () => clearInterval(id);
+  }, [Boolean(zenSession), zenSession?.paused]);
 
   const bumpRefresh = () => setRefreshToken((n) => n + 1);
 
@@ -97,16 +125,26 @@ export function MainShell({
     setOverlayModal(kind);
   };
 
-  const startScheduledWorkout = (routine: Routine, day: RoutineDay) => {
-    setWorkoutRoutine(routine);
-    setWorkoutDay(day);
-    setWorkoutOpen(true);
+  const launchZen = (routine: Routine | null, day: RoutineDay | null) => {
+    if (zenSession) {
+      setZenSession((prev) => (prev ? { ...prev, paused: false } : prev));
+      setZenVisible(true);
+      return;
+    }
+    setZenSession(createInitialZenSession(routine, day));
+    setZenVisible(true);
   };
 
-  const startEmptyWorkout = () => {
-    setWorkoutRoutine(null);
-    setWorkoutDay(null);
-    setWorkoutOpen(true);
+  const launchManual = (routine: Routine | null, day: RoutineDay | null) => {
+    setManualRoutine(routine);
+    setManualDay(day);
+    setManualOpen(true);
+  };
+
+  const openModePicker = (routine: Routine | null, day: RoutineDay | null) => {
+    setPendingRoutine(routine);
+    setPendingDay(day);
+    setModeSheetOpen(true);
   };
 
   return (
@@ -150,8 +188,9 @@ export function MainShell({
           <TodayTab
             profile={profile}
             refreshToken={refreshToken}
-            onStartScheduled={startScheduledWorkout}
-            onStartEmptyWorkout={startEmptyWorkout}
+            onStartZen={launchZen}
+            onLogManual={launchManual}
+            onOpenModePicker={() => openModePicker(null, null)}
             onNavigateTab={handleSwitch}
             onOpenFuel={() => openOverlay('fuel')}
           />
@@ -160,7 +199,7 @@ export function MainShell({
           <WorkoutsScreen
             units={profile.unitSystem}
             refreshToken={refreshToken}
-            onStartEmptyWorkout={startEmptyWorkout}
+            onStartEmptyWorkout={() => openModePicker(null, null)}
             onDataChanged={bumpRefresh}
           />
         )}
@@ -168,12 +207,35 @@ export function MainShell({
           <RoutinesScreen
             units={profile.unitSystem}
             weekStartsOn={profile.weekStartsOn}
-            onStartDay={startScheduledWorkout}
+            onStartDay={launchZen}
             onDataChanged={bumpRefresh}
           />
         )}
         {activeTab === 'exercises' && <ExercisesScreen units={profile.unitSystem} />}
       </View>
+
+      {/* Floating Paused Zen Session Bar (visible when user pauses to browse app) */}
+      {zenSession && !zenVisible && (
+        <Pressable
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setZenSession((prev) => (prev ? { ...prev, paused: false } : prev));
+            setZenVisible(true);
+          }}
+          style={[styles.pausedBar, { bottom: Math.max(14, insets.bottom + 8) + 74 }]}
+        >
+          <View style={{ flex: 1, gap: 1 }}>
+            <Text style={styles.pausedTag}>SESSION PAUSED</Text>
+            <Text style={styles.pausedTitle} numberOfLines={1}>
+              {zenSession.title} · {formatTimer(zenSession.elapsedSec)}
+            </Text>
+          </View>
+          <View style={styles.resumePill}>
+            <Play size={13} color={palette.accentInk} fill={palette.accentInk} />
+            <Text style={styles.resumeText}>Resume</Text>
+          </View>
+        </Pressable>
+      )}
 
       {/* Floating Pill Bottom Nav Bar */}
       <View style={[styles.navHost, { bottom: Math.max(14, insets.bottom + 8) }]}>
@@ -204,13 +266,48 @@ export function MainShell({
         </View>
       </View>
 
-      {/* Live Active Workout Session Modal */}
+      {/* Workout Mode Chooser (Live Zen Mode vs Log Past Workout) */}
+      <WorkoutModeSheet
+        visible={modeSheetOpen}
+        subtitle={pendingDay ? pendingDay.title : 'Freestyle session'}
+        onChooseZen={() => launchZen(pendingRoutine, pendingDay)}
+        onChooseManual={() => launchManual(pendingRoutine, pendingDay)}
+        onClose={() => setModeSheetOpen(false)}
+      />
+
+      {/* Live Zen Focus Mode ("Discipline Mode") */}
+      {zenSession && (
+        <ZenWorkoutModal
+          visible={zenVisible}
+          session={zenSession}
+          units={profile.unitSystem}
+          onChangeSession={(updater) =>
+            setZenSession((prev) => (prev ? updater(prev) : prev))
+          }
+          onPauseToApp={() => {
+            setZenSession((prev) => (prev ? { ...prev, paused: true } : prev));
+            setZenVisible(false);
+          }}
+          onDiscard={() => {
+            setZenVisible(false);
+            setZenSession(null);
+          }}
+          onFinished={() => {
+            setZenVisible(false);
+            setZenSession(null);
+            bumpRefresh();
+            setActiveTab('workouts');
+          }}
+        />
+      )}
+
+      {/* Manual / Past Workout Session Logger */}
       <ActiveWorkoutModal
-        visible={workoutOpen}
-        routine={workoutRoutine}
-        day={workoutDay}
+        visible={manualOpen}
+        routine={manualRoutine}
+        day={manualDay}
         units={profile.unitSystem}
-        onClose={() => setWorkoutOpen(false)}
+        onClose={() => setManualOpen(false)}
         onFinished={() => {
           bumpRefresh();
           setActiveTab('workouts');
@@ -512,6 +609,46 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   },
   body: {
     flex: 1,
+  },
+  pausedBar: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    borderRadius: radius.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  pausedTag: {
+    color: colors.accent,
+    fontFamily: fonts.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.9,
+  },
+  pausedTitle: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.displayBold,
+    fontSize: 13.5,
+    fontVariant: ['tabular-nums'],
+  },
+  resumePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accent,
+  },
+  resumeText: {
+    color: colors.accentInk,
+    fontFamily: fonts.displayBold,
+    fontSize: 12,
   },
   navHost: {
     position: 'absolute',
