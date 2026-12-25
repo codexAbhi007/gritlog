@@ -30,7 +30,7 @@ import {
 } from 'react-native';
 
 import { gritAlert } from '../../components/GritDialog';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
 import {
@@ -545,6 +545,52 @@ export function ProfileSettingsView({
 
   const fullName = [firstName, lastName].filter(Boolean).join(' ') || 'Athlete';
 
+  const origImp = profile.unitSystem === 'imperial';
+  const origWeight = String(round1(origImp ? kgToLb(profile.weightKg) : profile.weightKg));
+  const origTargetWeight = String(
+    round1(origImp ? kgToLb(profile.targetWeightKg) : profile.targetWeightKg),
+  );
+  const origHeight = String(
+    origImp ? round1(cmToIn(profile.heightCm)) : Math.round(profile.heightCm),
+  );
+  const origWaist =
+    profile.waistCm !== null
+      ? String(round1(origImp ? cmToIn(profile.waistCm) : profile.waistCm))
+      : '';
+  const origGoals = (
+    profile.secondaryGoals && profile.secondaryGoals.length > 0
+      ? profile.secondaryGoals
+      : [profile.goal]
+  )
+    .slice()
+    .sort()
+    .join(',');
+  const currGoals = selectedGoals.slice().sort().join(',');
+
+  const isDirty =
+    firstName !== profile.firstName ||
+    lastName !== profile.lastName ||
+    homeGym !== (profile.homeGym ?? '') ||
+    age !== String(profile.age) ||
+    gender !== profile.gender ||
+    unitSystem !== profile.unitSystem ||
+    weekStartsOn !== profile.weekStartsOn ||
+    dailyStepsGoal !== String(profile.dailyStepsGoal ?? 10000) ||
+    weight !== origWeight ||
+    targetWeight !== origTargetWeight ||
+    height !== origHeight ||
+    waist !== origWaist ||
+    calories !== String(profile.targets.dailyCalories) ||
+    protein !== String(profile.targets.proteinGrams) ||
+    carbs !== String(profile.targets.carbsGrams) ||
+    fat !== String(profile.targets.fatGrams) ||
+    hydration !== String(profile.targets.hydrationMl) ||
+    currGoals !== origGoals ||
+    activityLevel !== profile.activityLevel ||
+    trainingDays !== profile.trainingDaysPerWeek ||
+    experienceLevel !== (profile.experienceLevel ?? 'beginner') ||
+    equipmentAccess !== (profile.equipmentAccess ?? 'full_gym');
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: palette.bgCanvas }}
@@ -892,20 +938,6 @@ export function ProfileSettingsView({
           </View>
         </View>
 
-        {/* Primary Save Action */}
-        <Button3D
-          label={savedFlash ? 'Saved!' : 'Save Profile Changes'}
-          loading={saving}
-          onPress={() => void handleSaveProfile()}
-          leftIcon={
-            savedFlash ? (
-              <Check size={17} color={palette.accentInk} strokeWidth={3} />
-            ) : (
-              <Save size={16} color={palette.accentInk} strokeWidth={2.5} />
-            )
-          }
-        />
-
         {/* Data Backup & Cross-Device Sync */}
         <View style={styles.card}>
           <View style={styles.cardHead}>
@@ -967,6 +999,28 @@ export function ProfileSettingsView({
           </Pressable>
         </View>
       </ScrollView>
+
+      {/* Sticky Floating Save Bar — appears immediately whenever any setting changes */}
+      {(isDirty || savedFlash) && (
+        <Animated.View
+          entering={FadeInDown.duration(200)}
+          exiting={FadeOutDown.duration(180)}
+          style={styles.stickySaveBar}
+        >
+          <Button3D
+            label={savedFlash ? 'Saved!' : 'Save Profile Changes'}
+            loading={saving}
+            onPress={() => void handleSaveProfile()}
+            leftIcon={
+              savedFlash ? (
+                <Check size={17} color={palette.accentInk} strokeWidth={3} />
+              ) : (
+                <Save size={16} color={palette.accentInk} strokeWidth={2.5} />
+              )
+            }
+          />
+        </Animated.View>
+      )}
 
       {/* WhatsApp-style Profile Photo Drawer */}
       <Modal
@@ -1058,8 +1112,19 @@ const makeStyles = (colors: ThemePalette) =>
     scroll: {
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
-      paddingBottom: 64,
+      paddingBottom: 112,
       gap: 14,
+    },
+    stickySaveBar: {
+      position: 'absolute',
+      left: spacing.lg,
+      right: spacing.lg,
+      bottom: 14,
+      padding: 8,
+      borderRadius: radius.lg,
+      backgroundColor: colors.bgCanvas,
+      borderWidth: 1.5,
+      borderColor: colors.borderStrong,
     },
     avatarCard: {
       flexDirection: 'row',
