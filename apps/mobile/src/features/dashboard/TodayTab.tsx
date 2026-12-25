@@ -186,17 +186,12 @@ export function TodayTab({
       {/* Today's Routine / Always-Available Zen & Manual Launcher */}
       <Animated.View entering={FadeInDown.delay(80).duration(300)} style={styles.heroCard}>
         <View style={styles.heroTopRow}>
-          <View style={styles.heroIconWrap}>
-            {scheduled.day ? (
-              <Dumbbell size={16} color={palette.accent} strokeWidth={2.4} />
-            ) : (
-              <Calendar size={16} color={palette.accent} strokeWidth={2.3} />
-            )}
-          </View>
           <Text style={styles.heroTag} numberOfLines={1}>
             {scheduled.programPos
               ? `${scheduled.programPos.program.name.toUpperCase()} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
-              : `${scheduled.weekday ? `${WEEKDAY_LABELS[scheduled.weekday].short} · ` : ''}${scheduled.routine ? scheduled.routine.name.toUpperCase() : 'FREESTYLE'}`}
+              : scheduled.routine
+                ? scheduled.routine.name.toUpperCase()
+                : ''}
           </Text>
           <Pressable
             onPress={() => {

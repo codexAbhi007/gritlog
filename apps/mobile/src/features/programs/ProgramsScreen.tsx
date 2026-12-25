@@ -1,13 +1,16 @@
 import * as Haptics from 'expo-haptics';
 import {
   Calendar,
+  ChevronRight,
   Layers,
   Plus,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,6 +31,7 @@ import {
 import {
   getActiveProgramPosition,
   type Program,
+  type ProgramPhase,
 } from '../../domain/programEngine';
 import {
   listPrograms,
@@ -56,6 +60,11 @@ export function ProgramsScreen({
   const [programs, setPrograms] = useState<Program[]>([]);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [builderMode, setBuilderMode] = useState<'engine' | 'custom'>('engine');
+  const [viewingPhase, setViewingPhase] = useState<{
+    programName: string;
+    phase: ProgramPhase;
+    phaseNumber: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     const list = await listPrograms();
@@ -223,12 +232,26 @@ export function ProgramsScreen({
 
                   <View style={styles.phaseChips}>
                     {prog.phases.map((ph, pIdx) => (
-                      <View key={ph.id || `${prog.id}-${pIdx}`} style={styles.phaseChip}>
+                      <Pressable
+                        key={ph.id || `${prog.id}-${pIdx}`}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setViewingPhase({
+                            programName: prog.name,
+                            phase: ph,
+                            phaseNumber: pIdx + 1,
+                          });
+                        }}
+                        style={styles.phaseChip}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${ph.phaseName} routine details`}
+                      >
                         <Calendar size={10} color={palette.inkMuted} />
                         <Text style={styles.phaseChipText} numberOfLines={1}>
                           {ph.phaseName} ({ph.durationWeeks}w) · {ph.repRangeHint} · {ph.targetRir}
                         </Text>
-                      </View>
+                        <ChevronRight size={13} color={palette.inkMuted} />
+                      </Pressable>
                     ))}
                   </View>
 
@@ -262,6 +285,85 @@ export function ProgramsScreen({
           onDataChanged();
         }}
       />
+
+      {/* Phase Routine Details Modal */}
+      <Modal
+        visible={Boolean(viewingPhase)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setViewingPhase(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.detailSheet}>
+            <View style={styles.detailHeader}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.detailEyebrow}>
+                  {viewingPhase ? `${viewingPhase.programName} · PHASE ${viewingPhase.phaseNumber}` : ''}
+                </Text>
+                <Text style={styles.detailTitle} numberOfLines={1}>
+                  {viewingPhase?.phase.phaseName}
+                </Text>
+                {viewingPhase && (
+                  <Text style={styles.detailSub}>
+                    {viewingPhase.phase.routineName} · {viewingPhase.phase.durationWeeks} wk
+                    {viewingPhase.phase.durationWeeks > 1 ? 's' : ''} · {viewingPhase.phase.repRangeHint} ·{' '}
+                    {viewingPhase.phase.targetRir}
+                  </Text>
+                )}
+              </View>
+              <Pressable
+                onPress={() => setViewingPhase(null)}
+                style={styles.detailCloseBtn}
+                accessibilityLabel="Close details"
+              >
+                <X size={18} color={palette.inkSecondary} strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.detailScroll}
+              showsVerticalScrollIndicator={false}
+            >
+              {viewingPhase?.phase.routine ? (
+                viewingPhase.phase.routine.days.map((day) => (
+                  <View key={day.id} style={styles.dayCard}>
+                    <View style={styles.dayCardHead}>
+                      <Text style={styles.dayCardTitle}>{day.title}</Text>
+                      {day.focusAreas ? (
+                        <Text style={styles.dayCardFocus} numberOfLines={1}>
+                          {day.focusAreas}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.exList}>
+                      {day.exercises.map((item) => {
+                        const first = item.sets[0];
+                        const repsText = first?.targetRepsMax
+                          ? `${first.targetReps}–${first.targetRepsMax} reps`
+                          : first?.targetReps
+                            ? `${first.targetReps} reps`
+                            : '';
+                        return (
+                          <View key={item.id} style={styles.exRow}>
+                            <Text style={styles.exName} numberOfLines={1}>
+                              {item.exercise.name}
+                            </Text>
+                            <Text style={styles.exMeta}>
+                              {item.sets.length} sets{repsText ? ` · ${repsText}` : ''}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <Text style={styles.detailSub}>No routine details found for this phase.</Text>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -444,5 +546,105 @@ const makeStyles = (colors: ThemePalette) =>
     },
     delBtn: {
       padding: 4,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.68)',
+      justifyContent: 'flex-end',
+    },
+    detailSheet: {
+      maxHeight: '82%',
+      backgroundColor: colors.bgCanvas,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderWidth: 1.5,
+      borderBottomWidth: 0,
+      borderColor: colors.borderStrong,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.xl,
+    },
+    detailHeader: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+      gap: 10,
+    },
+    detailEyebrow: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 10,
+      letterSpacing: 0.7,
+    },
+    detailTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 22,
+    },
+    detailSub: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+    },
+    detailCloseBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    detailScroll: {
+      padding: spacing.lg,
+      gap: 10,
+    },
+    dayCard: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      padding: 13,
+      gap: 8,
+    },
+    dayCardHead: {
+      gap: 2,
+      paddingBottom: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    dayCardTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 15,
+    },
+    dayCardFocus: {
+      color: colors.inkMuted,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 11.5,
+    },
+    exList: {
+      gap: 6,
+    },
+    exRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    exName: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13,
+    },
+    exMeta: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
     },
   });

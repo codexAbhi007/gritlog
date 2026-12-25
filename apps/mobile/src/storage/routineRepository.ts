@@ -504,7 +504,6 @@ export async function loadSelectedBaseRoutines(templateIds: string[]): Promise<n
   const existing = await listRoutines();
   const names = new Set(existing.map((r) => r.name.toLowerCase()));
   let created = 0;
-  let hasActive = existing.some((r) => r.isActive);
 
   const mkSets = (reps = '10', count = 3): PlannedSet[] =>
     Array.from({ length: count }).map((_, idx) => ({
@@ -517,13 +516,8 @@ export async function loadSelectedBaseRoutines(templateIds: string[]): Promise<n
       setType: idx === 0 && count >= 4 ? 'warmup' : 'normal',
     }));
 
-  const maybeActivate = () => {
-    if (!hasActive) {
-      hasActive = true;
-      return true;
-    }
-    return false;
-  };
+  // All newly loaded routines start OFF by default; user explicitly chooses what to activate
+  const maybeActivate = () => false;
 
   const pushNames = [
     'Barbell Bench Press - Medium Grip',

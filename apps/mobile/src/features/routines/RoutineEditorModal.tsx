@@ -43,6 +43,7 @@ import {
   type WeekdayKey,
   type WeeklySchedule,
 } from '../../domain/routine';
+import { getActiveProgram } from '../../storage/programRepository';
 import type { SaveRoutineInput } from '../../storage/routineRepository';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
@@ -99,6 +100,7 @@ export function RoutineEditorModal({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(false);
+  const [liveActiveProgName, setLiveActiveProgName] = useState<string | null>(activeProgramName);
 
   // Universal rest timer (initialized OFF / 0 per spec)
   const [restEnabled, setRestEnabled] = useState(false);
@@ -129,6 +131,10 @@ export function RoutineEditorModal({
 
   useEffect(() => {
     if (!visible) return;
+    setLiveActiveProgName(activeProgramName);
+    void getActiveProgram().then((pos) => {
+      setLiveActiveProgName(pos?.program.name ?? null);
+    });
     setTab('days');
     setSelectedDayIdx(0);
     setError('');
@@ -175,7 +181,7 @@ export function RoutineEditorModal({
       const d1 = `tmp_${createClientId('d')}`;
       setName('');
       setDescription('');
-      setIsActive(!activeProgramName);
+      setIsActive(false);
       setRestEnabled(false);
       setRestSetsInput('0');
       setRestExInput('0');
@@ -496,19 +502,19 @@ export function RoutineEditorModal({
               <View style={styles.activeRow}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.activeLabel}>Set as Active Weekly Routine</Text>
-                  {activeProgramName ? (
+                  {liveActiveProgName ? (
                     <Text style={{ color: colors.inkMuted, fontFamily: fonts.monoMedium, fontSize: 10.5 }}>
-                      Active program: {activeProgramName}
+                      Active program: {liveActiveProgName}
                     </Text>
                   ) : null}
                 </View>
                 <Switch
                   value={isActive}
                   onValueChange={(v) => {
-                    if (v && activeProgramName) {
+                    if (v && liveActiveProgName) {
                       gritAlert(
                         'Program Currently Active',
-                        `"${activeProgramName}" is currently active on Today. Turn it off and activate this routine when you save?`,
+                        `"${liveActiveProgName}" is currently active on Today. Turn off the active program before enabling this standalone routine?`,
                         [
                           { text: 'Cancel', style: 'cancel' },
                           {
