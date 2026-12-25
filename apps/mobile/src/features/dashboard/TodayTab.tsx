@@ -19,7 +19,7 @@ import { colors, fonts, radius, spacing } from '../../theme/tokens';
 
 interface TodayTabProps {
   profile: UserProfile;
-  onNavigateTab: (tab: 'exercises' | 'fuel' | 'progress' | 'profile') => void;
+  onNavigateTab: (tab: 'exercises' | 'fuel' | 'progress') => void;
 }
 
 const MONDAY_WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
