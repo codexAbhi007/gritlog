@@ -114,7 +114,8 @@ export function validateStep(stepIndex: number, draft: OnboardingDraft): StepErr
     }
   }
 
-  if (stepIndex === 5) {
+  // Step 5 is optional Health & Joint Limitations — always valid (defaults to 'none')
+  if (stepIndex === 6) {
     if (!draft.targetWeight.trim()) {
       errors.targetWeight = 'Enter a target weight to set your milestone.';
     } else {

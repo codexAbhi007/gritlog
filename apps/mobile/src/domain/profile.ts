@@ -4,6 +4,31 @@ export type WeekStart = 'monday' | 'sunday';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very' | 'athlete';
 export type FitnessGoal = 'build_muscle' | 'lose_fat' | 'get_stronger' | 'recomp' | 'general';
 export type PacePreset = 'steady' | 'balanced' | 'focused';
+export type HealthLimitation =
+  | 'none'
+  | 'lower_back'
+  | 'knees'
+  | 'shoulders'
+  | 'wrists_elbows'
+  | 'neck_upper_back'
+  | 'hips_ankles'
+  | 'high_blood_pressure'
+  | 'asthma'
+  | 'low_impact';
+
+export const HEALTH_LIMITATION_LABELS: Record<HealthLimitation, string> = {
+  none: 'None / No issues',
+  lower_back: 'Lower Back',
+  knees: 'Knees',
+  shoulders: 'Shoulders',
+  wrists_elbows: 'Wrists / Elbows',
+  neck_upper_back: 'Neck / Upper Back',
+  hips_ankles: 'Hips / Ankles',
+  high_blood_pressure: 'High Blood Pressure',
+  asthma: 'Asthma / Breathing',
+  low_impact: 'Avoid High Impact',
+};
+
 export type FocusArea =
   | 'full_body'
   | 'chest'
@@ -43,7 +68,11 @@ export interface OnboardingDraft {
   // Step 5: Focus Areas (multi-select)
   focusAreas: FocusArea[];
 
-  // Step 6: Target & Milestones
+  // Step 6: Health & Joint Considerations (optional multi-select)
+  healthLimitations: HealthLimitation[];
+  healthNote: string;
+
+  // Step 7: Target & Milestones
   targetWeight: string; // in active unitSystem
   pace: PacePreset;
   trainingDaysPerWeek: number;
@@ -76,6 +105,8 @@ export interface UserProfile {
   activityLevel: ActivityLevel;
   goal: FitnessGoal;
   focusAreas: FocusArea[];
+  healthLimitations: HealthLimitation[];
+  healthNote: string;
   targetWeightKg: number;
   pace: PacePreset;
   trainingDaysPerWeek: number;
@@ -99,6 +130,8 @@ export const INITIAL_DRAFT: OnboardingDraft = {
   activityLevel: null,
   goal: null,
   focusAreas: [],
+  healthLimitations: [],
+  healthNote: '',
   targetWeight: '',
   pace: 'balanced',
   trainingDaysPerWeek: 4,
@@ -305,6 +338,9 @@ export function buildUserProfile(draft: OnboardingDraft): UserProfile {
     activityLevel,
     goal,
     focusAreas: draft.focusAreas.length > 0 ? draft.focusAreas : ['full_body'],
+    healthLimitations:
+      draft.healthLimitations.length > 0 ? draft.healthLimitations : ['none'],
+    healthNote: draft.healthNote.trim(),
     targetWeightKg: round1(targetWeightKg),
     pace: draft.pace,
     trainingDaysPerWeek: draft.trainingDaysPerWeek,

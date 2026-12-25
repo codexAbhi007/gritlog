@@ -1,0 +1,176 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useColorScheme } from 'react-native';
+
+export type AppearanceMode = 'system' | 'light' | 'dark';
+
+export interface AccentSwatch {
+  id: string;
+  name: string;
+  accent: string;
+  lip: string;
+  ink: string;
+  soft: string;
+}
+
+/**
+ * Curated 2-row horizontal swatch palette (Chalk & Iron Acid Volt is default).
+ * Every accent carries a hand-tuned darker bevel lip (for 3D buttons) and readable ink color.
+ */
+export const ACCENT_SWATCHES: AccentSwatch[] = [
+  // Row 1 (Cool → Greens/Blues/Purples)
+  { id: 'volt', name: 'Acid Volt', accent: '#C8F135', lip: '#8EAD1D', ink: '#0B0C0B', soft: 'rgba(200,241,53,0.14)' },
+  { id: 'emerald', name: 'Emerald', accent: '#34D399', lip: '#199668', ink: '#0B0C0B', soft: 'rgba(52,211,153,0.14)' },
+  { id: 'mint', name: 'Mint', accent: '#2DD4BF', lip: '#1A9889', ink: '#0B0C0B', soft: 'rgba(45,212,191,0.14)' },
+  { id: 'cyan', name: 'Cryo Cyan', accent: '#5CE1E6', lip: '#28A6AB', ink: '#0B0C0B', soft: 'rgba(92,225,230,0.14)' },
+  { id: 'sky', name: 'Sky', accent: '#38BDF8', lip: '#0E87BE', ink: '#0B0C0B', soft: 'rgba(56,189,248,0.14)' },
+  { id: 'blue', name: 'Electric Blue', accent: '#60A5FA', lip: '#2D6EC4', ink: '#0B0C0B', soft: 'rgba(96,165,250,0.14)' },
+  { id: 'cobalt', name: 'Cobalt', accent: '#3B82F6', lip: '#1D56B3', ink: '#FFFFFF', soft: 'rgba(59,130,246,0.16)' },
+  { id: 'indigo', name: 'Indigo', accent: '#818CF8', lip: '#4E58C2', ink: '#0B0C0B', soft: 'rgba(129,140,248,0.16)' },
+  { id: 'violet', name: 'Violet', accent: '#A78BFA', lip: '#7255C7', ink: '#0B0C0B', soft: 'rgba(167,139,250,0.16)' },
+  { id: 'orchid', name: 'Orchid', accent: '#E879F9', lip: '#AC42BA', ink: '#0B0C0B', soft: 'rgba(232,121,249,0.15)' },
+  // Row 2 (Warm → Ambers/Oranges/Reds/Neutrals)
+  { id: 'cream', name: 'Warm Sand', accent: '#FDE68A', lip: '#C5AD4B', ink: '#0B0C0B', soft: 'rgba(253,230,138,0.15)' },
+  { id: 'amber', name: 'Amber Oats', accent: '#F7B955', lip: '#BE8425', ink: '#0B0C0B', soft: 'rgba(247,185,85,0.14)' },
+  { id: 'orange', name: 'Solar Orange', accent: '#FB923C', lip: '#C25F14', ink: '#0B0C0B', soft: 'rgba(251,146,60,0.15)' },
+  { id: 'burn', name: 'Signal Burn', accent: '#FF5A36', lip: '#BD3B1E', ink: '#0B0C0B', soft: 'rgba(255,90,54,0.15)' },
+  { id: 'crimson', name: 'Crimson', accent: '#F43F5E', lip: '#B31C38', ink: '#FFFFFF', soft: 'rgba(244,63,94,0.16)' },
+  { id: 'rose', name: 'Coral Berry', accent: '#FF7A8A', lip: '#C44556', ink: '#0B0C0B', soft: 'rgba(255,122,138,0.15)' },
+  { id: 'pink', name: 'Blush', accent: '#F472B6', lip: '#BD3C80', ink: '#0B0C0B', soft: 'rgba(244,114,182,0.15)' },
+  { id: 'lime', name: 'Neon Lime', accent: '#A3E635', lip: '#6DA615', ink: '#0B0C0B', soft: 'rgba(163,230,53,0.15)' },
+  { id: 'sage', name: 'Titanium', accent: '#CBD5E1', lip: '#8998AA', ink: '#0B0C0B', soft: 'rgba(203,213,225,0.14)' },
+  { id: 'bone', name: 'Gym Chalk', accent: '#F3F1EA', lip: '#B9B5A9', ink: '#0B0C0B', soft: 'rgba(243,241,234,0.14)' },
+];
+
+const THEME_STORAGE_KEY = '@gritlog/v0/theme';
+
+export interface ThemePalette {
+  bgCanvas: string;
+  bgSurface: string;
+  bgElevated: string;
+  borderSubtle: string;
+  borderStrong: string;
+  inkPrimary: string;
+  inkSecondary: string;
+  inkMuted: string;
+  accent: string;
+  accentLip: string;
+  accentInk: string;
+  accentSoft: string;
+  isDark: boolean;
+}
+
+interface ThemeContextValue {
+  appearance: AppearanceMode;
+  accentId: string;
+  palette: ThemePalette;
+  setAppearance: (mode: AppearanceMode) => void;
+  setAccentId: (id: string) => void;
+}
+
+const DEFAULT_SWATCH = ACCENT_SWATCHES[0];
+
+const DARK_BASE = {
+  bgCanvas: '#0B0C0B',
+  bgSurface: '#141614',
+  bgElevated: '#1D201D',
+  borderSubtle: '#262A26',
+  borderStrong: '#393F39',
+  inkPrimary: '#F3F1EA',
+  inkSecondary: '#9FA49B',
+  inkMuted: '#666B63',
+  isDark: true,
+};
+
+const LIGHT_BASE = {
+  bgCanvas: '#F4F2EC',
+  bgSurface: '#FFFFFF',
+  bgElevated: '#EAE7DF',
+  borderSubtle: '#DDD9CE',
+  borderStrong: '#C5C0B2',
+  inkPrimary: '#111311',
+  inkSecondary: '#555952',
+  inkMuted: '#868A81',
+  isDark: false,
+};
+
+const ThemeContext = createContext<ThemeContextValue>({
+  appearance: 'dark',
+  accentId: DEFAULT_SWATCH.id,
+  palette: {
+    ...DARK_BASE,
+    accent: DEFAULT_SWATCH.accent,
+    accentLip: DEFAULT_SWATCH.lip,
+    accentInk: DEFAULT_SWATCH.ink,
+    accentSoft: DEFAULT_SWATCH.soft,
+  },
+  setAppearance: () => {},
+  setAccentId: () => {},
+});
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const osScheme = useColorScheme();
+  const [appearance, setAppearanceState] = useState<AppearanceMode>('dark');
+  const [accentId, setAccentIdState] = useState<string>('volt');
+
+  useEffect(() => {
+    void AsyncStorage.getItem(THEME_STORAGE_KEY).then((raw) => {
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw) as { appearance?: AppearanceMode; accentId?: string };
+        if (parsed.appearance === 'system' || parsed.appearance === 'light' || parsed.appearance === 'dark') {
+          setAppearanceState(parsed.appearance);
+        }
+        if (parsed.accentId && ACCENT_SWATCHES.some((s) => s.id === parsed.accentId)) {
+          setAccentIdState(parsed.accentId);
+        }
+      } catch {
+        // Ignore malformed preference
+      }
+    });
+  }, []);
+
+  const persist = (nextAppearance: AppearanceMode, nextAccentId: string) => {
+    void AsyncStorage.setItem(
+      THEME_STORAGE_KEY,
+      JSON.stringify({ appearance: nextAppearance, accentId: nextAccentId }),
+    );
+  };
+
+  const setAppearance = (mode: AppearanceMode) => {
+    setAppearanceState(mode);
+    persist(mode, accentId);
+  };
+
+  const setAccentId = (id: string) => {
+    setAccentIdState(id);
+    persist(appearance, id);
+  };
+
+  const value = useMemo<ThemeContextValue>(() => {
+    const resolvedDark = appearance === 'system' ? osScheme !== 'light' : appearance === 'dark';
+    const base = resolvedDark ? DARK_BASE : LIGHT_BASE;
+    const swatch = ACCENT_SWATCHES.find((s) => s.id === accentId) ?? DEFAULT_SWATCH;
+
+    return {
+      appearance,
+      accentId: swatch.id,
+      palette: {
+        ...base,
+        accent: swatch.accent,
+        accentLip: swatch.lip,
+        accentInk: swatch.ink,
+        accentSoft: swatch.soft,
+      },
+      setAppearance,
+      setAccentId,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appearance, accentId, osScheme]);
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+export function useTheme(): ThemeContextValue {
+  return useContext(ThemeContext);
+}

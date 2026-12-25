@@ -35,7 +35,9 @@ Harmonized specifically against `#0B0C0B` / `#141614`:
 | Hydration | `#6EA8FE` | Glacier Blue |
 | Volume / Strength | `#C8F135` | Volt |
 
-### Alternate Light Theme ("Paper & Chalk" — Planned Phase 2)
+### Alternate Light Theme ("Paper & Chalk" — Implemented via `ThemeContext`)
+
+Users can now customize both **Appearance** (`System` / `Light` / `Dark`) and **Accent Color** (20 curated swatches starting with default Acid Volt `#C8F135`) inside **Profile & Settings** — persisted locally in AsyncStorage. Each swatch carries a tuned darker 3D button bevel lip and WCAG-safe contrast ink.
 
 | Token | Hex | Role |
 | :--- | :--- | :--- |

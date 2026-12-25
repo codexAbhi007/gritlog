@@ -16,9 +16,12 @@ import {
   formatHeight,
   formatWeight,
   GOAL_LABELS,
+  HEALTH_LIMITATION_LABELS,
   type UserProfile,
 } from '../../domain/profile';
+import { useTheme } from '../../theme/ThemeContext';
 import { colors, fonts, radius, spacing } from '../../theme/tokens';
+import { ThemePickerSection } from '../settings/ThemePickerSection';
 
 function ComingSoonModule({
   icon: Icon,
@@ -119,24 +122,40 @@ export function ProfileTab({
   profile: UserProfile;
   onResetOnboarding: () => void;
 }) {
+  const { palette } = useTheme();
   const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ');
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={{ backgroundColor: palette.bgCanvas }}
+      contentContainerStyle={styles.scroll}
+      showsVerticalScrollIndicator={false}
+    >
       <Animated.View entering={FadeInDown.duration(340)} style={styles.profileHeader}>
-        <View style={styles.avatar}>
-          <User size={28} color={colors.accentVoltInk} strokeWidth={2.6} />
+        <View style={[styles.avatar, { backgroundColor: palette.accent }]}>
+          <User size={28} color={palette.accentInk} strokeWidth={2.6} />
         </View>
         <View style={styles.profileHeadCopy}>
-          <Text style={styles.profileName}>{fullName}</Text>
-          <Text style={styles.profileMeta}>
+          <Text style={[styles.profileName, { color: palette.inkPrimary }]}>{fullName}</Text>
+          <Text style={[styles.profileMeta, { color: palette.inkSecondary }]}>
             {profile.age} yrs · {GOAL_LABELS[profile.goal]}
           </Text>
         </View>
       </Animated.View>
 
-      <Animated.View entering={FadeInDown.delay(70).duration(340)} style={styles.infoCard}>
-        <Text style={styles.cardHeading}>LOCAL PROFILE SNAPSHOT</Text>
+      {/* Theme Customizer (Color Swatches + System / Light / Dark) */}
+      <ThemePickerSection />
+
+      <Animated.View
+        entering={FadeInDown.delay(70).duration(340)}
+        style={[
+          styles.infoCard,
+          { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+        ]}
+      >
+        <Text style={[styles.cardHeading, { color: palette.inkSecondary }]}>
+          LOCAL PROFILE SNAPSHOT
+        </Text>
         <InfoRow label="Units" value={profile.unitSystem.toUpperCase()} />
         <InfoRow label="Weight" value={formatWeight(profile.weightKg, profile.unitSystem)} />
         <InfoRow label="Target Weight" value={formatWeight(profile.targetWeightKg, profile.unitSystem)} />
@@ -159,6 +178,12 @@ export function ProfileTab({
             .map((a) => FOCUS_AREA_LABELS[a])
             .join(', ')}
         />
+        <InfoRow
+          label="Health / Limits"
+          value={(profile.healthLimitations ?? ['none'])
+            .map((h) => HEALTH_LIMITATION_LABELS[h])
+            .join(', ')}
+        />
         <InfoRow label="Rhythm" value={`${profile.trainingDaysPerWeek} days / week`} />
         <InfoRow
           label="Daily Target"
@@ -167,12 +192,20 @@ export function ProfileTab({
         />
       </Animated.View>
 
-      <Animated.View entering={FadeInDown.delay(130).duration(340)} style={styles.infoCard}>
+      <Animated.View
+        entering={FadeInDown.delay(130).duration(340)}
+        style={[
+          styles.infoCard,
+          { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+        ]}
+      >
         <View style={styles.rankInline}>
-          <Shield size={16} color={colors.accentVolt} strokeWidth={2.4} />
-          <Text style={styles.cardHeading}>RPG RANK &amp; CLOUD SYNC</Text>
+          <Shield size={16} color={palette.accent} strokeWidth={2.4} />
+          <Text style={[styles.cardHeading, { color: palette.inkSecondary }]}>
+            RPG RANK &amp; CLOUD SYNC
+          </Text>
         </View>
-        <Text style={styles.noteText}>
+        <Text style={[styles.noteText, { color: palette.inkSecondary }]}>
           Account sign-in, Vercel web progress dashboard, and the Iron → Titan RPG rank engine
           are architected in docs/ARCHITECTURE.md for upcoming releases.
         </Text>
@@ -182,17 +215,25 @@ export function ProfileTab({
         label="Reset & Replay Onboarding"
         variant="secondary"
         onPress={onResetOnboarding}
-        leftIcon={<RotateCcw size={16} color={colors.inkPrimary} strokeWidth={2.6} />}
+        leftIcon={<RotateCcw size={16} color={palette.inkPrimary} strokeWidth={2.6} />}
       />
     </ScrollView>
   );
 }
 
 function InfoRow({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+  const { palette } = useTheme();
   return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={[styles.infoValue, accent && { color: colors.accentVolt }]}>{value}</Text>
+    <View style={[styles.infoRow, { borderBottomColor: palette.borderSubtle }]}>
+      <Text style={[styles.infoLabel, { color: palette.inkSecondary }]}>{label}</Text>
+      <Text
+        style={[
+          styles.infoValue,
+          { color: accent ? palette.accent : palette.inkPrimary },
+        ]}
+      >
+        {value}
+      </Text>
     </View>
   );
 }

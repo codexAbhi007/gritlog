@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { useTheme } from '../theme/ThemeContext';
 import { colors, fonts, radius, springConfigs } from '../theme/tokens';
 
 export type Button3DVariant = 'primary' | 'secondary' | 'burn' | 'ghost';
@@ -66,8 +67,33 @@ export function Button3D({
   style,
   accessibilityLabel,
 }: Button3DProps) {
+  const { palette: theme } = useTheme();
   const pressed = useSharedValue(0);
-  const palette = VARIANT_STYLES[variant];
+  const dynamicVariantStyles: Record<
+    Button3DVariant,
+    { face: string; lip: string; border: string; text: string }
+  > = {
+    primary: {
+      face: theme.accent,
+      lip: theme.accentLip,
+      border: theme.accent,
+      text: theme.accentInk,
+    },
+    secondary: {
+      face: theme.bgElevated,
+      lip: theme.isDark ? colors.surfaceLip : theme.borderStrong,
+      border: theme.borderStrong,
+      text: theme.inkPrimary,
+    },
+    burn: VARIANT_STYLES.burn,
+    ghost: {
+      face: 'transparent',
+      lip: 'transparent',
+      border: 'transparent',
+      text: theme.inkSecondary,
+    },
+  };
+  const palette = dynamicVariantStyles[variant];
   const isGhost = variant === 'ghost';
   const isDisabled = disabled || loading;
 
@@ -120,7 +146,7 @@ export function Button3D({
           style={[
             styles.lipBase,
             {
-              backgroundColor: isDisabled ? colors.borderSubtle : palette.lip,
+              backgroundColor: isDisabled ? theme.borderSubtle : palette.lip,
             },
           ]}
         />
@@ -130,8 +156,8 @@ export function Button3D({
         style={[
           styles.face,
           {
-            backgroundColor: isDisabled && !isGhost ? colors.bgElevated : palette.face,
-            borderColor: isDisabled && !isGhost ? colors.borderSubtle : palette.border,
+            backgroundColor: isDisabled && !isGhost ? theme.bgElevated : palette.face,
+            borderColor: isDisabled && !isGhost ? theme.borderSubtle : palette.border,
             borderWidth: isGhost ? 0 : 1.5,
           },
           faceAnimatedStyle,
@@ -140,7 +166,7 @@ export function Button3D({
         {loading ? (
           <ActivityIndicator
             size="small"
-            color={variant === 'primary' || variant === 'burn' ? colors.accentVoltInk : colors.accentVolt}
+            color={variant === 'primary' || variant === 'burn' ? palette.text : theme.accent}
           />
         ) : (
           <View style={styles.contentRow}>
@@ -149,7 +175,7 @@ export function Button3D({
               style={[
                 styles.label,
                 {
-                  color: isDisabled && !isGhost ? colors.inkMuted : palette.text,
+                  color: isDisabled && !isGhost ? theme.inkMuted : palette.text,
                 },
               ]}
             >

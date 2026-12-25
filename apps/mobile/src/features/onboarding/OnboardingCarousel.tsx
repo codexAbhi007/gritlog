@@ -33,10 +33,11 @@ import { StepActivity } from './steps/StepActivity';
 import { StepBody } from './steps/StepBody';
 import { StepFocusAreas } from './steps/StepFocusAreas';
 import { StepGoals } from './steps/StepGoals';
+import { StepHealth } from './steps/StepHealth';
 import { StepIdentity } from './steps/StepIdentity';
 import { StepTargets } from './steps/StepTargets';
 
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 7;
 
 interface OnboardingCarouselProps {
   initialDraft: OnboardingDraft;
@@ -203,6 +204,9 @@ export function OnboardingCarousel({
                 <StepFocusAreas draft={draft} errors={errors} updateDraft={updateDraft} />
               )}
               {step === 5 && (
+                <StepHealth draft={draft} updateDraft={updateDraft} />
+              )}
+              {step === 6 && (
                 <StepTargets draft={draft} errors={errors} updateDraft={updateDraft} />
               )}
             </Animated.View>

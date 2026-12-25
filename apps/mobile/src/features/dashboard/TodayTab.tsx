@@ -26,6 +26,7 @@ import {
   getTodayScheduledSession,
   getWeeklyWorkoutStats,
 } from '../../storage/routineRepository';
+import { useTheme } from '../../theme/ThemeContext';
 import { colors, fonts, radius, spacing } from '../../theme/tokens';
 
 interface TodayTabProps {
@@ -48,6 +49,7 @@ export function TodayTab({
   onNavigateTab,
   onOpenFuel,
 }: TodayTabProps) {
+  const { palette } = useTheme();
   const [waterGlasses, setWaterGlasses] = useState(0);
   const [scheduled, setScheduled] = useState<{
     routine: Routine | null;
@@ -84,36 +86,78 @@ export function TodayTab({
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={{ backgroundColor: palette.bgCanvas }}
+      contentContainerStyle={styles.scroll}
+      showsVerticalScrollIndicator={false}
+    >
       {/* Greeting + Streak */}
       <Animated.View entering={FadeInDown.duration(320)} style={styles.headerRow}>
         <View style={styles.greetCol}>
-          <Text style={styles.greetSub}>{greeting.toUpperCase()}</Text>
-          <Text style={styles.greetTitle}>{profile.firstName}</Text>
+          <Text style={[styles.greetSub, { color: palette.inkSecondary }]}>
+            {greeting.toUpperCase()}
+          </Text>
+          <Text style={[styles.greetTitle, { color: palette.inkPrimary }]}>
+            {profile.firstName}
+          </Text>
         </View>
 
-        <View style={[styles.streakPill, stats.streakDays === 0 && styles.streakPillIdle]}>
+        <View
+          style={[
+            styles.streakPill,
+            stats.streakDays === 0 && {
+              backgroundColor: palette.bgSurface,
+              borderColor: palette.borderSubtle,
+            },
+          ]}
+        >
           <Flame
             size={15}
-            color={stats.streakDays > 0 ? colors.signalBurn : colors.inkMuted}
+            color={stats.streakDays > 0 ? colors.signalBurn : palette.inkMuted}
             strokeWidth={2.6}
             fill={stats.streakDays > 0 ? colors.signalBurnSoft : 'transparent'}
           />
-          <Text style={[styles.streakText, stats.streakDays === 0 && styles.streakTextIdle]}>
+          <Text
+            style={[
+              styles.streakText,
+              stats.streakDays === 0 && { color: palette.inkSecondary },
+            ]}
+          >
             {stats.streakDays === 1 ? '1 DAY' : `${stats.streakDays} DAYS`}
           </Text>
         </View>
       </Animated.View>
 
       {/* Week Strip (Honors Monday / Sunday choice) */}
-      <Animated.View entering={FadeInDown.delay(45).duration(320)} style={styles.weekCard}>
+      <Animated.View
+        entering={FadeInDown.delay(45).duration(320)}
+        style={[
+          styles.weekCard,
+          { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+        ]}
+      >
         <View style={styles.weekRow}>
           {weekLabels.map((lbl, idx) => {
             const isToday = idx === todayIdx;
             return (
-              <View key={`${lbl}-${idx}`} style={[styles.dayCell, isToday && styles.dayCellActive]}>
-                <Text style={[styles.dayLbl, isToday && styles.dayLblActive]}>{lbl}</Text>
-                <View style={[styles.dayDot, isToday && styles.dayDotActive]} />
+              <View
+                key={`${lbl}-${idx}`}
+                style={[styles.dayCell, isToday && { backgroundColor: palette.accent }]}
+              >
+                <Text
+                  style={[
+                    styles.dayLbl,
+                    { color: isToday ? palette.accentInk : palette.inkSecondary },
+                  ]}
+                >
+                  {lbl}
+                </Text>
+                <View
+                  style={[
+                    styles.dayDot,
+                    { backgroundColor: isToday ? palette.accentInk : palette.borderStrong },
+                  ]}
+                />
               </View>
             );
           })}
@@ -122,33 +166,52 @@ export function TodayTab({
 
       {/* Compact Stats Row */}
       <Animated.View entering={FadeInDown.delay(85).duration(320)} style={styles.statsRow}>
-        <Pressable onPress={() => onNavigateTab('workouts')} style={styles.statCard}>
-          <Text style={styles.statLabel}>THIS WEEK</Text>
-          <Text style={styles.statValue}>{stats.thisWeek}</Text>
-          <Text style={styles.statMeta}>{stats.allTime} total sessions</Text>
+        <Pressable
+          onPress={() => onNavigateTab('workouts')}
+          style={[
+            styles.statCard,
+            { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+          ]}
+        >
+          <Text style={[styles.statLabel, { color: palette.inkMuted }]}>THIS WEEK</Text>
+          <Text style={[styles.statValue, { color: palette.inkPrimary }]}>{stats.thisWeek}</Text>
+          <Text style={[styles.statMeta, { color: palette.inkSecondary }]}>
+            {stats.allTime} total sessions
+          </Text>
         </Pressable>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>BODY WEIGHT</Text>
-          <Text style={styles.statValue}>
+        <View
+          style={[
+            styles.statCard,
+            { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+          ]}
+        >
+          <Text style={[styles.statLabel, { color: palette.inkMuted }]}>BODY WEIGHT</Text>
+          <Text style={[styles.statValue, { color: palette.inkPrimary }]}>
             {formatWeight(profile.weightKg, profile.unitSystem)}
           </Text>
-          <Text style={styles.statMeta}>
+          <Text style={[styles.statMeta, { color: palette.inkSecondary }]}>
             Target {formatWeight(profile.targetWeightKg, profile.unitSystem)}
           </Text>
         </View>
       </Animated.View>
 
       {/* Today's Scheduled Routine Session Hero */}
-      <Animated.View entering={FadeInDown.delay(130).duration(320)} style={styles.heroCard}>
+      <Animated.View
+        entering={FadeInDown.delay(130).duration(320)}
+        style={[
+          styles.heroCard,
+          { backgroundColor: palette.bgSurface, borderColor: palette.borderStrong },
+        ]}
+      >
         <View style={styles.heroTopRow}>
-          <View style={styles.heroIconWrap}>
+          <View style={[styles.heroIconWrap, { backgroundColor: palette.accentSoft }]}>
             {scheduled.day ? (
-              <Dumbbell size={18} color={colors.accentVolt} strokeWidth={2.6} />
+              <Dumbbell size={18} color={palette.accent} strokeWidth={2.6} />
             ) : (
-              <Calendar size={18} color={colors.accentVolt} strokeWidth={2.5} />
+              <Calendar size={18} color={palette.accent} strokeWidth={2.5} />
             )}
           </View>
-          <Text style={styles.heroTag}>
+          <Text style={[styles.heroTag, { color: palette.accent }]}>
             {scheduled.weekday ? `${WEEKDAY_LABELS[scheduled.weekday].short} · ` : ''}
             {scheduled.routine ? scheduled.routine.name.toUpperCase() : 'NO ACTIVE ROUTINE'}
           </Text>
@@ -157,8 +220,10 @@ export function TodayTab({
         {scheduled.routine && scheduled.day ? (
           <>
             <View style={{ gap: 4 }}>
-              <Text style={styles.heroTitle}>{scheduled.day.title}</Text>
-              <Text style={styles.heroDesc}>
+              <Text style={[styles.heroTitle, { color: palette.inkPrimary }]}>
+                {scheduled.day.title}
+              </Text>
+              <Text style={[styles.heroDesc, { color: palette.inkSecondary }]}>
                 {scheduled.day.exercises.length} exercises · {countRoutineDaySets(scheduled.day)} sets
                 {scheduled.day.focusAreas ? ` · ${scheduled.day.focusAreas}` : ''}
               </Text>
@@ -170,8 +235,8 @@ export function TodayTab({
                 <Play
                   size={16}
                   strokeWidth={2.8}
-                  color={colors.accentVoltInk}
-                  fill={colors.accentVoltInk}
+                  color={palette.accentInk}
+                  fill={palette.accentInk}
                 />
               }
             />
@@ -179,8 +244,8 @@ export function TodayTab({
         ) : scheduled.routine ? (
           <>
             <View style={{ gap: 4 }}>
-              <Text style={styles.heroTitle}>Rest Day</Text>
-              <Text style={styles.heroDesc}>
+              <Text style={[styles.heroTitle, { color: palette.inkPrimary }]}>Rest Day</Text>
+              <Text style={[styles.heroDesc, { color: palette.inkSecondary }]}>
                 Recovery is part of your split. Start a freestyle session anytime.
               </Text>
             </View>
@@ -193,8 +258,10 @@ export function TodayTab({
         ) : (
           <>
             <View style={{ gap: 4 }}>
-              <Text style={styles.heroTitle}>Pick your split</Text>
-              <Text style={styles.heroDesc}>
+              <Text style={[styles.heroTitle, { color: palette.inkPrimary }]}>
+                Pick your split
+              </Text>
+              <Text style={[styles.heroDesc, { color: palette.inkSecondary }]}>
                 Activate a routine to see today&apos;s session here automatically.
               </Text>
             </View>

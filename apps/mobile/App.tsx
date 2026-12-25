@@ -36,11 +36,21 @@ import {
   loadProfile,
   saveProfile,
 } from './src/storage/localProfileStore';
+import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { colors, fonts } from './src/theme/tokens';
 
 type AppRoute = 'boot' | 'welcome' | 'onboarding' | 'calibration' | 'dashboard';
 
 export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
+  );
+}
+
+function AppContent() {
+  const { palette } = useTheme();
   const [fontsLoaded] = useFonts({
     SpaceGrotesk_600SemiBold,
     SpaceGrotesk_700Bold,
@@ -113,13 +123,13 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style={palette.isDark ? 'light' : 'dark'} />
       {route === 'boot' || !fontsLoaded ? (
-        <View style={styles.bootContainer}>
-          <GritSpinner size={96} />
+        <View style={[styles.bootContainer, { backgroundColor: palette.bgCanvas }]}>
+          <GritSpinner size={96} color={palette.accent} />
           <View style={styles.bootBrand}>
-            <Text style={styles.bootWordmark}>gritlog</Text>
-            <PulseBars />
+            <Text style={[styles.bootWordmark, { color: palette.inkPrimary }]}>gritlog</Text>
+            <PulseBars color={palette.accent} />
           </View>
         </View>
       ) : route === 'welcome' ? (

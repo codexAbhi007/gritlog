@@ -34,6 +34,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { UserProfile } from '../../domain/profile';
 import type { Routine, RoutineDay } from '../../domain/routine';
+import { useTheme } from '../../theme/ThemeContext';
 import { colors, fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
@@ -60,6 +61,7 @@ export function MainShell({
   profile: UserProfile;
   onResetOnboarding: () => void;
 }) {
+  const { palette } = useTheme();
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [moreOpen, setMoreOpen] = useState(false);
   const [overlayModal, setOverlayModal] = useState<'settings' | 'fuel' | 'stats' | null>(null);
@@ -98,9 +100,12 @@ export function MainShell({
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: palette.bgCanvas }]}
+      edges={['top', 'left', 'right']}
+    >
       {/* Persistent Top Branding Header */}
-      <View style={styles.topHeader}>
+      <View style={[styles.topHeader, { borderBottomColor: palette.borderSubtle }]}>
         <Pressable
           onPress={() => handleSwitch('today')}
           style={styles.brandRow}
@@ -113,16 +118,19 @@ export function MainShell({
             resizeMode="cover"
             accessibilityIgnoresInvertColors
           />
-          <Text style={styles.brandWordmark}>gritlog</Text>
+          <Text style={[styles.brandWordmark, { color: palette.inkPrimary }]}>gritlog</Text>
         </Pressable>
 
         <Pressable
           onPress={() => openOverlay('settings')}
-          style={styles.settingsBtn}
+          style={[
+            styles.settingsBtn,
+            { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Open settings"
         >
-          <Settings size={19} strokeWidth={2.3} color={colors.inkPrimary} />
+          <Settings size={19} strokeWidth={2.3} color={palette.inkPrimary} />
         </Pressable>
       </View>
 
@@ -159,7 +167,12 @@ export function MainShell({
 
       {/* Floating Pill Bottom Nav Bar */}
       <View style={[styles.navHost, { bottom: Math.max(14, insets.bottom + 8) }]}>
-        <View style={styles.navPill}>
+        <View
+          style={[
+            styles.navPill,
+            { backgroundColor: palette.bgSurface, borderColor: palette.borderStrong },
+          ]}
+        >
           {TABS.map((tab) => (
             <NavButton
               key={tab.key}
@@ -268,18 +281,27 @@ export function MainShell({
         transparent
         onRequestClose={() => setOverlayModal(null)}
       >
-        <View style={styles.fullModal}>
-          <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.sheetTitle}>
+        <View style={[styles.fullModal, { backgroundColor: palette.bgCanvas }]}>
+          <SafeAreaView
+            style={[styles.safeArea, { backgroundColor: palette.bgCanvas }]}
+            edges={['top', 'left', 'right', 'bottom']}
+          >
+            <View style={[styles.modalHeader, { borderBottomColor: palette.borderSubtle }]}>
+              <Text style={[styles.sheetTitle, { color: palette.inkPrimary }]}>
                 {overlayModal === 'settings'
                   ? 'Profile & Settings'
                   : overlayModal === 'fuel'
                     ? 'Fuel & Macros'
                     : 'Stats & Progress'}
               </Text>
-              <Pressable onPress={() => setOverlayModal(null)} style={styles.closeBtn}>
-                <X size={18} color={colors.inkSecondary} strokeWidth={2.5} />
+              <Pressable
+                onPress={() => setOverlayModal(null)}
+                style={[
+                  styles.closeBtn,
+                  { backgroundColor: palette.bgSurface, borderColor: palette.borderSubtle },
+                ]}
+              >
+                <X size={18} color={palette.inkSecondary} strokeWidth={2.5} />
               </Pressable>
             </View>
             {overlayModal === 'settings' && (
@@ -356,6 +378,7 @@ function NavButton({
   active: boolean;
   onPress: () => void;
 }) {
+  const { palette } = useTheme();
   const scale = useSharedValue(1);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -376,13 +399,26 @@ function NavButton({
       accessibilityLabel={label}
       style={styles.navBtn}
     >
-      <Animated.View style={[styles.navInner, active && styles.navInnerActive, animStyle]}>
+      <Animated.View
+        style={[
+          styles.navInner,
+          active && { backgroundColor: palette.accent },
+          animStyle,
+        ]}
+      >
         <Icon
           size={19}
           strokeWidth={active ? 2.6 : 2.1}
-          color={active ? colors.accentVoltInk : colors.inkSecondary}
+          color={active ? palette.accentInk : palette.inkSecondary}
         />
-        <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>
+        <Text
+          style={[
+            styles.navLabel,
+            { color: active ? palette.accentInk : palette.inkSecondary },
+          ]}
+        >
+          {label}
+        </Text>
       </Animated.View>
     </Pressable>
   );
