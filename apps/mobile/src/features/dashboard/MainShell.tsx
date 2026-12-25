@@ -237,7 +237,7 @@ export function MainShell({
             setZenSession((prev) => (prev ? { ...prev, paused: false } : prev));
             setZenVisible(true);
           }}
-          style={[styles.pausedBar, { bottom: Math.max(14, insets.bottom + 8) + 74 }]}
+          style={[styles.pausedBar, { bottom: Math.max(10, insets.bottom + 4) + 86 }]}
         >
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={styles.pausedTag}>SESSION PAUSED</Text>
@@ -252,8 +252,17 @@ export function MainShell({
         </Pressable>
       )}
 
-      {/* Floating Pill Bottom Nav Bar */}
-      <View style={[styles.navHost, { bottom: Math.max(14, insets.bottom + 8) }]}>
+      {/* Bottom Pill Nav Dock (never lets content bleed behind or beneath navbar) */}
+      <View
+        style={[
+          styles.navDock,
+          {
+            backgroundColor: palette.bgCanvas,
+            borderTopColor: palette.borderSubtle,
+            paddingBottom: Math.max(10, insets.bottom + 4),
+          },
+        ]}
+      >
         <View
           style={[
             styles.navPill,
@@ -668,10 +677,10 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     fontFamily: fonts.displayBold,
     fontSize: 12,
   },
-  navHost: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
+  navDock: {
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    borderTopWidth: 1,
     alignItems: 'center',
   },
   navPill: {

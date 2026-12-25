@@ -669,8 +669,8 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   scroll: {
     paddingHorizontal: spacing.lg,
     paddingTop: 6,
-    paddingBottom: 118,
-    gap: 14,
+    paddingBottom: 32,
+    gap: 12,
   },
   emptyCard: {
     marginTop: 12,
@@ -702,34 +702,33 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
     borderRadius: radius.lg,
-    padding: 18,
-    gap: 16,
+    padding: 16,
+    gap: 10,
   },
   cardActive: {
     borderColor: colors.accentVolt,
   },
   cardTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
   },
   cardTitleCol: {
     flex: 1,
-    gap: 5,
+    gap: 4,
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    flexWrap: 'wrap',
   },
   cardName: {
     flexShrink: 1,
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 21,
-    letterSpacing: -0.5,
+    fontSize: 17.5,
+    letterSpacing: -0.3,
   },
   activeBadge: {
     paddingHorizontal: 8,

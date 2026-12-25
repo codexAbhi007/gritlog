@@ -130,6 +130,28 @@ export interface ProgramRoutineLink {
  */
 export async function getProgramRoutineLinkMap(): Promise<Record<string, ProgramRoutineLink>> {
   const db = await getDatabase();
+  const now = new Date().toISOString();
+
+  // Backfill programs created before source='engine' was persisted explicitly
+  await db.runAsync(
+    `UPDATE programs SET source = 'engine'
+     WHERE source = 'custom'
+       AND description LIKE '%with joint-safe exercise selection.%'`,
+  );
+
+  // Soft-delete orphaned auto-generated phase routines left behind by older deleted engine programs
+  await db.runAsync(
+    `UPDATE routines SET deleted_at = ?, is_active = 0
+     WHERE deleted_at IS NULL
+       AND description LIKE '% wk phase · %'
+       AND id NOT IN (
+         SELECT pp.routine_id FROM program_phases pp
+         INNER JOIN programs p ON p.id = pp.program_id
+         WHERE pp.deleted_at IS NULL AND p.deleted_at IS NULL
+       )`,
+    [now],
+  );
+
   const rows = await db.getAllAsync<{
     routine_id: string;
     program_id: string;
@@ -187,6 +209,19 @@ export async function softDeleteProgram(programId: string): Promise<void> {
   const db = await getDatabase();
   const now = new Date().toISOString();
   await db.withTransactionAsync(async () => {
+    const prog = await db.getFirstAsync<{ source: string }>(
+      'SELECT source FROM programs WHERE id = ?',
+      [programId],
+    );
+    // Clean up auto-generated phase routines when deleting an engine program
+    // (never delete user-created custom or base routines)
+    if (prog?.source === 'engine') {
+      await db.runAsync(
+        `UPDATE routines SET is_active = 0, deleted_at = ?, updated_at = ?, sync_status = 'pending'
+         WHERE id IN (SELECT routine_id FROM program_phases WHERE program_id = ? AND deleted_at IS NULL)`,
+        [now, now, programId],
+      );
+    }
     await db.runAsync(
       "UPDATE programs SET is_active = 0, deleted_at = ?, updated_at = ?, sync_status = 'pending' WHERE id = ?",
       [now, now, programId],
@@ -201,6 +236,7 @@ export async function softDeleteProgram(programId: string): Promise<void> {
 export interface SaveCustomProgramInput {
   name: string;
   description?: string;
+  source?: 'engine' | 'custom';
   goal: FitnessGoal;
   experienceLevel: ExperienceLevel;
   equipmentAccess: EquipmentAccess;
@@ -238,12 +274,13 @@ export async function saveCustomProgram(input: SaveCustomProgramInput): Promise<
         id, name, description, is_active, source, goal, experience_level,
         equipment_access, days_per_week, start_local_date, total_weeks,
         version, sync_status, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, 'custom', ?, ?, ?, ?, ?, ?, 1, 'local_only', ?, ?, NULL)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'local_only', ?, ?, NULL)`,
       [
         id,
         input.name.trim(),
         input.description?.trim() || null,
         input.isActive ? 1 : 0,
+        input.source ?? 'custom',
         input.goal,
         input.experienceLevel,
         input.equipmentAccess,
@@ -469,6 +506,7 @@ export async function generateAndSaveProgram(
   return saveCustomProgram({
     name: blueprint.programName,
     description: blueprint.description,
+    source: 'engine',
     goal: input.goal,
     experienceLevel: input.experience,
     equipmentAccess: input.equipment,
