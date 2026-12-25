@@ -3,14 +3,14 @@
 > **All-in-one, local-first fitness operating system.** Gym tracking, nutrition, macros, and progress — engineered to feel razor-sharp, offline-first, and effortlessly fast on Android, with an optional companion web platform on Next.js.
 
 ## Status
-**v0.3.0 — Local-First Mobile App: Routines, Active Workouts & 897-Exercise DB**
-- Universal SQLite ↔ PostgreSQL schema & append-only migrations (`v1`–`v3`) documented in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
-- Official **gritlog** geometric brand mark, persistent top header + settings modal, and custom 3D intro/anatomy assets
+**v0.4.0 — Local-First Mobile App: Routines v4, Rest Timers, Supersets, Rep Ranges & Gym Guide**
+- Universal SQLite ↔ PostgreSQL schema & append-only migrations (`v1`–`v4`) documented in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
+- Official **gritlog** geometric dynamic-theme SVG brand mark, persistent top header + settings modal, 20 live accent swatches + `System`/`Light`/`Dark` theme, and custom 3D intro/anatomy assets
 - Android-first Expo SDK 58 app in [`apps/mobile`](./apps/mobile):
-  - Branded boot loader + 4-slide minimalist 3D feature intro (`Next` / `Skip`) + 6-step validated onboarding carousel (with studio 3D Focus Areas)
-  - **`Today`** live dashboard pulling today's scheduled session from the active routine, weekly/all-time stats, fuel macros & hydration
-  - **`Routines`** manager with Active toggle switch, compact 7-day strip, base templates (**6 Day PPL**, **Upper Lower Split**), day/set builder supporting all 897 + custom exercises, and weekly assignment
-  - **`Workouts`** history tab with search, session detail breakdown, and live **Active Workout Logger** (elapsed timer, planned sets pre-filled, **Weight / Pin #** toggle, tactile set check-offs, atomic SQLite saves)
+  - Branded boot loader + 4-slide minimalist 3D feature intro (`Next` / `Skip`) + 7-step validated onboarding carousel (with studio 3D Focus Areas + Health & Joint Limitations)
+  - **`Today`** live dashboard pulling today's scheduled session from the active routine, real streak counter (`0 DAYS` until a valid >= 1 set & >= 60s session exists), weekly/all-time stats, fuel macros & hydration
+  - **`Routines`** manager with Active toggle switch, built-in **Gym & Routine Guide** (`ⓘ`), compact 7-day strip, **6 base routine templates** toggle picker, **Universal Rest Timer** (OFF / 0s default, Between Sets & Between Exercises), per-exercise **Custom Rest** & **Note** pills, **`REPS` ↔ `REP RANGE`** toggle, **`Select Set Type` sheet** (with `?` tooltips & Remove Set), **`⋮` Exercise Options** (Move Up/Down, Replace, Superset pairing, Remove), KG/PIN toggle, smart forward cascade auto-fill, and weekly assignment
+  - **`Workouts`** history tab with search, session detail breakdown, and live **Active Workout Logger** (elapsed timer, planned sets/notes/supersets/rest hints pre-filled, **Weight / Pin #** toggle, tactile set check-offs, atomic SQLite saves)
   - **`Exercises`** offline library (897 seeded + custom Add/Edit, Start/Peak photos, pin-loaded config, all 9 tracking types)
   - **`More` (`⋯`)** sheet for Fuel, Stats, Profile/Settings, and roadmap slots
 - Next.js 16 web preview in [`apps/web`](./apps/web)
@@ -67,9 +67,9 @@ pnpm --dir apps/web dev
 ## Roadmap
 - [x] Foundation docs, design system, ADRs, Git setup, separate Expo & Next.js scaffolds
 - [x] Mobile: Branded logo/loaders + minimalist 3D feature intro + 6-step validated onboarding carousel (with Focus Areas)
-- [x] Universal SQLite ↔ Postgres schema & append-only migrations (`v1`, `v2`, `v3`) in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
+- [x] Universal SQLite ↔ Postgres schema & append-only migrations (`v1`, `v2`, `v3`, `v4`) in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
 - [x] Mobile: Offline **897-exercise** `Exercises` tab (search, muscle/pin filters, Start/Peak images, Add/Edit/Delete custom exercises, pin-loaded config, all 9 tracking types)
-- [x] Mobile: **Routines & Splits Manager** (Active toggle, base PPL / Upper-Lower templates, day/exercise/set builder, weekly schedule)
+- [x] Mobile: **Routines & Splits Manager** (Active toggle, 6 base templates picker, Universal/Custom Rest Timers, Supersets, Rep Ranges, `Select Set Type` & `⋮` sheets, Gym Guide)
 - [x] Mobile: **Active Workout Logger & Workouts History** (live timer, pre-filled sets, Weight/Pin # switch, SQLite session history, live `Today` dashboard card)
 - [ ] Mobile: Nutrition & hydration logger (meals, macros, quick-add)
 - [ ] Mobile: RPG & Rank engine (`IRON → BRONZE → SILVER → GOLD → OBSIDIAN → TITAN`)

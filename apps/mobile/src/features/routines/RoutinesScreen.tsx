@@ -3,8 +3,10 @@ import {
   Calendar,
   ChevronRight,
   Edit3,
+  Info,
   Layers,
   Plus,
+  Timer,
   Trash2,
   X,
 } from 'lucide-react-native';
@@ -26,6 +28,7 @@ import { GritSpinner } from '../../components/Loaders';
 import type { UnitSystem, WeekStart } from '../../domain/profile';
 import {
   countRoutineDaySets,
+  formatRestLabel,
   getWeekdayOrder,
   WEEKDAY_LABELS,
   type Routine,
@@ -42,6 +45,7 @@ import {
 } from '../../storage/routineRepository';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { GymGuideModal } from './GymGuideModal';
 import { RoutineEditorModal } from './RoutineEditorModal';
 
 interface RoutinesScreenProps {
@@ -67,6 +71,7 @@ export function RoutinesScreen({
   const [tplPickerOpen, setTplPickerOpen] = useState(false);
   const [tplSelected, setTplSelected] = useState<Record<string, boolean>>({});
   const [loadingTpls, setLoadingTpls] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const weekOrder = getWeekdayOrder(weekStartsOn);
 
@@ -150,20 +155,32 @@ export function RoutinesScreen({
 
   return (
     <View style={styles.root}>
-      {/* Clean Header — only + New */}
+      {/* Clean Header — Info guide + + New */}
       <View style={styles.header}>
         <Text style={styles.title}>Routines</Text>
-        <Pressable
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setEditing(null);
-            setEditorOpen(true);
-          }}
-          style={styles.newBtn}
-        >
-          <Plus size={15} color={colors.accentVoltInk} strokeWidth={3} />
-          <Text style={styles.newText}>New</Text>
-        </Pressable>
+        <View style={styles.headerRight}>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setGuideOpen(true);
+            }}
+            style={styles.infoBtn}
+            accessibilityLabel="Gym and routine guide"
+          >
+            <Info size={19} color={colors.accentVolt} strokeWidth={2.4} />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setEditing(null);
+              setEditorOpen(true);
+            }}
+            style={styles.newBtn}
+          >
+            <Plus size={15} color={colors.accentVoltInk} strokeWidth={3} />
+            <Text style={styles.newText}>New</Text>
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -388,6 +405,26 @@ export function RoutinesScreen({
 
             <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator={false}>
               {viewing && (
+                <View style={styles.restSummaryPill}>
+                  <Timer
+                    size={14}
+                    color={viewing.restEnabled ? colors.accentVolt : colors.inkMuted}
+                    strokeWidth={2.3}
+                  />
+                  <Text
+                    style={[
+                      styles.restSummaryText,
+                      viewing.restEnabled && { color: colors.accentVolt },
+                    ]}
+                  >
+                    {viewing.restEnabled
+                      ? `Rest Timer: ${formatRestLabel(viewing.restBetweenSetsSec)} sets · ${formatRestLabel(viewing.restBetweenExercisesSec)} exercises`
+                      : 'Universal Rest Timer: OFF (0s)'}
+                  </Text>
+                </View>
+              )}
+
+              {viewing && (
                 <View style={styles.schedSection}>
                   <Text style={styles.sectionTag}>WEEKLY SCHEDULE</Text>
                   <View style={styles.schedGrid}>
@@ -428,19 +465,33 @@ export function RoutinesScreen({
                 <View style={styles.schedSection}>
                   <Text style={styles.sectionTag}>DAYS</Text>
                   <View style={styles.daysList}>
-                    {viewing.days.map((day) => (
-                      <View key={day.id} style={styles.dayRow}>
-                        <View style={styles.dayInfo}>
-                          <Text style={styles.dayTitle}>{day.title}</Text>
-                          {day.focusAreas ? (
-                            <Text style={styles.dayFocus}>{day.focusAreas}</Text>
-                          ) : null}
+                    {viewing.days.map((day) => {
+                      const hasSupersets = day.exercises.some((ex) => Boolean(ex.supersetGroup));
+                      const hasCustomRest = day.exercises.some((ex) => ex.customRestSec !== null);
+                      return (
+                        <View key={day.id} style={styles.dayRow}>
+                          <View style={styles.dayInfo}>
+                            <Text style={styles.dayTitle}>{day.title}</Text>
+                            {day.focusAreas ? (
+                              <Text style={styles.dayFocus}>{day.focusAreas}</Text>
+                            ) : null}
+                            {(hasSupersets || hasCustomRest) && (
+                              <View style={styles.dayTagRow}>
+                                {hasSupersets && (
+                                  <Text style={styles.dayMiniTag}>SUPERSET</Text>
+                                )}
+                                {hasCustomRest && (
+                                  <Text style={styles.dayMiniTag}>CUSTOM REST</Text>
+                                )}
+                              </View>
+                            )}
+                          </View>
+                          <Text style={styles.dayMeta}>
+                            {day.exercises.length} ex · {countRoutineDaySets(day)} sets
+                          </Text>
                         </View>
-                        <Text style={styles.dayMeta}>
-                          {day.exercises.length} ex · {countRoutineDaySets(day)} sets
-                        </Text>
-                      </View>
-                    ))}
+                      );
+                    })}
                   </View>
                 </View>
               )}
@@ -485,6 +536,8 @@ export function RoutinesScreen({
         }}
         onSave={handleSave}
       />
+
+      <GymGuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
     </View>
   );
 }
@@ -507,6 +560,21 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: 12,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  infoBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     color: colors.inkPrimary,
@@ -824,6 +892,34 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     fontFamily: fonts.monoBold,
     fontSize: 11,
     fontVariant: ['tabular-nums'],
+  },
+  restSummaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    alignSelf: 'flex-start',
+  },
+  restSummaryText: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.monoBold,
+    fontSize: 10.5,
+  },
+  dayTagRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 2,
+  },
+  dayMiniTag: {
+    color: colors.accentVolt,
+    fontFamily: fonts.monoBold,
+    fontSize: 8.5,
+    letterSpacing: 0.6,
   },
   sheetFooter: {
     flexDirection: 'row',

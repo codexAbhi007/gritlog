@@ -171,4 +171,16 @@ export const MIGRATIONS: Migration[] = [
         ON exercise_logs (session_id, set_order);
     `,
   },
+  {
+    version: 4,
+    name: '0004_add_rest_timers_and_supersets',
+    sql: `
+      ALTER TABLE routines ADD COLUMN rest_enabled INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE routines ADD COLUMN rest_between_sets_sec INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE routines ADD COLUMN rest_between_exercises_sec INTEGER NOT NULL DEFAULT 0;
+
+      ALTER TABLE routine_exercises ADD COLUMN custom_rest_sec INTEGER;
+      ALTER TABLE routine_exercises ADD COLUMN superset_group TEXT;
+    `,
+  },
 ];

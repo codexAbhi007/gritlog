@@ -31,6 +31,9 @@ interface RoutineRow {
   name: string;
   description: string | null;
   is_active: number;
+  rest_enabled: number;
+  rest_between_sets_sec: number;
+  rest_between_exercises_sec: number;
   weekly_schedule_json: string;
   source: string;
   version: number;
@@ -53,6 +56,8 @@ interface RoutineExerciseRow {
   sort_order: number;
   sets_json: string;
   notes: string | null;
+  custom_rest_sec: number | null;
+  superset_group: string | null;
   ex_name: string;
   ex_muscle_group: string;
   ex_primary_muscles_json: string;
@@ -160,6 +165,7 @@ export async function listRoutines(): Promise<Routine[]> {
   const exRows = await db.getAllAsync<RoutineExerciseRow>(`
     SELECT
       re.id, re.routine_day_id, re.exercise_id, re.sort_order, re.sets_json, re.notes,
+      re.custom_rest_sec, re.superset_group,
       e.name AS ex_name, e.muscle_group AS ex_muscle_group,
       e.primary_muscles_json AS ex_primary_muscles_json,
       e.secondary_muscles_json AS ex_secondary_muscles_json,
@@ -187,6 +193,8 @@ export async function listRoutines(): Promise<Routine[]> {
       sortOrder: r.sort_order,
       sets: safeJson<PlannedSet[]>(r.sets_json, []),
       notes: r.notes,
+      customRestSec: r.custom_rest_sec ?? null,
+      supersetGroup: r.superset_group ?? null,
       exercise: mapJoinedExercise(r),
     };
     const arr = exByDay.get(r.routine_day_id) ?? [];
@@ -214,6 +222,9 @@ export async function listRoutines(): Promise<Routine[]> {
     name: r.name,
     description: r.description ?? '',
     isActive: r.is_active === 1,
+    restEnabled: r.rest_enabled === 1,
+    restBetweenSetsSec: r.rest_between_sets_sec ?? 0,
+    restBetweenExercisesSec: r.rest_between_exercises_sec ?? 0,
     weeklySchedule: safeJson<WeeklySchedule>(r.weekly_schedule_json, {}),
     source: r.source === 'template' ? 'template' : 'custom',
     days: daysByRoutine.get(r.id) ?? [],
@@ -228,6 +239,9 @@ export interface SaveRoutineInput {
   name: string;
   description?: string;
   isActive: boolean;
+  restEnabled?: boolean;
+  restBetweenSetsSec?: number;
+  restBetweenExercisesSec?: number;
   weeklySchedule: WeeklySchedule;
   days: {
     id: string;
@@ -238,6 +252,8 @@ export interface SaveRoutineInput {
       exerciseId: string;
       sets: PlannedSet[];
       notes?: string | null;
+      customRestSec?: number | null;
+      supersetGroup?: string | null;
     }[];
   }[];
   source?: 'template' | 'custom';
@@ -281,13 +297,18 @@ export async function saveRoutine(input: SaveRoutineInput): Promise<string> {
     if (existing) {
       await db.runAsync(
         `UPDATE routines SET
-          name = ?, description = ?, is_active = ?, weekly_schedule_json = ?,
+          name = ?, description = ?, is_active = ?,
+          rest_enabled = ?, rest_between_sets_sec = ?, rest_between_exercises_sec = ?,
+          weekly_schedule_json = ?,
           version = version + 1, sync_status = 'pending', updated_at = ?
          WHERE id = ?`,
         [
           input.name.trim(),
           input.description?.trim() || null,
           input.isActive ? 1 : 0,
+          input.restEnabled ? 1 : 0,
+          input.restBetweenSetsSec ?? 0,
+          input.restBetweenExercisesSec ?? 0,
           JSON.stringify(finalSchedule),
           now,
           routineId,
@@ -311,14 +332,19 @@ export async function saveRoutine(input: SaveRoutineInput): Promise<string> {
     } else {
       await db.runAsync(
         `INSERT INTO routines (
-          id, name, description, is_active, weekly_schedule_json,
+          id, name, description, is_active,
+          rest_enabled, rest_between_sets_sec, rest_between_exercises_sec,
+          weekly_schedule_json,
           source, version, sync_status, created_at, updated_at, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 1, 'local_only', ?, ?, NULL)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'local_only', ?, ?, NULL)`,
         [
           routineId,
           input.name.trim(),
           input.description?.trim() || null,
           input.isActive ? 1 : 0,
+          input.restEnabled ? 1 : 0,
+          input.restBetweenSetsSec ?? 0,
+          input.restBetweenExercisesSec ?? 0,
           JSON.stringify(finalSchedule),
           input.source ?? 'custom',
           now,
@@ -343,15 +369,28 @@ export async function saveRoutine(input: SaveRoutineInput): Promise<string> {
         const ex = day.exercises[i];
         const rexId = ex.id.startsWith('tmp_') ? createClientId('rex') : ex.id;
         await db.runAsync(
-          `INSERT INTO routine_exercises (id, routine_day_id, exercise_id, sort_order, sets_json, notes, deleted_at)
-           VALUES (?, ?, ?, ?, ?, ?, NULL)
+          `INSERT INTO routine_exercises (
+            id, routine_day_id, exercise_id, sort_order, sets_json, notes,
+            custom_rest_sec, superset_group, deleted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
            ON CONFLICT(id) DO UPDATE SET
              exercise_id = excluded.exercise_id,
              sort_order = excluded.sort_order,
              sets_json = excluded.sets_json,
              notes = excluded.notes,
+             custom_rest_sec = excluded.custom_rest_sec,
+             superset_group = excluded.superset_group,
              deleted_at = NULL`,
-          [rexId, day.id, ex.exerciseId, i, JSON.stringify(ex.sets), ex.notes ?? null],
+          [
+            rexId,
+            day.id,
+            ex.exerciseId,
+            i,
+            JSON.stringify(ex.sets),
+            ex.notes ?? null,
+            ex.customRestSec ?? null,
+            ex.supersetGroup ?? null,
+          ],
         );
       }
     }

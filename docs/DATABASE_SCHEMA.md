@@ -1,6 +1,6 @@
 # Gritlog — Universal Database Schema & Migrations
 
-> **Version:** `v3` (Exercise Catalog, Routines/Splits & Recorded Workout Sessions)
+> **Version:** `v4` (Exercise Catalog, Routines/Splits, Rest Timers, Supersets & Recorded Workout Sessions)
 > **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
 > **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
 > **Offline Seed:** `yuhonas/free-exercise-db` catalog (897 exercises) bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero API calls for catalog data**)
@@ -59,14 +59,16 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 
 ---
 
-## 4. Tables (Migrations `v1` → `v3`)
+## 4. Tables (Migrations `v1` → `v4`)
 
 1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
 2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
    - Added in `v2` (`0002_add_exercise_images`): **`images_json TEXT NOT NULL DEFAULT '[]'`** storing relative Start/Peak photo paths from `free-exercise-db`. Existing v1 databases auto-backfill on boot.
-3. **`routines`** *(added in `v3`)* — Named splits (e.g. `6 Day PPL`, `Upper Lower Split`, custom) with `is_active` toggle (single active weekly routine) and `weekly_schedule_json` mapping `mon..sun` → `routine_day_id | null`.
+3. **`routines`** *(added in `v3`, extended in `v4`)* — Named splits (e.g. `6 Day PPL`, `Upper Lower Split`, custom) with `is_active` toggle (single active weekly routine) and `weekly_schedule_json` mapping `mon..sun` → `routine_day_id | null`.
+   - Added in `v4` (`0004_add_rest_timers_and_supersets`): **`rest_enabled INTEGER NOT NULL DEFAULT 0`**, **`rest_between_sets_sec INTEGER NOT NULL DEFAULT 0`**, **`rest_between_exercises_sec INTEGER NOT NULL DEFAULT 0`** (universal rest timer initialized OFF / 0s).
 4. **`routine_days`** *(added in `v3`)* — Ordered training days within a routine (`title`, `focus_areas`, `sort_order`).
-5. **`routine_exercises`** *(added in `v3`)* — Exercises assigned to a day (`exercise_id` FK referencing any seeded or custom exercise, `sort_order`, `sets_json` with planned target load/pin #, reps, time, distance, and `setType: warmup | normal | drop | failure`).
+5. **`routine_exercises`** *(added in `v3`, extended in `v4`)* — Exercises assigned to a day (`exercise_id` FK referencing any seeded or custom exercise, `sort_order`, `sets_json` with planned target load/pin #, reps, optional **`targetRepsMax`** for Rep Ranges, time, distance, and `setType: warmup | normal | drop | failure`).
+   - Added in `v4` (`0004_add_rest_timers_and_supersets`): **`custom_rest_sec INTEGER`** (nullable per-exercise override; `NULL` inherits the routine's universal rest default) and **`superset_group TEXT`** (shared group ID pairing adjacent exercises into a superset).
 6. **`workout_sessions`** *(added in `v3`)* — Completed workout history records (`routine_id`, `routine_day_id`, `title`, `started_at_utc`, `finished_at_utc`, `duration_seconds`, `local_date`, `total_sets`, `completed_sets`, `total_volume_grams`, `notes`).
 7. **`exercise_logs`** — Append-only individual logged sets linked via `exercise_id` **and `session_id`** *(added in `v3` along with `set_type`, `set_order`, `completed`)*, storing `tracking_type` snapshot, `load_mode`, `weight_grams`, `pin_number`, `reps`, `duration_seconds`, `distance_meters`, `rpe`, `notes`, `performed_at_utc`, `local_date`, `deleted_at`, `sync_status`.
 

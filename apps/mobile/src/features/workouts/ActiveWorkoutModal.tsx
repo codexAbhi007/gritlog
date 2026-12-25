@@ -2,8 +2,10 @@ import * as Haptics from 'expo-haptics';
 import {
   Check,
   Clock,
+  Link2,
   Plus,
   Search,
+  Timer,
   Trash2,
   X,
 } from 'lucide-react-native';
@@ -26,6 +28,7 @@ import { Button3D } from '../../components/Button3D';
 import { createClientId, TRACKING_META_MAP, type Exercise, type LoadMode } from '../../domain/exercise';
 import type { UnitSystem } from '../../domain/profile';
 import {
+  formatRestLabel,
   formatTimer,
   getSetTypeStyle,
   SET_TYPES,
@@ -52,6 +55,13 @@ interface ActiveWorkoutModalProps {
   onFinished: () => void;
 }
 
+interface WorkoutBlockExtra {
+  notes?: string | null;
+  supersetGroup?: string | null;
+  restSec?: number | null;
+  targetRepsHints?: (string | undefined)[];
+}
+
 export function ActiveWorkoutModal({
   visible,
   routine,
@@ -65,7 +75,7 @@ export function ActiveWorkoutModal({
   const [title, setTitle] = useState('Workout Session');
   const [startedAtUtc, setStartedAtUtc] = useState('');
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [blocks, setBlocks] = useState<ActiveWorkoutExerciseDraft[]>([]);
+  const [blocks, setBlocks] = useState<(ActiveWorkoutExerciseDraft & WorkoutBlockExtra)[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -79,10 +89,17 @@ export function ActiveWorkoutModal({
     setTitle(day ? `${day.title}` : 'Freestyle Workout');
 
     if (day && day.exercises.length > 0) {
+      const defaultRest = routine?.restEnabled ? routine.restBetweenSetsSec : 0;
       setBlocks(
         day.exercises.map((item) => ({
           id: createClientId('wb'),
           exercise: item.exercise,
+          notes: item.notes,
+          supersetGroup: item.supersetGroup,
+          restSec: item.customRestSec !== null ? item.customRestSec : defaultRest,
+          targetRepsHints: item.sets.map((s) =>
+            s.targetRepsMax ? `${s.targetReps || '8'}-${s.targetRepsMax}` : undefined,
+          ),
           sets:
             item.sets.length > 0
               ? item.sets.map((s) => ({
@@ -112,7 +129,7 @@ export function ActiveWorkoutModal({
     } else {
       setBlocks([]);
     }
-  }, [visible, day]);
+  }, [visible, day, routine]);
 
   useEffect(() => {
     if (!visible) return;
@@ -315,12 +332,34 @@ export function ActiveWorkoutModal({
               blocks.map((block, bIdx) => {
                 const meta = TRACKING_META_MAP[block.exercise.trackingType];
                 const curMode = block.sets[0]?.loadMode ?? 'weight';
+                const isSuperset = Boolean(block.supersetGroup);
+                const hasRest = Boolean(block.restSec && block.restSec > 0);
                 return (
-                  <View key={block.id} style={styles.card}>
+                  <View key={block.id} style={[styles.card, isSuperset && styles.cardSuperset]}>
                     <View style={styles.cardHead}>
-                      <Text style={styles.exName} numberOfLines={1}>
-                        {block.exercise.name}
-                      </Text>
+                      <View style={styles.exTitleWrap}>
+                        <Text style={styles.exName} numberOfLines={1}>
+                          {block.exercise.name}
+                        </Text>
+                        {(isSuperset || hasRest) && (
+                          <View style={styles.metaPillRow}>
+                            {isSuperset && (
+                              <View style={styles.metaChip}>
+                                <Link2 size={10} color={colors.accentVolt} strokeWidth={2.5} />
+                                <Text style={styles.metaChipText}>SUPERSET</Text>
+                              </View>
+                            )}
+                            {hasRest && (
+                              <View style={styles.metaChip}>
+                                <Timer size={10} color={colors.inkSecondary} strokeWidth={2.5} />
+                                <Text style={[styles.metaChipText, { color: colors.inkSecondary }]}>
+                                  Rest {formatRestLabel(block.restSec)}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                        )}
+                      </View>
                       {meta.needsLoad && block.exercise.isPinLoaded && (
                         <Pressable
                           onPress={() => toggleBlockLoadMode(bIdx)}
@@ -338,6 +377,12 @@ export function ActiveWorkoutModal({
                         <Trash2 size={15} color={colors.inkMuted} />
                       </Pressable>
                     </View>
+
+                    {block.notes ? (
+                      <Text style={styles.exNote} numberOfLines={2}>
+                        {block.notes}
+                      </Text>
+                    ) : null}
 
                     <View style={styles.colHead}>
                       <Text style={[styles.colLbl, { width: 24 }]}>#</Text>
@@ -398,7 +443,7 @@ export function ActiveWorkoutModal({
                             onChangeText={(v) =>
                               patchSet(bIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
                             }
-                            placeholder="10"
+                            placeholder={block.targetRepsHints?.[sIdx] ?? '10'}
                             placeholderTextColor={colors.inkMuted}
                             keyboardType="number-pad"
                             style={[styles.input, s.completed && styles.inputDone]}
@@ -573,16 +618,46 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     padding: 14,
     gap: 9,
   },
+  cardSuperset: {
+    borderLeftWidth: 4,
+    borderLeftColor: colors.accentVolt,
+  },
   cardHead: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  exName: {
+  exTitleWrap: {
     flex: 1,
+    gap: 3,
+  },
+  exName: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
     fontSize: 16,
+  },
+  metaPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  metaChipText: {
+    color: colors.accentVolt,
+    fontFamily: fonts.monoBold,
+    fontSize: 9.5,
+    letterSpacing: 0.4,
+  },
+  exNote: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 12,
+    fontStyle: 'italic',
+    lineHeight: 16,
   },
   modeChip: {
     paddingHorizontal: 9,

@@ -77,6 +77,7 @@ export interface PlannedSet {
   targetLoad: string; // kg/lb OR pin slot string (kept editable in builder)
   targetLoadMode: LoadMode;
   targetReps: string;
+  targetRepsMax?: string; // optional upper bound for Rep Range (e.g. "8" to "10")
   targetTimeSec: string;
   targetDistanceM: string;
   setType: SetType;
@@ -89,6 +90,8 @@ export interface RoutineExerciseItem {
   sortOrder: number;
   sets: PlannedSet[];
   notes: string | null;
+  customRestSec: number | null; // null = inherit universal routine rest
+  supersetGroup: string | null; // shared ID links exercises into a superset
   exercise: Exercise;
 }
 
@@ -106,12 +109,23 @@ export interface Routine {
   name: string;
   description: string;
   isActive: boolean;
+  restEnabled: boolean;
+  restBetweenSetsSec: number;
+  restBetweenExercisesSec: number;
   weeklySchedule: WeeklySchedule;
   source: 'template' | 'custom';
   days: RoutineDay[];
   version: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export function formatRestLabel(seconds: number | null | undefined): string {
+  if (!seconds || seconds <= 0) return 'OFF';
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  if (m === 0) return `${s}s`;
+  return s === 0 ? `${m}:00` : `${m}:${String(s).padStart(2, '0')}`;
 }
 
 export interface WorkoutSessionSummary {

@@ -1,7 +1,7 @@
 # Gritlog — User Flows & Interaction Architecture
 
-> **Status:** v0.3.0 Implemented Flow (Intro → 6-Step Setup → Today + Workouts + Routines + Exercises + More)
-> **Note:** Active set-logging lives inside the dedicated **Active Workout Modal** (launched from `Today`, `Routines`, or `Workouts`). Completed sessions persist atomically to `workout_sessions` + `exercise_logs`.
+> **Status:** v0.4.0 Implemented Flow (Intro → 7-Step Setup → Today + Workouts + Routines + Exercises + More)
+> **Note:** Active set-logging lives inside the dedicated **Active Workout Modal** (launched from `Today`, `Routines`, or `Workouts`). Completed sessions persist atomically to `workout_sessions` + `exercise_logs`. Routines now include **Universal Rest Timers** (OFF / 0s default), **Custom Per-Exercise Rest & Notes**, **`REPS` ↔ `REP RANGE`**, **`Select Set Type` sheet**, **`⋮` Exercise Options** (Move, Replace, Superset, Remove), and a built-in **Gym & Routine Guide** (`ⓘ`).
 
 ---
 
