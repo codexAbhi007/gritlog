@@ -1,0 +1,18 @@
+{
+  "name": "gritlog",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first fitness operating system — Android-first Expo app & Next.js companion web platform.",
+  "scripts": {
+    "dev:mobile": "pnpm --dir apps/mobile start",
+    "android": "pnpm --dir apps/mobile android",
+    "dev:web": "pnpm --dir apps/web dev",
+    "build:web": "pnpm --dir apps/web build",
+    "typecheck:mobile": "pnpm --dir apps/mobile typecheck",
+    "typecheck:web": "pnpm --dir apps/web typecheck",
+    "typecheck": "pnpm run typecheck:mobile && pnpm run typecheck:web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
