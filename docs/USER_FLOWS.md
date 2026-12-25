@@ -1,7 +1,7 @@
 # Gritlog — User Flows & Interaction Architecture
 
-> **Status:** Planned Product Flow (v0.1.0)
-> **Note:** The current runnable code milestone intentionally renders minimal preview screens (`Hello Gritlog` on Android Expo, brand preview on Next.js web). The full multi-step onboarding carousel below is the locked blueprint for the next build milestone.
+> **Status:** v0.2.0 Implemented Flow (Intro → 6-Step Setup → Dashboard + Exercises Library)
+> **Note:** Active workout set-logging (`Log Set`) is intentionally decoupled from the **`Exercises`** library tab and will live inside the dedicated **Workouts** logger in the next milestone.
 
 ---
 
@@ -30,10 +30,10 @@ flowchart TD
     SignIn -.->|"Sync & Hydrate"| Home
     Check -->|"Yes (Returning User)"| Home
 
-    Home --> Train["Gym / Active Workout Logger"]
-    Home --> Fuel["Nutrition & Macro Logger"]
-    Home --> Progress["Progress, Trends & PRs"]
-    Home --> Settings["Settings / Export / Optional Cloud Sync"]
+    Home --> Exercises["Exercises Library (897 Offline + Custom + Pin-Loaded)"]
+    Home --> Fuel["Nutrition & Macro Logger (Upcoming)"]
+    Home --> Progress["Progress, Trends & RPG Ranks (Upcoming)"]
+    Home --> Settings["Profile, Settings & Reset Onboarding"]
 ```
 
 ---

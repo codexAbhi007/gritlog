@@ -80,4 +80,12 @@ export const MIGRATIONS: Migration[] = [
         ON exercise_logs (local_date);
     `,
   },
+  {
+    version: 2,
+    name: '0002_add_exercise_images',
+    sql: `
+      ALTER TABLE exercises
+      ADD COLUMN images_json TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];

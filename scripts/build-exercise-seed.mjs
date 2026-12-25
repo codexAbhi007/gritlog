@@ -75,6 +75,7 @@ const seed = raw.map((ex) => ({
   category: ex.category ?? null,
   trackingType: inferTrackingType(ex),
   isPinLoaded: inferPinLoaded(ex),
+  images: Array.isArray(ex.images) ? ex.images : [],
   instructions: Array.isArray(ex.instructions) ? ex.instructions : [],
 }));
 

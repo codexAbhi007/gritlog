@@ -1,9 +1,10 @@
 # Gritlog — Universal Database Schema & Migrations
 
-> **Version:** `v1` (Exercise Catalog & Offline Logging)
+> **Version:** `v2` (Exercise Catalog with Image Paths & Universal Log Schema)
 > **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
 > **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
-> **Offline Seed:** `yuhonas/free-exercise-db` bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero network calls required**)
+> **Offline Seed:** `yuhonas/free-exercise-db` catalog (897 exercises) bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero API calls for catalog data**)
+> **Exercise Photos:** Relative paths stored in `images_json` (e.g. `["3_4_Sit-Up/0.jpg", "3_4_Sit-Up/1.jpg"]`) and loaded lazily with OS caching from `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/<path>` (keeps ~95.7 MB of raw JPEGs out of the Android APK, with graceful offline fallback).
 
 ---
 
@@ -58,11 +59,12 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 
 ---
 
-## 4. Tables (Migration `v1`)
+## 4. Tables (Migrations `v1` & `v2`)
 
 1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
 2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
-3. **`exercise_logs`** — Append-only individual logged sets linked via `exercise_id`, storing `tracking_type` snapshot, `load_mode`, `weight_grams`, `pin_number`, `reps`, `duration_seconds`, `distance_meters`, `rpe`, `notes`, `performed_at_utc`, `local_date`, `deleted_at`, `sync_status`.
+   - Added in `v2` (`0002_add_exercise_images`): **`images_json TEXT NOT NULL DEFAULT '[]'`** storing relative Start/Peak photo paths from `free-exercise-db`. Existing v1 databases auto-backfill on boot.
+3. **`exercise_logs`** — Append-only individual logged sets linked via `exercise_id` (schema & repository ready for the upcoming Workout Logger screen; **not** surfaced in the `Exercises` library UI yet). Stores `tracking_type` snapshot, `load_mode`, `weight_grams`, `pin_number`, `reps`, `duration_seconds`, `distance_meters`, `rpe`, `notes`, `performed_at_utc`, `local_date`, `deleted_at`, `sync_status`.
 
 Indexed columns:
 - `idx_exercises_name` (`exercises(name)`)

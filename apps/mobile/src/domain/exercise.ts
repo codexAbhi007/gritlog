@@ -85,6 +85,7 @@ export interface Exercise {
   isPinLoaded: boolean;
   machineBrand: string | null;
   defaultLoadMode: LoadMode;
+  images: string[];
   instructions: string[];
   formNotes: string | null;
   source: ExerciseSource;
@@ -186,4 +187,16 @@ export function createClientId(prefix: string): string {
 export function capitalizeWords(value: string | null): string {
   if (!value) return '';
   return value.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Base URL for yuhonas/free-exercise-db images (loaded lazily & cached by the OS image cache).
+ * Keeping ~95 MB of raw JPEGs out of the APK preserves lightweight startup & offline SQLite catalog speed.
+ */
+export const EXERCISE_IMAGE_BASE_URL =
+  'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises';
+
+export function getExerciseImageUrl(relativePath: string): string {
+  if (/^https?:\/\//i.test(relativePath)) return relativePath;
+  return `${EXERCISE_IMAGE_BASE_URL}/${relativePath.replace(/^\/+/, '')}`;
 }

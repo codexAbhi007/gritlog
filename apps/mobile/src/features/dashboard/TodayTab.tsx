@@ -19,7 +19,7 @@ import { colors, fonts, radius, spacing } from '../../theme/tokens';
 
 interface TodayTabProps {
   profile: UserProfile;
-  onNavigateTab: (tab: 'train' | 'fuel' | 'progress' | 'profile') => void;
+  onNavigateTab: (tab: 'exercises' | 'fuel' | 'progress' | 'profile') => void;
 }
 
 const MONDAY_WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -99,13 +99,13 @@ export function TodayTab({ profile, onNavigateTab }: TodayTabProps) {
 
         <Text style={styles.heroTitle}>Ready to train?</Text>
         <Text style={styles.heroDesc}>
-          Target rhythm: {profile.trainingDaysPerWeek} days / week. Active workout logger ships in
-          the next milestone.
+          Target rhythm: {profile.trainingDaysPerWeek} days / week. Browse all 897 exercises or add
+          custom pin-loaded machines.
         </Text>
 
         <Button3D
-          label="Start Workout"
-          onPress={() => onNavigateTab('train')}
+          label="Open Exercises"
+          onPress={() => onNavigateTab('exercises')}
           leftIcon={<Play size={16} strokeWidth={2.8} color={colors.accentVoltInk} fill={colors.accentVoltInk} />}
         />
       </Animated.View>

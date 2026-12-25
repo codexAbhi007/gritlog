@@ -21,11 +21,11 @@ import { ExercisesScreen } from '../exercises/ExercisesScreen';
 import { FuelTab, ProfileTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
 
-type TabKey = 'today' | 'train' | 'fuel' | 'progress' | 'profile';
+type TabKey = 'today' | 'exercises' | 'fuel' | 'progress' | 'profile';
 
 const TABS: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'today', label: 'Today', icon: Home },
-  { key: 'train', label: 'Train', icon: Dumbbell },
+  { key: 'exercises', label: 'Exercises', icon: Dumbbell },
   { key: 'fuel', label: 'Fuel', icon: Utensils },
   { key: 'progress', label: 'Stats', icon: TrendingUp },
   { key: 'profile', label: 'You', icon: User },
@@ -53,7 +53,7 @@ export function MainShell({
         {activeTab === 'today' && (
           <TodayTab profile={profile} onNavigateTab={handleSwitch} />
         )}
-        {activeTab === 'train' && <ExercisesScreen units={profile.unitSystem} />}
+        {activeTab === 'exercises' && <ExercisesScreen units={profile.unitSystem} />}
         {activeTab === 'fuel' && <FuelTab />}
         {activeTab === 'progress' && <ProgressTab />}
         {activeTab === 'profile' && (

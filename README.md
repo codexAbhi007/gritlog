@@ -3,11 +3,14 @@
 > **All-in-one, local-first fitness operating system.** Gym tracking, nutrition, macros, and progress — engineered to feel razor-sharp, offline-first, and effortlessly fast on Android, with an optional companion web platform on Next.js.
 
 ## Status
-**v0.1.0 — Foundation & Architecture Blueprint**
-- Complete system design, UX flows, design system, and infra docs in [`docs/`](./docs/)
-- **No database schema yet** (universal modeling principles are documented first; concrete schemas come in a dedicated milestone)
-- Initial Android-first Expo React Native app preview (`"Hello Gritlog"`) in [`apps/mobile`](./apps/mobile)
-- Initial Next.js (latest) web preview in [`apps/web`](./apps/web)
+**v0.2.0 — Local-First Mobile Foundation + Offline 897-Exercise DB**
+- Complete system design, UX flows, design system, ADRs, and universal SQLite ↔ Postgres schema docs in [`docs/`](./docs/)
+- Official **gritlog** geometric brand mark & custom 3D intro/anatomy assets
+- Android-first Expo SDK 58 app in [`apps/mobile`](./apps/mobile):
+  - Branded boot loader + 4-slide minimalist 3D feature intro carousel (`Next` / `Skip`)
+  - 6-step validated onboarding carousel (Identity → Body & Units → Activity → Goals → Focus Areas with studio 3D anatomy renders → Target & Milestones)
+  - Universal `expo-sqlite` DB (`v2` migrations) seeded offline with **897 exercises**, pin-loaded machine support, all 9 tracking types, Start/Peak photos, search/filter library, and custom Add/Edit CRUD inside the **`Exercises`** tab
+- Next.js 16 web preview in [`apps/web`](./apps/web)
 
 ---
 
@@ -60,9 +63,11 @@ pnpm --dir apps/web dev
 
 ## Roadmap
 - [x] Foundation docs, design system, ADRs, Git setup, separate Expo & Next.js scaffolds
-- [ ] Mobile: Welcome screen + multi-step onboarding carousel (Steps 1–6) with weighted spring animations & haptics
-- [ ] Formal local data schema design & offline storage adapter (SQLite + KV)
-- [ ] Mobile: Gym workout logger (templates, active session, rest timer, PR engine)
+- [x] Mobile: Branded logo/loaders + minimalist 3D feature intro + 6-step validated onboarding carousel (with Focus Areas)
+- [x] Universal SQLite ↔ Postgres schema & append-only migrations (`v1`, `v2`) in [`docs/DATABASE_SCHEMA.md`](./docs/DATABASE_SCHEMA.md)
+- [x] Mobile: Offline **897-exercise** `Exercises` tab (search, muscle/pin filters, Start/Peak images, Add/Edit/Delete custom exercises, pin-loaded config, all 9 tracking types)
+- [ ] Mobile: Dedicated Workout Logger (templates, active session, rest timer, PR engine, Weight/Pin set logging)
 - [ ] Mobile: Nutrition & hydration logger (meals, macros, quick-add)
+- [ ] Mobile: RPG & Rank engine (`IRON → BRONZE → SILVER → GOLD → OBSIDIAN → TITAN`)
 - [ ] Mobile: JSON export/import backup
 - [ ] Optional auth + cloud sync engine + Vercel web progress dashboard

@@ -26,6 +26,7 @@ interface ExerciseRow {
   is_pin_loaded: number;
   machine_brand: string | null;
   default_load_mode: string;
+  images_json: string;
   instructions_json: string;
   form_notes: string | null;
   source: string;
@@ -81,6 +82,7 @@ function mapExerciseRow(r: ExerciseRow): Exercise {
     isPinLoaded: r.is_pin_loaded === 1,
     machineBrand: r.machine_brand,
     defaultLoadMode: (r.default_load_mode === 'pin' ? 'pin' : 'weight') as LoadMode,
+    images: safeJsonArray(r.images_json ?? '[]'),
     instructions: safeJsonArray(r.instructions_json),
     formNotes: r.form_notes,
     source: r.source === 'seed' ? 'seed' : 'custom',
@@ -211,9 +213,9 @@ export async function createExercise(input: ExerciseInput): Promise<Exercise> {
       id, name, muscle_group, primary_muscles_json, secondary_muscles_json,
       equipment, level, force, mechanic, category,
       tracking_type, is_pin_loaded, machine_brand, default_load_mode,
-      instructions_json, form_notes, source, version, sync_status,
+      images_json, instructions_json, form_notes, source, version, sync_status,
       created_at, updated_at, deleted_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
     [
       id,
       input.name.trim(),
@@ -229,6 +231,7 @@ export async function createExercise(input: ExerciseInput): Promise<Exercise> {
       isPin,
       brand,
       loadMode,
+      JSON.stringify([]),
       JSON.stringify([]),
       notes,
       'custom',

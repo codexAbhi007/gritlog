@@ -1,8 +1,8 @@
 # Gritlog — System Design & Architecture
 
-> **Status:** Foundation / Architecture Blueprint (v0.1.0)
-> **Scope:** Android-first local-first mobile app (React Native + Expo) & companion web platform (Next.js App Router, future Vercel deployment)
-> **Explicit Constraint:** No concrete database schema (SQL DDL, Prisma, Drizzle, or migration files) is defined at this stage. This document establishes the **architectural principles, boundaries, sync contracts, and universal data modeling rules** that the future schema will obey.
+> **Status:** Active Development (v0.2.0)
+> **Scope:** Android-first local-first mobile app (React Native + Expo SDK 58) & companion web platform (Next.js 16 App Router, future Vercel deployment)
+> **Database Schema:** Universal SQLite ↔ PostgreSQL schema & migrations (`v1`, `v2`) for exercises and logs are documented in [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
 
 ---
 

@@ -1,15 +1,17 @@
-import * as Haptics from 'expo-haptics';
 import {
   Activity,
+  Dumbbell,
   Edit3,
-  Plus,
+  ImageOff,
   SlidersHorizontal,
   Trash2,
   Wrench,
   X,
 } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
 import {
   Alert,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -18,38 +20,27 @@ import {
   View,
 } from 'react-native';
 
-import { Button3D } from '../../components/Button3D';
 import {
   capitalizeWords,
-  formatLogSummary,
+  getExerciseImageUrl,
   MUSCLE_GROUP_LABELS,
   TRACKING_META_MAP,
   type Exercise,
-  type ExerciseLog,
 } from '../../domain/exercise';
-import type { UnitSystem } from '../../domain/profile';
 import { colors, fonts, radius, spacing } from '../../theme/tokens';
 
 interface ExerciseDetailModalProps {
   exercise: Exercise | null;
-  logs: ExerciseLog[];
-  units: UnitSystem;
   onClose: () => void;
   onEdit: (exercise: Exercise) => void;
   onDelete: (exercise: Exercise) => void;
-  onLogPress: (exercise: Exercise) => void;
-  onDeleteLog: (logId: string) => void;
 }
 
 export function ExerciseDetailModal({
   exercise,
-  logs,
-  units,
   onClose,
   onEdit,
   onDelete,
-  onLogPress,
-  onDeleteLog,
 }: ExerciseDetailModalProps) {
   if (!exercise) return null;
 
@@ -58,7 +49,7 @@ export function ExerciseDetailModal({
   const confirmDelete = () => {
     Alert.alert(
       'Delete Exercise',
-      `Remove "${exercise.name}" from your library? Past logs stay safe.`,
+      `Remove "${exercise.name}" from your library?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -115,6 +106,24 @@ export function ExerciseDetailModal({
               </Text>
             </View>
 
+            {/* Start / Peak Motion Images */}
+            {exercise.images.length > 0 ? (
+              <View style={styles.imagePair}>
+                {exercise.images.slice(0, 2).map((relPath, idx) => (
+                  <ExercisePhotoCard
+                    key={`${exercise.id}-${relPath}`}
+                    uri={getExerciseImageUrl(relPath)}
+                    caption={idx === 0 ? '1. Start Position' : '2. Peak Contraction'}
+                  />
+                ))}
+              </View>
+            ) : (
+              <View style={styles.noImageCard}>
+                <Dumbbell size={22} color={colors.inkMuted} strokeWidth={2.2} />
+                <Text style={styles.noImageText}>Custom exercise · No reference photos</Text>
+              </View>
+            )}
+
             {/* Metadata Cards */}
             <View style={styles.metaGrid}>
               <View style={styles.metaCard}>
@@ -151,43 +160,6 @@ export function ExerciseDetailModal({
               </View>
             )}
 
-            {/* Recent Logs */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTag}>RECENT LOGS ({logs.length})</Text>
-              {logs.length === 0 ? (
-                <View style={styles.emptyLogBox}>
-                  <Text style={styles.emptyLogText}>
-                    No sets logged yet. Tap Log Set below to record your first offline entry.
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.logList}>
-                  {logs.map((log) => (
-                    <View key={log.id} style={styles.logRow}>
-                      <View style={styles.logCopy}>
-                        <Text style={styles.logSummary}>{formatLogSummary(log, units)}</Text>
-                        <Text style={styles.logMeta}>
-                          {log.localDate}
-                          {log.rpe !== null ? ` · RPE ${log.rpe}` : ''}
-                          {log.notes ? ` · ${log.notes}` : ''}
-                        </Text>
-                      </View>
-                      <Pressable
-                        onPress={() => {
-                          void Haptics.selectionAsync();
-                          onDeleteLog(log.id);
-                        }}
-                        style={styles.logDel}
-                        accessibilityLabel="Delete log"
-                      >
-                        <Trash2 size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                      </Pressable>
-                    </View>
-                  ))}
-                </View>
-              )}
-            </View>
-
             {/* Execution Instructions */}
             {exercise.instructions.length > 0 && (
               <View style={styles.section}>
@@ -205,17 +177,38 @@ export function ExerciseDetailModal({
               </View>
             )}
           </ScrollView>
-
-          <View style={styles.footer}>
-            <Button3D
-              label="Log Set"
-              onPress={() => onLogPress(exercise)}
-              leftIcon={<Plus size={18} strokeWidth={2.8} color={colors.accentVoltInk} />}
-            />
-          </View>
         </View>
       </View>
     </Modal>
+  );
+}
+
+function ExercisePhotoCard({ uri, caption }: { uri: string; caption: string }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+
+  return (
+    <View style={styles.photoCard}>
+      {failed ? (
+        <View style={styles.photoFallback}>
+          <ImageOff size={20} color={colors.inkMuted} strokeWidth={2} />
+          <Text style={styles.photoFallbackText}>Offline</Text>
+        </View>
+      ) : (
+        <Image
+          source={{ uri, cache: 'force-cache' }}
+          style={styles.photo}
+          resizeMode="cover"
+          onError={() => setFailed(true)}
+        />
+      )}
+      <View style={styles.photoCaption}>
+        <Text style={styles.photoCaptionText}>{caption}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -318,7 +311,7 @@ const styles = StyleSheet.create({
   scroll: {
     padding: spacing.lg,
     gap: 16,
-    paddingBottom: 28,
+    paddingBottom: 36,
   },
   badgeRow: {
     flexDirection: 'row',
@@ -368,6 +361,63 @@ const styles = StyleSheet.create({
     color: colors.inkPrimary,
     fontFamily: fonts.bodyBold,
   },
+  imagePair: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  photoCard: {
+    flex: 1,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgSurface,
+    overflow: 'hidden',
+  },
+  photo: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    backgroundColor: colors.bgElevated,
+  },
+  photoFallback: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    backgroundColor: colors.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  photoFallbackText: {
+    color: colors.inkMuted,
+    fontFamily: fonts.monoMedium,
+    fontSize: 10.5,
+  },
+  photoCaption: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
+  },
+  photoCaptionText: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.monoMedium,
+    fontSize: 10,
+  },
+  noImageCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    paddingVertical: 18,
+  },
+  noImageText: {
+    color: colors.inkMuted,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 12.5,
+  },
   metaGrid: {
     flexDirection: 'row',
     gap: 10,
@@ -416,50 +466,6 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 19,
   },
-  emptyLogBox: {
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.md,
-    padding: 14,
-  },
-  emptyLogText: {
-    color: colors.inkMuted,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  logList: {
-    gap: 8,
-  },
-  logRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.md,
-    padding: 12,
-    gap: 10,
-  },
-  logCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  logSummary: {
-    color: colors.accentVolt,
-    fontFamily: fonts.monoBold,
-    fontSize: 14,
-    fontVariant: ['tabular-nums'],
-  },
-  logMeta: {
-    color: colors.inkSecondary,
-    fontFamily: fonts.monoMedium,
-    fontSize: 11,
-  },
-  logDel: {
-    padding: 6,
-  },
   instrList: {
     gap: 10,
   },
@@ -490,11 +496,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyRegular,
     fontSize: 13.5,
     lineHeight: 20,
-  },
-  footer: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 14,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle,
   },
 });

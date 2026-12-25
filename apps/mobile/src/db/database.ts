@@ -15,6 +15,7 @@ interface SeedExercise {
   category: string | null;
   trackingType: string;
   isPinLoaded: boolean;
+  images: string[];
   instructions: string[];
 }
 
@@ -75,10 +76,33 @@ async function seedOfflineExercisesIfNeeded(db: SQLite.SQLiteDatabase): Promise<
   const row = await db.getFirstAsync<{ cnt: number }>(
     "SELECT COUNT(*) as cnt FROM exercises WHERE source = 'seed'",
   );
-  if (row && row.cnt > 0) return;
-
-  // Bundled offline JSON from yuhonas/free-exercise-db (zero API calls)
   const seedList = require('../../assets/data/exercises.seed.json') as SeedExercise[];
+
+  // Backfill image paths on existing v1 seeded databases (safe idempotent upgrade for v2)
+  if (row && row.cnt > 0) {
+    const missing = await db.getFirstAsync<{ cnt: number }>(
+      "SELECT COUNT(*) as cnt FROM exercises WHERE source = 'seed' AND (images_json IS NULL OR images_json = '[]')",
+    );
+    if (missing && missing.cnt > 0) {
+      await db.withTransactionAsync(async () => {
+        const stmt = await db.prepareAsync(
+          'UPDATE exercises SET images_json = ? WHERE id = ?',
+        );
+        try {
+          for (const ex of seedList) {
+            if (ex.images && ex.images.length > 0) {
+              await stmt.executeAsync([JSON.stringify(ex.images), ex.id]);
+            }
+          }
+        } finally {
+          await stmt.finalizeAsync();
+        }
+      });
+    }
+    return;
+  }
+
+  // Bundled offline JSON from yuhonas/free-exercise-db (zero API calls for catalog data)
   const now = new Date().toISOString();
 
   await db.withTransactionAsync(async () => {
@@ -87,9 +111,9 @@ async function seedOfflineExercisesIfNeeded(db: SQLite.SQLiteDatabase): Promise<
         id, name, muscle_group, primary_muscles_json, secondary_muscles_json,
         equipment, level, force, mechanic, category,
         tracking_type, is_pin_loaded, machine_brand, default_load_mode,
-        instructions_json, form_notes, source, version, sync_status,
+        images_json, instructions_json, form_notes, source, version, sync_status,
         created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     try {
@@ -109,6 +133,7 @@ async function seedOfflineExercisesIfNeeded(db: SQLite.SQLiteDatabase): Promise<
           ex.isPinLoaded ? 1 : 0,
           null,
           'weight',
+          JSON.stringify(ex.images ?? []),
           JSON.stringify(ex.instructions ?? []),
           null,
           'seed',

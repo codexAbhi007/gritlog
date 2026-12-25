@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import {
   ChevronRight,
+  Dumbbell,
   Plus,
   Search,
   SlidersHorizontal,
@@ -9,6 +10,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,36 +22,31 @@ import {
 import { GritSpinner } from '../../components/Loaders';
 import {
   capitalizeWords,
+  getExerciseImageUrl,
   MUSCLE_GROUPS,
   MUSCLE_GROUP_LABELS,
   TRACKING_META_MAP,
   type Exercise,
   type ExerciseInput,
-  type ExerciseLog,
   type ExerciseMuscleGroup,
 } from '../../domain/exercise';
 import type { UnitSystem } from '../../domain/profile';
 import {
   countExercises,
   createExercise,
-  deleteExerciseLog,
-  getRecentLogsForExercise,
-  logExerciseSet,
   queryExercises,
   softDeleteExercise,
   updateExercise,
-  type LogSetInput,
 } from '../../storage/exerciseRepository';
 import { colors, fonts, radius, spacing } from '../../theme/tokens';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { ExerciseFormModal } from './ExerciseFormModal';
-import { LogSetModal } from './LogSetModal';
 
 interface ExercisesScreenProps {
   units: UnitSystem;
 }
 
-export function ExercisesScreen({ units }: ExercisesScreenProps) {
+export function ExercisesScreen({ units: _units }: ExercisesScreenProps) {
   const [initializing, setInitializing] = useState(true);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -60,10 +57,8 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
   const [customOnly, setCustomOnly] = useState(false);
 
   const [selected, setSelected] = useState<Exercise | null>(null);
-  const [selectedLogs, setSelectedLogs] = useState<ExerciseLog[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Exercise | null>(null);
-  const [logTarget, setLogTarget] = useState<Exercise | null>(null);
 
   const refreshList = useCallback(async () => {
     const [list, cnt] = await Promise.all([
@@ -100,13 +95,6 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
     };
   }, [refreshList, initializing]);
 
-  const openDetail = async (ex: Exercise) => {
-    void Haptics.selectionAsync();
-    setSelected(ex);
-    const logs = await getRecentLogsForExercise(ex.id);
-    setSelectedLogs(logs);
-  };
-
   const handleSaveExercise = async (input: ExerciseInput, editingId?: string) => {
     if (editingId) {
       const updated = await updateExercise(editingId, input);
@@ -114,7 +102,6 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
     } else {
       const created = await createExercise(input);
       setSelected(created);
-      setSelectedLogs([]);
     }
     await refreshList();
   };
@@ -125,28 +112,12 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
     await refreshList();
   };
 
-  const handleSaveLog = async (input: LogSetInput) => {
-    await logExerciseSet(input);
-    if (selected && selected.id === input.exerciseId) {
-      const logs = await getRecentLogsForExercise(selected.id);
-      setSelectedLogs(logs);
-    }
-  };
-
-  const handleDeleteLog = async (logId: string) => {
-    await deleteExerciseLog(logId);
-    if (selected) {
-      const logs = await getRecentLogsForExercise(selected.id);
-      setSelectedLogs(logs);
-    }
-  };
-
   if (initializing) {
     return (
       <View style={styles.loaderWrap}>
         <GritSpinner size={84} />
-        <Text style={styles.loaderTitle}>Preparing offline library</Text>
-        <Text style={styles.loaderSub}>Seeding 897 exercises into local SQLite…</Text>
+        <Text style={styles.loaderTitle}>Preparing exercise library</Text>
+        <Text style={styles.loaderSub}>Syncing 897 exercises into local SQLite…</Text>
       </View>
     );
   }
@@ -240,8 +211,8 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        initialNumToRender={16}
-        maxToRenderPerBatch={18}
+        initialNumToRender={14}
+        maxToRenderPerBatch={16}
         windowSize={9}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
@@ -251,9 +222,14 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
         }
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => void openDetail(item)}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setSelected(item);
+            }}
             style={styles.card}
           >
+            <ExerciseThumb relPath={item.images[0] ?? null} />
+
             <View style={styles.cardCopy}>
               <View style={styles.cardNameRow}>
                 <Text style={styles.cardName} numberOfLines={1}>
@@ -266,7 +242,7 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
                 )}
               </View>
               <View style={styles.cardMetaRow}>
-                <Text style={styles.cardMeta}>
+                <Text style={styles.cardMeta} numberOfLines={1}>
                   {MUSCLE_GROUP_LABELS[item.muscleGroup]}
                   {item.equipment ? ` · ${capitalizeWords(item.equipment)}` : ''}
                 </Text>
@@ -277,29 +253,24 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
                   </View>
                 )}
               </View>
-            </View>
-            <View style={styles.cardRight}>
               <Text style={styles.trackMini}>
-                {TRACKING_META_MAP[item.trackingType]?.label.replace('Weight', 'Wt').replace('Distance', 'Dist')}
+                {TRACKING_META_MAP[item.trackingType]?.label}
               </Text>
-              <ChevronRight size={16} color={colors.inkMuted} strokeWidth={2.3} />
             </View>
+
+            <ChevronRight size={16} color={colors.inkMuted} strokeWidth={2.3} />
           </Pressable>
         )}
       />
 
       <ExerciseDetailModal
         exercise={selected}
-        logs={selectedLogs}
-        units={units}
         onClose={() => setSelected(null)}
         onEdit={(ex) => {
           setEditing(ex);
           setFormOpen(true);
         }}
         onDelete={(ex) => void handleDeleteExercise(ex)}
-        onLogPress={(ex) => setLogTarget(ex)}
-        onDeleteLog={(id) => void handleDeleteLog(id)}
       />
 
       <ExerciseFormModal
@@ -311,15 +282,32 @@ export function ExercisesScreen({ units }: ExercisesScreenProps) {
         }}
         onSave={handleSaveExercise}
       />
-
-      <LogSetModal
-        visible={Boolean(logTarget)}
-        exercise={logTarget}
-        units={units}
-        onClose={() => setLogTarget(null)}
-        onSaveLog={handleSaveLog}
-      />
     </View>
+  );
+}
+
+function ExerciseThumb({ relPath }: { relPath: string | null }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [relPath]);
+
+  if (!relPath || failed) {
+    return (
+      <View style={styles.thumbFallback}>
+        <Dumbbell size={18} color={colors.inkMuted} strokeWidth={2.2} />
+      </View>
+    );
+  }
+
+  return (
+    <Image
+      source={{ uri: getExerciseImageUrl(relPath), cache: 'force-cache' }}
+      style={styles.thumb}
+      resizeMode="cover"
+      onError={() => setFailed(true)}
+    />
   );
 }
 
@@ -346,12 +334,7 @@ function FilterChip({
         active && { backgroundColor: accentColor, borderColor: accentColor },
       ]}
     >
-      <Text
-        style={[
-          styles.chipText,
-          active && { color: colors.accentVoltInk },
-        ]}
-      >
+      <Text style={[styles.chipText, active && { color: colors.accentVoltInk }]}>
         {label}
       </Text>
     </Pressable>
@@ -481,18 +464,33 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
     borderColor: colors.borderSubtle,
     borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    gap: 10,
+    padding: 10,
+    paddingRight: 12,
+    gap: 12,
+  },
+  thumb: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgElevated,
+  },
+  thumbFallback: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardCopy: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   cardNameRow: {
     flexDirection: 'row',
@@ -520,9 +518,10 @@ const styles = StyleSheet.create({
   cardMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   cardMeta: {
+    flexShrink: 1,
     color: colors.inkSecondary,
     fontFamily: fonts.bodyRegular,
     fontSize: 12,
@@ -541,11 +540,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.monoBold,
     fontSize: 8.5,
     letterSpacing: 0.4,
-  },
-  cardRight: {
-    alignItems: 'flex-end',
-    flexDirection: 'row',
-    gap: 4,
   },
   trackMini: {
     color: colors.inkMuted,
