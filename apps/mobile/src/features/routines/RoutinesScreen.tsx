@@ -280,7 +280,6 @@ export function RoutinesScreen({
           </View>
         ) : (
           visibleRoutines.map((routine, idx) => {
-            const trainingDaysCount = Object.values(routine.weeklySchedule).filter(Boolean).length;
             const progLink = programLinks[routine.id];
             return (
               <Animated.View
@@ -331,37 +330,6 @@ export function RoutinesScreen({
                         accessibilityLabel={`Set ${routine.name} as active`}
                       />
                     )}
-                  </View>
-
-                  <View style={styles.dayDotRow}>
-                    {weekOrder.map((wk) => {
-                      const assigned = Boolean(routine.weeklySchedule[wk]);
-                      return (
-                        <View
-                          key={wk}
-                          style={[styles.dayDotPill, assigned && styles.dayDotPillActive]}
-                        >
-                          <Text
-                            style={[
-                              styles.dayDotLetter,
-                              assigned && styles.dayDotLetterActive,
-                            ]}
-                          >
-                            {WEEKDAY_LABELS[wk].short.slice(0, 1)}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-
-                  <View style={styles.cardMetaFoot}>
-                    <Text style={styles.metaText}>
-                      {routine.days.length} split days · {trainingDaysCount}/wk scheduled
-                    </Text>
-                    <View style={styles.openHint}>
-                      <Text style={styles.openHintText}>Open</Text>
-                      <ChevronRight size={15} color={colors.inkSecondary} strokeWidth={2.4} />
-                    </View>
                   </View>
                 </Pressable>
               </Animated.View>
