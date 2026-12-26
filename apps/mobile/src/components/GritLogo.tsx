@@ -1,17 +1,16 @@
-import Svg, { Line, Path, Rect } from 'react-native-svg';
+import Svg, { G, Line, Path, Rect } from 'react-native-svg';
 
 import { useTheme } from '../theme/ThemeContext';
 
 /**
- * Minimalist Gritlog "G" mark.
- * Built from two balanced rounded geometric primitives (open ring + crossbar)
- * so it stays razor-sharp at 24px and adapts dynamically to all 20 theme accents.
+ * Official Gritlog chamfered octagonal "G" weight-plate mark.
+ * Vector-rendered so its fill dynamically matches the active user theme accent & background.
  */
 export function GritLogo({
-  size = 28,
+  size = 30,
   color,
   backgroundColor,
-  borderRadiusRatio = 0.24,
+  borderRadiusRatio = 0.26,
 }: {
   size?: number;
   color?: string;
@@ -20,6 +19,7 @@ export function GritLogo({
 }) {
   const { palette } = useTheme();
   const fg = color ?? palette.accent;
+  const bg = backgroundColor ?? (palette.isDark ? '#0B0C0B' : '#111311');
 
   return (
     <Svg
@@ -28,37 +28,41 @@ export function GritLogo({
       viewBox="0 0 100 100"
       accessibilityLabel="gritlog logo"
     >
-      {backgroundColor ? (
-        <Rect
-          x={0}
-          y={0}
-          width={100}
-          height={100}
-          rx={Math.round(100 * borderRadiusRatio)}
-          fill={backgroundColor}
+      <Rect
+        x={0}
+        y={0}
+        width={100}
+        height={100}
+        rx={Math.round(100 * borderRadiusRatio)}
+        fill={bg}
+      />
+      <G>
+        {/* Solid chamfered octagonal body */}
+        <Path
+          d="M35 16 H65 L84 35 V65 L65 84 H35 L16 65 V35 Z"
+          fill={fg}
         />
-      ) : null}
-
-      {/* Open rounded ring (320° sweep, ending cleanly at 3 o'clock) */}
-      <Path
-        d="M 73.6 31.5 A 30 30 0 1 0 80 50"
-        fill="none"
-        stroke={fg}
-        strokeWidth={14}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      {/* Horizontal inward bar merging seamlessly into the ring end */}
-      <Line
-        x1={50}
-        y1={50}
-        x2={80}
-        y2={50}
-        stroke={fg}
-        strokeWidth={14}
-        strokeLinecap="round"
-      />
+        {/* Inner octagonal cutout */}
+        <Path
+          d="M42 33 H58 L67 42 V58 L58 67 H42 L33 58 V42 Z"
+          fill={bg}
+        />
+        {/* Lower inner horizontal crossbar of G (extending into angled tip) */}
+        <Path d="M46 50 H84 V61 H46 L55 50 Z" fill={fg} />
+        <Path d="M46 50 H58 L46 62 Z" fill={bg} />
+        {/* Horizontal opening slot right above crossbar */}
+        <Rect x={55} y={44} width={32} height={6} fill={bg} />
+        {/* Signature diagonal slice separating the upper-right chamfer wedge */}
+        <Line
+          x1={56}
+          y1={46}
+          x2={80}
+          y2={22}
+          stroke={bg}
+          strokeWidth={5.5}
+          strokeLinecap="butt"
+        />
+      </G>
     </Svg>
   );
 }
