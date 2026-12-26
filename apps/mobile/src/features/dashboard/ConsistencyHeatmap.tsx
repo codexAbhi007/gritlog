@@ -1,8 +1,8 @@
 import * as Haptics from 'expo-haptics';
-import { Flame } from 'lucide-react-native';
+import { Flame, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 
 import { getLocalDateString } from '../../domain/exercise';
 import type { DailyHeatmapStats } from '../../storage/routineRepository';
@@ -24,6 +24,16 @@ function getLevelOpacity(durationSec: number): number {
   return 1;
 }
 
+function formatSessionTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const h24 = d.getHours();
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${min} ${ampm}`;
+}
+
 export function ConsistencyHeatmap({
   heatmap,
   streakDays,
@@ -32,6 +42,7 @@ export function ConsistencyHeatmap({
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
 
   // Build grid of `weeks` columns × 7 rows ending at current week's last day
   const { columns, activeDaysCount, todayStr } = useMemo(() => {
@@ -90,7 +101,7 @@ export function ConsistencyHeatmap({
               streakDays > 0 && { color: palette.accent },
             ]}
           >
-            {streakDays}d streak
+            {streakDays}
           </Text>
         </View>
       </View>
@@ -114,7 +125,13 @@ export function ConsistencyHeatmap({
                   disabled={cell.isFuture}
                   onPress={() => {
                     void Haptics.selectionAsync();
-                    setSelectedDate(cell.dateStr);
+                    const hasSession = Boolean(cell.stats && cell.stats.sessionItems.length > 0);
+                    if (selectedDate === cell.dateStr && tooltipOpen) {
+                      setTooltipOpen(false);
+                    } else {
+                      setSelectedDate(cell.dateStr);
+                      setTooltipOpen(hasSession);
+                    }
                   }}
                   style={[
                     styles.cell,
@@ -131,12 +148,42 @@ export function ConsistencyHeatmap({
         ))}
       </View>
 
+      {/* Interactive Workout Tooltip (opens when tapping a trained square) */}
+      {tooltipOpen && inspectedStats && inspectedStats.sessionItems.length > 0 && (
+        <Animated.View
+          entering={FadeInDown.duration(160)}
+          exiting={FadeOut.duration(120)}
+          style={styles.tooltip}
+        >
+          <View style={styles.tooltipHead}>
+            <Text style={styles.tooltipDate}>{inspectedKey}</Text>
+            <Pressable
+              onPress={() => setTooltipOpen(false)}
+              hitSlop={8}
+              accessibilityLabel="Close tooltip"
+            >
+              <X size={13} color={palette.inkMuted} strokeWidth={2.4} />
+            </Pressable>
+          </View>
+          {inspectedStats.sessionItems.map((s) => (
+            <View key={s.id} style={styles.tooltipRow}>
+              <Text style={styles.tooltipTitle} numberOfLines={1}>
+                {s.title}
+              </Text>
+              <Text style={styles.tooltipMeta}>
+                {formatSessionTime(s.startedAtUtc)} · {Math.round(s.durationSeconds / 60)}m · {s.completedSets} sets
+              </Text>
+            </View>
+          ))}
+        </Animated.View>
+      )}
+
       {/* Footer: Inspected Day + Opacity Legend */}
       <View style={styles.footer}>
         <Text style={styles.inspectText} numberOfLines={1}>
           {inspectedStats
             ? `${inspectedKey} · ${Math.round(inspectedStats.durationSeconds / 60)}m · ${inspectedStats.completedSets} sets`
-            : `${inspectedKey} · Rest`}
+            : inspectedKey}
         </Text>
 
         <View style={styles.legend}>
@@ -255,5 +302,39 @@ const makeStyles = (colors: ThemePalette) =>
       height: 10,
       borderRadius: 2.5,
       backgroundColor: colors.bgElevated,
+    },
+    tooltip: {
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: withAlpha(colors.accent, 0.45),
+      borderRadius: radius.md,
+      paddingHorizontal: 11,
+      paddingVertical: 9,
+      gap: 6,
+    },
+    tooltipHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    tooltipDate: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 10,
+      fontVariant: ['tabular-nums'],
+    },
+    tooltipRow: {
+      gap: 1,
+    },
+    tooltipTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12.5,
+    },
+    tooltipMeta: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
     },
   });

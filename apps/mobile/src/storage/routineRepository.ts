@@ -924,10 +924,19 @@ export async function softDeleteWorkoutSession(sessionId: string): Promise<void>
 export const MIN_WORKOUT_DURATION_SECONDS = 60;
 export const MIN_COMPLETED_SETS = 1;
 
+export interface DailyHeatmapSessionItem {
+  id: string;
+  title: string;
+  durationSeconds: number;
+  completedSets: number;
+  startedAtUtc: string;
+}
+
 export interface DailyHeatmapStats {
   durationSeconds: number;
   completedSets: number;
   sessions: number;
+  sessionItems: DailyHeatmapSessionItem[];
 }
 
 export async function getDailyWorkoutHeatmap(
@@ -939,32 +948,48 @@ export async function getDailyWorkoutHeatmap(
   const cutoff = getLocalDateString(start);
 
   const rows = await db.getAllAsync<{
+    id: string;
     local_date: string;
-    dur: number;
-    sets: number;
-    cnt: number;
+    title: string;
+    duration_seconds: number;
+    completed_sets: number;
+    started_at_utc: string;
   }>(
     `SELECT
+       id,
        local_date,
-       SUM(duration_seconds) AS dur,
-       SUM(completed_sets) AS sets,
-       COUNT(*) AS cnt
+       title,
+       duration_seconds,
+       completed_sets,
+       started_at_utc
      FROM workout_sessions
      WHERE deleted_at IS NULL
        AND completed_sets >= ?
        AND duration_seconds >= ?
        AND local_date >= ?
-     GROUP BY local_date`,
+     ORDER BY started_at_utc ASC`,
     [MIN_COMPLETED_SETS, MIN_WORKOUT_DURATION_SECONDS, cutoff],
   );
 
   const map: Record<string, DailyHeatmapStats> = {};
   for (const r of rows) {
-    map[r.local_date] = {
-      durationSeconds: r.dur ?? 0,
-      completedSets: r.sets ?? 0,
-      sessions: r.cnt ?? 0,
+    const existing = map[r.local_date] ?? {
+      durationSeconds: 0,
+      completedSets: 0,
+      sessions: 0,
+      sessionItems: [],
     };
+    existing.durationSeconds += r.duration_seconds ?? 0;
+    existing.completedSets += r.completed_sets ?? 0;
+    existing.sessions += 1;
+    existing.sessionItems.push({
+      id: r.id,
+      title: r.title || 'Workout Session',
+      durationSeconds: r.duration_seconds ?? 0,
+      completedSets: r.completed_sets ?? 0,
+      startedAtUtc: r.started_at_utc,
+    });
+    map[r.local_date] = existing;
   }
   return map;
 }

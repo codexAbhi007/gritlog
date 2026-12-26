@@ -244,11 +244,10 @@ export function TodayTab({
               <Text style={styles.heroTitle}>{scheduled.day.title}</Text>
               <Text style={styles.heroDesc}>
                 {scheduled.day.exercises.length} exercises · {countRoutineDaySets(scheduled.day)} sets
-                {scheduled.day.focusAreas ? ` · ${scheduled.day.focusAreas}` : ''}
               </Text>
             </View>
             <Button3D
-              label={`Start ${scheduled.day.title}`}
+              label="Start"
               onPress={() => onStartZen(scheduled.routine!, scheduled.day!)}
               leftIcon={
                 <Play
