@@ -1,12 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import {
   ChevronRight,
+  FileText,
   HelpCircle,
   Layers,
   Plus,
   Search,
+  Share2,
   SlidersHorizontal,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -34,6 +37,11 @@ import {
   type Program,
   type ProgramPhase,
 } from '../../domain/programEngine';
+import {
+  exportProgramJson,
+  exportProgramPdf,
+  pickAndImportProgram,
+} from '../../services/planPortabilityService';
 import {
   listPrograms,
   setActiveProgram,
@@ -71,6 +79,8 @@ export function ProgramsScreen({
     phase: ProgramPhase;
     phaseNumber: number;
   } | null>(null);
+  const [exportTarget, setExportTarget] = useState<Program | null>(null);
+  const [portBusy, setPortBusy] = useState<'pdf' | 'json' | 'import' | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -114,6 +124,62 @@ export function ProgramsScreen({
     await setActiveProgram(prog.id, nextVal);
     await load();
     onDataChanged();
+  };
+
+  const handleImportProgram = async () => {
+    setPortBusy('import');
+    try {
+      const res = await pickAndImportProgram();
+      if (!res) return;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await load();
+      onDataChanged();
+      gritAlert(
+        'Program Imported',
+        `"${res.name}" (${res.phaseCount} phase${res.phaseCount === 1 ? '' : 's'}) added to your programs.`,
+      );
+    } catch (err) {
+      gritAlert(
+        'Import Failed',
+        err instanceof Error ? err.message : 'Could not import program file.',
+      );
+    } finally {
+      setPortBusy(null);
+    }
+  };
+
+  const handleExportProgramPdf = async (prog: Program) => {
+    setExportTarget(null);
+    setPortBusy('pdf');
+    try {
+      const res = await exportProgramPdf(prog, palette.accent);
+      if (!res) return;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      gritAlert('PDF Saved', `Saved ${res.fileName} to ${res.folderName}.`);
+    } catch (err) {
+      gritAlert(
+        'Export Failed',
+        err instanceof Error ? err.message : 'Could not export program PDF.',
+      );
+    } finally {
+      setPortBusy(null);
+    }
+  };
+
+  const handleExportProgramJson = async (prog: Program) => {
+    setExportTarget(null);
+    setPortBusy('json');
+    try {
+      await exportProgramJson(prog);
+      void Haptics.selectionAsync();
+    } catch (err) {
+      gritAlert(
+        'Export Failed',
+        err instanceof Error ? err.message : 'Could not export program JSON.',
+      );
+    } finally {
+      setPortBusy(null);
+    }
   };
 
   const handleDelete = (prog: Program) => {
@@ -254,6 +320,17 @@ export function ProgramsScreen({
                     </View>
 
                     <View style={styles.headActions}>
+                      <Pressable
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setExportTarget(prog);
+                        }}
+                        hitSlop={8}
+                        style={styles.iconDelBtn}
+                        accessibilityLabel="Export program"
+                      >
+                        <Share2 size={15} color={palette.inkMuted} strokeWidth={2} />
+                      </Pressable>
                       <Pressable
                         onPress={() => handleDelete(prog)}
                         hitSlop={8}
@@ -415,6 +492,82 @@ export function ProgramsScreen({
               <View style={{ flex: 1, gap: 1 }}>
                 <Text style={styles.actionOptionTitle}>Create Custom Program</Text>
                 <Text style={styles.actionOptionSub}>Chain your routines into phases</Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setNewMenuOpen(false);
+                void handleImportProgram();
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <Upload size={18} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Import Program</Text>
+                <Text style={styles.actionOptionSub}>Load a gritlog .json program file</Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Export Program Action Sheet */}
+      <Modal
+        visible={Boolean(exportTarget)}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setExportTarget(null)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setExportTarget(null)}>
+          <Pressable style={styles.actionSheet} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.exportHead}>
+              <Text style={styles.actionSheetTitle} numberOfLines={1}>
+                Export {exportTarget?.name ?? 'Program'}
+              </Text>
+              <Pressable
+                onPress={() => setExportTarget(null)}
+                style={styles.detailCloseBtn}
+                accessibilityLabel="Close export menu"
+              >
+                <X size={18} color={palette.inkSecondary} strokeWidth={2.4} />
+              </Pressable>
+            </View>
+
+            <Pressable
+              disabled={portBusy !== null}
+              onPress={() => {
+                if (exportTarget) void handleExportProgramPdf(exportTarget);
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <FileText size={18} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Export as PDF</Text>
+                <Text style={styles.actionOptionSub}>Download a printable gritlog program sheet</Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+
+            <Pressable
+              disabled={portBusy !== null}
+              onPress={() => {
+                if (exportTarget) void handleExportProgramJson(exportTarget);
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <Share2 size={18} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Export as JSON</Text>
+                <Text style={styles.actionOptionSub}>Share or re-import into gritlog anytime</Text>
               </View>
               <ChevronRight size={16} color={palette.inkMuted} />
             </Pressable>
@@ -1005,5 +1158,12 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.inkMuted,
       fontFamily: fonts.bodyRegular,
       fontSize: 12,
+    },
+    exportHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      marginBottom: 2,
     },
   });

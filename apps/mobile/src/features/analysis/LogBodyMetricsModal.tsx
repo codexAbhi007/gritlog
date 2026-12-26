@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { X } from 'lucide-react-native';
+import { ChevronDown, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -17,7 +17,12 @@ import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
 import { getLocalDateString } from '../../domain/exercise';
 import { cmToIn, inToCm, kgToLb, lbToKg, round1, type UserProfile } from '../../domain/profile';
-import { addBodyMetricsLog, derivePhysiology } from '../../storage/analysisRepository';
+import {
+  addBodyMetricsLog,
+  BODY_FAT_TYPE_LABELS,
+  derivePhysiology,
+  type BodyFatType,
+} from '../../storage/analysisRepository';
 import { saveProfile } from '../../storage/localProfileStore';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
@@ -45,10 +50,11 @@ export function LogBodyMetricsModal({
   const [weightStr, setWeightStr] = useState('');
   const [heightStr, setHeightStr] = useState('');
   const [bfStr, setBfStr] = useState('');
+  const [bfType, setBfType] = useState<BodyFatType>('average');
+  const [bfMenuOpen, setBfMenuOpen] = useState(false);
   const [muscleStr, setMuscleStr] = useState('');
   const [waterStr, setWaterStr] = useState('');
   const [boneStr, setBoneStr] = useState('');
-  const [stepsStr, setStepsStr] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -58,10 +64,11 @@ export function LogBodyMetricsModal({
     setWeightStr(String(round1(isImp ? kgToLb(profile.weightKg) : profile.weightKg)));
     setHeightStr(String(isImp ? round1(cmToIn(profile.heightCm)) : Math.round(profile.heightCm)));
     setBfStr('');
+    setBfType('average');
+    setBfMenuOpen(false);
     setMuscleStr('');
     setWaterStr('');
     setBoneStr('');
-    setStepsStr('');
     setNotes('');
   }, [visible, profile, isImp]);
 
@@ -88,14 +95,15 @@ export function LogBodyMetricsModal({
       {
         weightKg: wKg,
         heightCm: hCm,
-        bodyFatPct: !Number.isNaN(bf) && bf > 0 ? bf : null,
+        bodyFatPct: bfType !== 'visceral' && !Number.isNaN(bf) && bf > 0 ? bf : null,
+        visceralFat: bfType === 'visceral' && !Number.isNaN(bf) && bf > 0 ? bf : null,
         muscleRatePct: !Number.isNaN(mus) && mus > 0 ? mus : null,
         bodyWaterPct: !Number.isNaN(wat) && wat > 0 ? wat : null,
         boneMassKg: boneKg,
       },
       profile,
     );
-  }, [weightStr, heightStr, bfStr, muscleStr, waterStr, boneStr, profile, isImp]);
+  }, [weightStr, heightStr, bfStr, bfType, muscleStr, waterStr, boneStr, profile, isImp]);
 
   const handleSave = async () => {
     const wKg = toKg(weightStr);
@@ -115,15 +123,17 @@ export function LogBodyMetricsModal({
 
     setSaving(true);
     try {
+      const bfNum = parseOpt(bfStr);
       await addBodyMetricsLog({
         localDate: validDate,
         weightKg: wKg,
         heightCm: hCm,
-        bodyFatPct: parseOpt(bfStr),
+        bodyFatPct: bfType === 'visceral' ? null : bfNum,
+        bodyFatType: bfType,
+        visceralFat: bfType === 'visceral' ? bfNum : null,
         muscleRatePct: parseOpt(muscleStr),
         bodyWaterPct: parseOpt(waterStr),
         boneMassKg: boneStr.trim() ? toKg(boneStr) : null,
-        steps: stepsStr.trim() ? parseInt(stepsStr, 10) || null : null,
         notes: notes.trim() || null,
       });
 
@@ -183,22 +193,80 @@ export function LogBodyMetricsModal({
                 <Text style={styles.autoNote}>Auto-estimated if blank</Text>
               </View>
               <View style={styles.row2}>
+                <View style={styles.fieldWrap}>
+                  <Text style={styles.fieldLabel}>FAT TYPE</Text>
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setBfMenuOpen((o) => !o);
+                    }}
+                    style={styles.dropdownBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Select body fat type"
+                  >
+                    <Text style={styles.dropdownText} numberOfLines={1}>
+                      {BODY_FAT_TYPE_LABELS[bfType]}
+                    </Text>
+                    <ChevronDown size={15} color={palette.inkSecondary} strokeWidth={2.2} />
+                  </Pressable>
+                </View>
                 <Field
-                  label="BODY FAT (%)"
+                  label={bfType === 'visceral' ? 'VISCERAL LEVEL' : 'BODY FAT (%)'}
                   value={bfStr}
                   onChange={(v) => setBfStr(v.replace(/[^0-9.]/g, ''))}
-                  placeholder={`Est ${preview.bodyFatPct}%`}
-                  keyboardType="decimal-pad"
-                />
-                <Field
-                  label="MUSCLE RATE (%)"
-                  value={muscleStr}
-                  onChange={(v) => setMuscleStr(v.replace(/[^0-9.]/g, ''))}
-                  placeholder={`Est ${preview.muscleRatePct}%`}
+                  placeholder={
+                    bfType === 'visceral'
+                      ? `Est ${preview.visceralFat}`
+                      : `Est ${preview.bodyFatPct}%`
+                  }
                   keyboardType="decimal-pad"
                 />
               </View>
+              {bfMenuOpen && (
+                <View style={styles.dropdownMenu}>
+                  {(['average', 'subcutaneous', 'visceral'] as BodyFatType[]).map((opt) => {
+                    const active = bfType === opt;
+                    return (
+                      <Pressable
+                        key={opt}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setBfType(opt);
+                          setBfMenuOpen(false);
+                        }}
+                        style={[
+                          styles.dropdownOption,
+                          active && { backgroundColor: palette.accentSoft },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.dropdownOptText,
+                            active && { color: palette.accent },
+                          ]}
+                        >
+                          {BODY_FAT_TYPE_LABELS[opt]}
+                        </Text>
+                        <Text style={styles.dropdownOptHint}>
+                          {opt === 'average'
+                            ? 'Overall %'
+                            : opt === 'subcutaneous'
+                              ? 'Under-skin %'
+                              : 'Scale level'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
               <View style={styles.row3}>
+                <Field
+                  label="MUSCLE (%)"
+                  value={muscleStr}
+                  onChange={(v) => setMuscleStr(v.replace(/[^0-9.]/g, ''))}
+                  placeholder={`${preview.muscleRatePct}%`}
+                  keyboardType="decimal-pad"
+                />
                 <Field
                   label="WATER (%)"
                   value={waterStr}
@@ -212,13 +280,6 @@ export function LogBodyMetricsModal({
                   onChange={(v) => setBoneStr(v.replace(/[^0-9.]/g, ''))}
                   placeholder={dispW(preview.boneMassKg)}
                   keyboardType="decimal-pad"
-                />
-                <Field
-                  label="STEPS"
-                  value={stepsStr}
-                  onChange={(v) => setStepsStr(v.replace(/[^0-9]/g, ''))}
-                  placeholder="8500"
-                  keyboardType="number-pad"
                 />
               </View>
             </View>
@@ -401,6 +462,49 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.monoBold,
       fontSize: 10,
       letterSpacing: 0.7,
+    },
+    dropdownBtn: {
+      minHeight: 42,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    dropdownText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13.5,
+    },
+    dropdownMenu: {
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.sm,
+      overflow: 'hidden',
+    },
+    dropdownOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    dropdownOptText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+    },
+    dropdownOptHint: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10.5,
     },
     autoNote: {
       color: colors.inkMuted,

@@ -80,8 +80,20 @@ export async function exportBrandedAnalysisReport(params: {
       (e) => `<tr>
         <td>${esc(e.localDate)}</td>
         <td>${esc(fmtW(e.weightKg))}</td>
-        <td>${e.bodyFatPct !== null ? `${esc(e.bodyFatPct)}%` : 'Est.'}</td>
-        <td>${e.steps !== null ? esc(e.steps.toLocaleString()) : '—'}</td>
+        <td>${
+          e.bodyFatType === 'visceral' && e.visceralFat !== null
+            ? `Lvl ${esc(e.visceralFat)}`
+            : e.bodyFatPct !== null
+              ? `${esc(e.bodyFatPct)}%`
+              : 'Est.'
+        }</td>
+        <td>${esc(
+          e.bodyFatType === 'subcutaneous'
+            ? 'Subcutaneous'
+            : e.bodyFatType === 'visceral'
+              ? 'Visceral'
+              : 'Average',
+        )}</td>
         <td>${esc(e.notes ?? '')}</td>
       </tr>`,
     )
@@ -156,7 +168,7 @@ export async function exportBrandedAnalysisReport(params: {
 
   <h2>Body Composition Logs</h2>
   <table class="data">
-    <tr><th>Date</th><th>Weight</th><th>Body Fat</th><th>Steps</th><th>Notes</th></tr>
+    <tr><th>Date</th><th>Weight</th><th>Body Fat</th><th>Type</th><th>Notes</th></tr>
     ${logRows || '<tr><td colspan="5" style="color:#666B63;">No entries logged yet.</td></tr>'}
   </table>
 

@@ -34,7 +34,11 @@ import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
 import { getLocalDateString } from '../../domain/exercise';
 import { kgToLb, lbToKg, type UserProfile } from '../../domain/profile';
-import { addBodyMetricsLog } from '../../storage/analysisRepository';
+import {
+  addBodyMetricsLog,
+  BODY_FAT_TYPE_LABELS,
+  type BodyFatType,
+} from '../../storage/analysisRepository';
 import { saveProfile } from '../../storage/localProfileStore';
 import { addHydrationLog } from '../../storage/reminderRepository';
 import {
@@ -84,6 +88,7 @@ export function QuickLogSheet({
   const isImp = profile.unitSystem === 'imperial';
   const [weightStr, setWeightStr] = useState('');
   const [bodyFatStr, setBodyFatStr] = useState('');
+  const [bodyFatType, setBodyFatType] = useState<BodyFatType>('average');
   const [waistStr, setWaistStr] = useState('');
 
   // Steps
@@ -207,11 +212,14 @@ export function QuickLogSheet({
 
     setSaving(true);
     try {
+      const bfVal = bf !== null && Number.isFinite(bf) ? bf : null;
       await addBodyMetricsLog({
         localDate: getLocalDateString(),
         weightKg,
         heightCm: profile.heightCm,
-        bodyFatPct: bf !== null && Number.isFinite(bf) ? bf : null,
+        bodyFatPct: bodyFatType === 'visceral' ? null : bfVal,
+        bodyFatType,
+        visceralFat: bodyFatType === 'visceral' ? bfVal : null,
         waistCm,
       });
       const updatedProfile: UserProfile = {
@@ -356,14 +364,44 @@ export function QuickLogSheet({
                   keyboardType="decimal-pad"
                   style={styles.input}
                 />
+                <Text style={styles.label}>BODY FAT TYPE</Text>
+                <View style={styles.presetRow}>
+                  {(['average', 'subcutaneous', 'visceral'] as BodyFatType[]).map((opt) => {
+                    const active = bodyFatType === opt;
+                    return (
+                      <Pressable
+                        key={opt}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setBodyFatType(opt);
+                        }}
+                        style={[
+                          styles.presetBtn,
+                          active && { backgroundColor: palette.accent, borderColor: palette.accent },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.presetText,
+                            active && { color: palette.accentInk },
+                          ]}
+                        >
+                          {BODY_FAT_TYPE_LABELS[opt]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
                 <View style={styles.row2}>
                   <View style={{ flex: 1, gap: 6 }}>
-                    <Text style={styles.label}>BODY FAT % (OPT)</Text>
+                    <Text style={styles.label}>
+                      {bodyFatType === 'visceral' ? 'VISCERAL LVL (OPT)' : 'BODY FAT % (OPT)'}
+                    </Text>
                     <TextInput
                       value={bodyFatStr}
                       onChangeText={(v) => setBodyFatStr(v.replace(/[^0-9.]/g, ''))}
                       keyboardType="decimal-pad"
-                      placeholder="e.g. 16.5"
+                      placeholder={bodyFatType === 'visceral' ? 'e.g. 6' : 'e.g. 16.5'}
                       placeholderTextColor={palette.inkMuted}
                       style={styles.input}
                     />

@@ -24,7 +24,7 @@ export interface BackupSummaryCounts {
 export interface BackupPayload {
   format: 'gritlog-backup';
   schemaVersion: 1;
-  dbVersion: 8 | 9;
+  dbVersion: 8 | 9 | 10;
   exportedAtUtc: string;
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
@@ -125,7 +125,7 @@ export async function exportFullBackup(): Promise<{
   const payload: BackupPayload = {
     format: 'gritlog-backup',
     schemaVersion: 1,
-    dbVersion: 9,
+    dbVersion: 10,
     exportedAtUtc: new Date().toISOString(),
     counts,
     profile,
@@ -473,9 +473,9 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
       await db.runAsync(
         `INSERT OR REPLACE INTO body_metrics_logs (
           id, local_date, recorded_at_utc, weight_grams, height_cm, waist_cm,
-          body_fat_pct, muscle_rate_pct, body_water_pct, bone_mass_grams,
+          body_fat_pct, body_fat_type, muscle_rate_pct, body_water_pct, bone_mass_grams,
           visceral_fat, steps, notes, version, sync_status, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           String(bm.id),
           String(bm.local_date ?? new Date().toISOString().slice(0, 10)),
@@ -484,6 +484,9 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
           Number(bm.height_cm ?? 175),
           bm.waist_cm === null || bm.waist_cm === undefined ? null : Number(bm.waist_cm),
           bm.body_fat_pct === null || bm.body_fat_pct === undefined ? null : Number(bm.body_fat_pct),
+          bm.body_fat_type === 'subcutaneous' || bm.body_fat_type === 'visceral'
+            ? String(bm.body_fat_type)
+            : 'average',
           bm.muscle_rate_pct === null || bm.muscle_rate_pct === undefined ? null : Number(bm.muscle_rate_pct),
           bm.body_water_pct === null || bm.body_water_pct === undefined ? null : Number(bm.body_water_pct),
           bm.bone_mass_grams === null || bm.bone_mass_grams === undefined ? null : Number(bm.bone_mass_grams),

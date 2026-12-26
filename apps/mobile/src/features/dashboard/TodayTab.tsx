@@ -4,9 +4,7 @@ import {
   Calendar,
   ChevronRight,
   Clock,
-  Droplets,
   Dumbbell,
-  Footprints,
   HeartPulse,
   Play,
   Plus,
@@ -30,6 +28,7 @@ import {
   addHydrationLog,
   getHydrationForDate,
   listReminders,
+  undoLastHydrationLog,
 } from '../../storage/reminderRepository';
 import type { MacroTotals } from '../../domain/nutrition';
 import type { ActiveProgramPosition } from '../../domain/programEngine';
@@ -41,9 +40,11 @@ import {
   type DailyHeatmapStats,
 } from '../../storage/routineRepository';
 import {
+  addStepLog,
   getLatestHeartRateLog,
   getStepsForDate,
   HR_CONTEXT_LABELS,
+  undoLastStepLog,
   type HeartRateLogEntry,
 } from '../../storage/vitalsRepository';
 import {
@@ -54,6 +55,7 @@ import {
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { ConsistencyHeatmap } from './ConsistencyHeatmap';
+import { TodayArcGauges } from './TodayArcGauges';
 import { WeeklyMinutesBarGraph } from './WeeklyMinutesBarGraph';
 
 interface TodayTabProps {
@@ -92,6 +94,7 @@ export function TodayTab({
   const styles = useThemedStyles(makeStyles);
 
   const [waterMl, setWaterMl] = useState(0);
+  const [waterEnabled, setWaterEnabled] = useState(false);
   const [waterGoalOverrideMl, setWaterGoalOverrideMl] = useState<number | null>(null);
   const [scheduled, setScheduled] = useState<{
     programPos: ActiveProgramPosition | null;
@@ -137,6 +140,7 @@ export function TodayTab({
       setTodaySteps(st.totalSteps);
       setLatestHr(hr);
       const waterRem = rems.find((r) => r.templateKey === 'water');
+      setWaterEnabled(Boolean(waterRem?.enabled));
       setWaterGoalOverrideMl(waterRem?.targetValue ?? null);
     }
     void load();
@@ -172,6 +176,18 @@ export function TodayTab({
   const last7TotalMin = rollingDays.reduce((a, d) => a + d.minutes, 0);
   const waterGoalMl = waterGoalOverrideMl ?? targets.hydrationMl;
   const displayFirstName = (profile.firstName || 'Athlete').trim().split(/\s+/)[0] || 'Athlete';
+  const heightM = profile.heightCm > 0 ? profile.heightCm / 100 : 0;
+  const bmiVal = heightM > 0 ? profile.weightKg / (heightM * heightM) : 0;
+  const bmiLabel =
+    bmiVal <= 0
+      ? 'Set height'
+      : bmiVal < 18.5
+        ? 'Underweight'
+        : bmiVal < 25
+          ? 'Healthy'
+          : bmiVal < 30
+            ? 'Overweight'
+            : 'High';
 
   return (
     <ScrollView
@@ -437,23 +453,71 @@ export function TodayTab({
           </Text>
         </View>
 
-        <Pressable
-          style={styles.metricTile}
-          onPress={async () => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            await addHydrationLog(250);
-            const hyd = await getHydrationForDate();
-            setWaterMl(hyd.totalMl);
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Droplets size={11} color={palette.accent} strokeWidth={2.3} />
-            <Text style={styles.metricLbl}>WATER</Text>
+        {tracking.heartRateEnabled ? (
+          <Pressable style={styles.metricTile} onPress={onOpenQuickLog}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <HeartPulse size={11} color={palette.accent} strokeWidth={2.3} />
+              <Text style={styles.metricLbl}>HR</Text>
+            </View>
+            <Text style={styles.metricVal} numberOfLines={1}>
+              {latestHr ? `${latestHr.bpm}` : '—'}
+            </Text>
+            <Text style={styles.metricSub} numberOfLines={1}>
+              {latestHr ? `bpm · ${HR_CONTEXT_LABELS[latestHr.context]}` : 'Tap to log'}
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={styles.metricTile}>
+            <Text style={styles.metricLbl}>BMI</Text>
+            <Text style={styles.metricVal} numberOfLines={1}>
+              {bmiVal > 0 ? bmiVal.toFixed(1) : '—'}
+            </Text>
+            <Text style={styles.metricSub} numberOfLines={1}>
+              {bmiLabel}
+            </Text>
           </View>
-          <Text style={styles.metricVal}>{(waterMl / 1000).toFixed(1)}L</Text>
-          <Text style={styles.metricSub}>+250 ml · /{(waterGoalMl / 1000).toFixed(1)}L</Text>
-        </Pressable>
+        )}
       </Animated.View>
+
+      {/* Single Semi-Circular Progress Gauge (only shown if Water or Steps is active) */}
+      {(waterEnabled || tracking.stepsEnabled) && (
+        <Animated.View entering={FadeInDown.delay(230).duration(300)}>
+          <TodayArcGauges
+            waterEnabled={waterEnabled}
+            waterMl={waterMl}
+            waterGoalMl={waterGoalMl}
+            stepsEnabled={tracking.stepsEnabled}
+            todaySteps={todaySteps}
+            stepGoal={tracking.dailyStepGoal}
+            onAddWater={async () => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              await addHydrationLog(250);
+              const hyd = await getHydrationForDate();
+              setWaterMl(hyd.totalMl);
+            }}
+            onSubtractWater={async () => {
+              void Haptics.selectionAsync();
+              const ok = await undoLastHydrationLog();
+              if (!ok) return;
+              const hyd = await getHydrationForDate();
+              setWaterMl(hyd.totalMl);
+            }}
+            onAddSteps={async () => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              await addStepLog(500);
+              const st = await getStepsForDate();
+              setTodaySteps(st.totalSteps);
+            }}
+            onSubtractSteps={async () => {
+              void Haptics.selectionAsync();
+              const ok = await undoLastStepLog();
+              if (!ok) return;
+              const st = await getStepsForDate();
+              setTodaySteps(st.totalSteps);
+            }}
+          />
+        </Animated.View>
+      )}
 
       {/* Compact Daily Fuel Card */}
       <Animated.View entering={FadeInDown.delay(245).duration(300)} style={styles.fuelCard}>
@@ -476,49 +540,6 @@ export function TodayTab({
           <MacroBar label="Fat" value={todayMacros.fatG} target={targets.fatGrams} color={withAlpha(palette.accent, 0.32)} />
         </View>
       </Animated.View>
-
-      {/* Optional Daily Vitals Cards (only shown when enabled in Utilities) */}
-      {(tracking.stepsEnabled || tracking.heartRateEnabled) && (
-        <Animated.View entering={FadeInDown.delay(275).duration(300)} style={styles.metricsRow}>
-          {tracking.stepsEnabled && (
-            <Pressable onPress={onOpenQuickLog} style={styles.metricTile}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <Footprints size={12} color={palette.accent} strokeWidth={2.3} />
-                <Text style={styles.metricLbl}>STEPS</Text>
-              </View>
-              <Text style={styles.metricVal}>{todaySteps.toLocaleString()}</Text>
-              <View style={styles.macroTrack}>
-                <View
-                  style={[
-                    styles.macroFill,
-                    {
-                      width: `${Math.min(100, Math.round((todaySteps / Math.max(1, tracking.dailyStepGoal)) * 100))}%`,
-                      backgroundColor: palette.accent,
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.metricSub}>Goal {tracking.dailyStepGoal.toLocaleString()}</Text>
-            </Pressable>
-          )}
-          {tracking.heartRateEnabled && (
-            <Pressable onPress={onOpenQuickLog} style={styles.metricTile}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <HeartPulse size={12} color={palette.accent} strokeWidth={2.3} />
-                <Text style={styles.metricLbl}>HEART RATE</Text>
-              </View>
-              <Text style={styles.metricVal}>
-                {latestHr ? `${latestHr.bpm} bpm` : '—'}
-              </Text>
-              <Text style={styles.metricSub}>
-                {latestHr
-                  ? `${HR_CONTEXT_LABELS[latestHr.context]} · ${latestHr.localDate}`
-                  : 'Tap Quick Log to add'}
-              </Text>
-            </Pressable>
-          )}
-        </Animated.View>
-      )}
     </ScrollView>
   );
 }
@@ -818,7 +839,7 @@ const makeStyles = (colors: ThemePalette) =>
       gap: 3,
     },
     metricLbl: {
-      color: colors.inkMuted,
+      color: colors.accent,
       fontFamily: fonts.monoBold,
       fontSize: 9.5,
       letterSpacing: 0.6,

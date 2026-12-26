@@ -3,12 +3,15 @@ import {
   Calendar,
   ChevronRight,
   Edit3,
+  FileText,
   HelpCircle,
   Layers,
   Plus,
   Search,
+  Share2,
   Timer,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -38,6 +41,11 @@ import {
   type RoutineDay,
 } from '../../domain/routine';
 import type { ActiveProgramPosition } from '../../domain/programEngine';
+import {
+  exportRoutineJson,
+  exportRoutinePdf,
+  pickAndImportRoutine,
+} from '../../services/planPortabilityService';
 import {
   getActiveProgram,
   getProgramRoutineLinkMap,
@@ -90,6 +98,7 @@ export function RoutinesScreen({
   const [tplSelected, setTplSelected] = useState<Record<string, boolean>>({});
   const [loadingTpls, setLoadingTpls] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [portBusy, setPortBusy] = useState<'pdf' | 'json' | 'import' | null>(null);
 
   const weekOrder = getWeekdayOrder(weekStartsOn);
 
@@ -198,6 +207,63 @@ export function RoutinesScreen({
     await setActiveRoutine(routine.id, next);
     await refresh();
     onDataChanged();
+  };
+
+  const handleImportRoutine = async () => {
+    setPortBusy('import');
+    try {
+      const res = await pickAndImportRoutine();
+      if (!res) return;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await refresh();
+      onDataChanged();
+      gritAlert(
+        'Routine Imported',
+        `"${res.name}" (${res.dayCount} day${res.dayCount === 1 ? '' : 's'}) added to your routines.`,
+      );
+    } catch (err) {
+      gritAlert(
+        'Import Failed',
+        err instanceof Error ? err.message : 'Could not import routine file.',
+      );
+    } finally {
+      setPortBusy(null);
+    }
+  };
+
+  const handleExportRoutinePdf = async (routine: Routine) => {
+    setPortBusy('pdf');
+    try {
+      const res = await exportRoutinePdf(routine, colors.accent);
+      if (!res) return;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      gritAlert('PDF Saved', `Saved ${res.fileName} to ${res.folderName}.`);
+    } catch (err) {
+      gritAlert(
+        'Export Failed',
+        err instanceof Error ? err.message : 'Could not export routine PDF.',
+      );
+    } finally {
+      setPortBusy(null);
+    }
+  };
+
+  const handleExportRoutineJson = async (routine: Routine) => {
+    setPortBusy('json');
+    try {
+      const res = await exportRoutineJson(routine);
+      void Haptics.selectionAsync();
+      if (res.fileName) {
+        // Native share sheet already opened
+      }
+    } catch (err) {
+      gritAlert(
+        'Export Failed',
+        err instanceof Error ? err.message : 'Could not export routine JSON.',
+      );
+    } finally {
+      setPortBusy(null);
+    }
   };
 
   const handleSave = async (input: SaveRoutineInput) => {
@@ -427,6 +493,23 @@ export function RoutinesScreen({
               </View>
               <ChevronRight size={16} color={colors.inkMuted} />
             </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setNewMenuOpen(false);
+                void handleImportRoutine();
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <Upload size={18} color={colors.accentVolt} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Import Routine</Text>
+                <Text style={styles.actionOptionSub}>Load a gritlog .json routine file</Text>
+              </View>
+              <ChevronRight size={16} color={colors.inkMuted} />
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
@@ -637,6 +720,31 @@ export function RoutinesScreen({
                 </View>
               )}
             </ScrollView>
+
+            {viewing && (
+              <View style={styles.exportRow}>
+                <Pressable
+                  disabled={portBusy !== null}
+                  onPress={() => void handleExportRoutinePdf(viewing)}
+                  style={[styles.exportBtn, portBusy !== null && { opacity: 0.6 }]}
+                >
+                  <FileText size={15} color={colors.inkPrimary} strokeWidth={2.2} />
+                  <Text style={styles.exportBtnText}>
+                    {portBusy === 'pdf' ? 'Saving…' : 'Export PDF'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  disabled={portBusy !== null}
+                  onPress={() => void handleExportRoutineJson(viewing)}
+                  style={[styles.exportBtn, portBusy !== null && { opacity: 0.6 }]}
+                >
+                  <Share2 size={15} color={colors.inkPrimary} strokeWidth={2.2} />
+                  <Text style={styles.exportBtnText}>
+                    {portBusy === 'json' ? 'Exporting…' : 'Export JSON'}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
 
             {viewing && (
               <View style={styles.sheetFooter}>
@@ -1171,5 +1279,28 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     color: colors.inkMuted,
     fontFamily: fonts.bodyRegular,
     fontSize: 12,
+  },
+  exportRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 10,
+  },
+  exportBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    minHeight: 40,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+  },
+  exportBtnText: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 12.5,
   },
 });

@@ -37,6 +37,7 @@ import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../t
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { ColumnBarChart, TrendLineChart } from './AnalysisCharts';
 import { LogBodyMetricsModal } from './LogBodyMetricsModal';
+import { MuscleHeatmapCard } from './MuscleHeatmapCard';
 
 type AnalysisTab = 'composition' | 'volume' | 'muscles' | 'curves' | 'logs';
 
@@ -316,39 +317,7 @@ export function AnalysisScreen({
 
         {/* Tab 3: Muscles */}
         {tab === 'muscles' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Muscle Distribution</Text>
-            {muscles.length === 0 ? (
-              <Text style={styles.emptyText}>Complete workouts to see muscle volume share.</Text>
-            ) : (
-              <View style={styles.barList}>
-                {muscles.map((m, idx) => (
-                  <View key={m.muscleGroup} style={styles.mRow}>
-                    <View style={styles.mTop}>
-                      <Text style={styles.mName}>{m.muscleGroup.replace('_', ' ')}</Text>
-                      <Text style={styles.mVal}>
-                        {m.sets} sets · {m.pct}%
-                      </Text>
-                    </View>
-                    <View style={styles.mTrack}>
-                      <View
-                        style={[
-                          styles.mFill,
-                          {
-                            width: `${Math.max(6, m.pct)}%`,
-                            backgroundColor: withAlpha(
-                              palette.accent,
-                              Math.max(0.28, 1 - idx * 0.12),
-                            ),
-                          },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
+          <MuscleHeatmapCard profile={profile} muscles={muscles} />
         )}
 
         {/* Tab 4: Strength Curves (e1RM) */}
@@ -417,8 +386,13 @@ export function AnalysisScreen({
                       <Text style={styles.logDate}>{e.localDate}</Text>
                       <Text style={styles.logMain}>
                         {dispW(e.weightKg)} {wUnit}
-                        {e.bodyFatPct !== null ? ` · ${e.bodyFatPct}% BF` : ''}
-                        {e.steps !== null ? ` · ${e.steps.toLocaleString()} steps` : ''}
+                        {e.bodyFatType === 'visceral' && e.visceralFat !== null
+                          ? ` · Visceral ${e.visceralFat}`
+                          : e.bodyFatPct !== null
+                            ? ` · ${e.bodyFatPct}% BF${
+                                e.bodyFatType === 'subcutaneous' ? ' (Subcut.)' : ''
+                              }`
+                            : ''}
                       </Text>
                       {e.notes ? <Text style={styles.logNote}>{e.notes}</Text> : null}
                     </View>

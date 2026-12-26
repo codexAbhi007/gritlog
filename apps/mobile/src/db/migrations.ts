@@ -387,4 +387,12 @@ export const MIGRATIONS: Migration[] = [
         ON heart_rate_logs (recorded_at_utc DESC);
     `,
   },
+  {
+    version: 10,
+    name: '0010_add_body_fat_type',
+    sql: `
+      ALTER TABLE body_metrics_logs
+        ADD COLUMN body_fat_type TEXT NOT NULL DEFAULT 'average';
+    `,
+  },
 ];

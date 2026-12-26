@@ -39,6 +39,29 @@ export async function addStepLog(steps: number, localDate?: string): Promise<str
   return id;
 }
 
+export async function upsertHealthConnectSteps(
+  steps: number,
+  localDate?: string,
+): Promise<void> {
+  const cleanSteps = Math.max(0, Math.round(steps));
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  const dateKey = localDate ?? getLocalDateString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "DELETE FROM step_logs WHERE local_date = ? AND source = 'health_connect'",
+      [dateKey],
+    );
+    if (cleanSteps > 0) {
+      await db.runAsync(
+        `INSERT INTO step_logs (id, local_date, steps, source, created_at, deleted_at)
+         VALUES (?, ?, ?, 'health_connect', ?, NULL)`,
+        [createClientId('step_hc'), dateKey, cleanSteps, now],
+      );
+    }
+  });
+}
+
 export async function getStepsForDate(localDate?: string): Promise<{
   totalSteps: number;
   logs: StepLogEntry[];

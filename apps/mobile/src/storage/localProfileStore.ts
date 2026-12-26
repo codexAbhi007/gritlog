@@ -9,6 +9,7 @@ const KEYS = {
   workoutSettings: '@gritlog/v0/workout_settings',
   liveSession: '@gritlog/v0/live_session',
   trackingSettings: '@gritlog/v0/tracking_settings',
+  healthConnect: '@gritlog/v0/health_connect',
 } as const;
 
 export async function loadProfile(): Promise<UserProfile | null> {
@@ -52,5 +53,6 @@ export async function clearAllLocalData(): Promise<void> {
     KEYS.workoutSettings,
     KEYS.liveSession,
     KEYS.trackingSettings,
+    KEYS.healthConnect,
   ]);
 }

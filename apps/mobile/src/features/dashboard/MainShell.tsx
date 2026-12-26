@@ -39,6 +39,10 @@ import { GritLogo } from '../../components/GritLogo';
 import type { UserProfile } from '../../domain/profile';
 import { formatTimer, type Routine, type RoutineDay } from '../../domain/routine';
 import {
+  loadHealthConnectState,
+  syncFromHealthConnect,
+} from '../../services/healthConnectService';
+import {
   clearLiveWorkoutNotifications,
   scheduleRestCompleteNotification,
   showOngoingWorkoutNotification,
@@ -149,6 +153,39 @@ export function MainShell({
     void listReminders()
       .then((list) => syncAllReminderNotifications(list))
       .catch(() => {});
+  }, []);
+
+  // Quiet throttled Health Connect foreground auto-sync (at most once every 5 min when connected)
+  const hcSyncingRef = useRef(false);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const onProfileUpdatedRef = useRef(onProfileUpdated);
+  onProfileUpdatedRef.current = onProfileUpdated;
+
+  useEffect(() => {
+    const maybeSyncHc = async () => {
+      if (hcSyncingRef.current) return;
+      try {
+        const st = await loadHealthConnectState();
+        if (!st.connected) return;
+        const lastMs = st.lastSyncUtc ? new Date(st.lastSyncUtc).getTime() : 0;
+        if (Date.now() - lastMs < 5 * 60 * 1000) return;
+        hcSyncingRef.current = true;
+        const res = await syncFromHealthConnect(profileRef.current, (next) => {
+          onProfileUpdatedRef.current(next);
+        });
+        if (res.ok) setRefreshToken((n) => n + 1);
+      } catch {
+        // Silent in Expo Go / if provider is unavailable
+      } finally {
+        hcSyncingRef.current = false;
+      }
+    };
+    void maybeSyncHc();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void maybeSyncHc();
+    });
+    return () => sub.remove();
   }, []);
 
   // Restore any unfinished live workout after accidental close or OS kill
@@ -584,7 +621,7 @@ export function MainShell({
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.8.0 · Offline SQLite v9 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.8.0 · Offline SQLite v10 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
@@ -647,7 +684,14 @@ export function MainShell({
             )}
             {overlayModal === 'exercises' && <ExercisesScreen units={profile.unitSystem} />}
             {overlayModal === 'utilities' && (
-              <UtilitiesScreen profile={profile} onHydrationChanged={bumpRefresh} />
+              <UtilitiesScreen
+                profile={profile}
+                onHydrationChanged={bumpRefresh}
+                onProfileUpdated={(next) => {
+                  onProfileUpdated(next);
+                  bumpRefresh();
+                }}
+              />
             )}
             {overlayModal === 'calculators' && <CalculatorsScreen profile={profile} />}
             {overlayModal === 'fuel' && (

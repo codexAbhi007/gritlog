@@ -11,6 +11,14 @@ import type { UserProfile } from '../domain/profile';
 
 export type AnalysisRange = '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL';
 
+export type BodyFatType = 'average' | 'subcutaneous' | 'visceral';
+
+export const BODY_FAT_TYPE_LABELS: Record<BodyFatType, string> = {
+  average: 'Average',
+  subcutaneous: 'Subcutaneous',
+  visceral: 'Visceral',
+};
+
 export interface BodyMetricsEntry {
   id: string;
   localDate: string;
@@ -19,6 +27,7 @@ export interface BodyMetricsEntry {
   heightCm: number;
   waistCm: number | null;
   bodyFatPct: number | null;
+  bodyFatType: BodyFatType;
   muscleRatePct: number | null;
   bodyWaterPct: number | null;
   boneMassKg: number | null;
@@ -80,6 +89,7 @@ interface BodyMetricRow {
   height_cm: number;
   waist_cm: number | null;
   body_fat_pct: number | null;
+  body_fat_type: string | null;
   muscle_rate_pct: number | null;
   body_water_pct: number | null;
   bone_mass_grams: number | null;
@@ -178,6 +188,10 @@ function mapRow(r: BodyMetricRow): BodyMetricsEntry {
     heightCm: r.height_cm,
     waistCm: r.waist_cm,
     bodyFatPct: r.body_fat_pct,
+    bodyFatType:
+      r.body_fat_type === 'subcutaneous' || r.body_fat_type === 'visceral'
+        ? r.body_fat_type
+        : 'average',
     muscleRatePct: r.muscle_rate_pct,
     bodyWaterPct: r.body_water_pct,
     boneMassKg: r.bone_mass_grams !== null ? roundDec1(r.bone_mass_grams / 1000) : null,
@@ -229,6 +243,7 @@ export interface AddBodyMetricsInput {
   heightCm: number;
   waistCm?: number | null;
   bodyFatPct?: number | null;
+  bodyFatType?: BodyFatType;
   muscleRatePct?: number | null;
   bodyWaterPct?: number | null;
   boneMassKg?: number | null;
@@ -244,9 +259,9 @@ export async function addBodyMetricsLog(input: AddBodyMetricsInput): Promise<str
   await db.runAsync(
     `INSERT INTO body_metrics_logs (
       id, local_date, recorded_at_utc, weight_grams, height_cm, waist_cm,
-      body_fat_pct, muscle_rate_pct, body_water_pct, bone_mass_grams,
+      body_fat_pct, body_fat_type, muscle_rate_pct, body_water_pct, bone_mass_grams,
       visceral_fat, steps, notes, version, sync_status, deleted_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'local_only', NULL)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'local_only', NULL)`,
     [
       id,
       input.localDate || getLocalDateString(),
@@ -255,6 +270,7 @@ export async function addBodyMetricsLog(input: AddBodyMetricsInput): Promise<str
       roundDec1(input.heightCm),
       input.waistCm ?? null,
       input.bodyFatPct ?? null,
+      input.bodyFatType ?? 'average',
       input.muscleRatePct ?? null,
       input.bodyWaterPct ?? null,
       input.boneMassKg !== null && input.boneMassKg !== undefined

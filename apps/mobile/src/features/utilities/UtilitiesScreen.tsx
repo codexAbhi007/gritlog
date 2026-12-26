@@ -6,10 +6,12 @@ import {
   ChevronRight,
   Clock,
   Droplets,
+  ExternalLink,
   Footprints,
   HeartPulse,
   Minus,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   X,
@@ -34,6 +36,7 @@ import { gritAlert } from '../../components/GritDialog';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Button3D } from '../../components/Button3D';
+import { HealthConnectIcon } from '../../components/HealthConnectIcon';
 import { GritSpinner } from '../../components/Loaders';
 import type { UserProfile } from '../../domain/profile';
 import {
@@ -47,6 +50,18 @@ import {
   type ReminderScheduleType,
   type ReminderTemplateKey,
 } from '../../domain/reminders';
+import {
+  checkHealthConnectAvailability,
+  connectHealthConnect,
+  DEFAULT_HC_STATE,
+  disconnectHealthConnect,
+  loadHealthConnectState,
+  openHealthConnectAppSettings,
+  saveHealthConnectState,
+  syncFromHealthConnect,
+  type HealthConnectAvailability,
+  type HealthConnectState,
+} from '../../services/healthConnectService';
 import {
   checkNotificationPermissionStatus,
   requestNotificationPermissions,
@@ -86,18 +101,30 @@ import { fonts, radius, spacing } from '../../theme/tokens';
 interface UtilitiesScreenProps {
   profile: UserProfile;
   onHydrationChanged?: () => void;
+  onProfileUpdated?: (next: UserProfile) => void;
 }
 
-export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreenProps) {
+export function UtilitiesScreen({
+  profile,
+  onHydrationChanged,
+  onProfileUpdated,
+}: UtilitiesScreenProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
   const [loading, setLoading] = useState(true);
-  const [section, setSection] = useState<'hub' | 'water' | 'steps' | 'hr' | 'reminders'>('hub');
+  const [section, setSection] = useState<
+    'hub' | 'water' | 'steps' | 'hr' | 'reminders' | 'health_connect'
+  >('hub');
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [todayMl, setTodayMl] = useState(0);
   const [todayLogsCount, setTodayLogsCount] = useState(0);
   const [notifPerm, setNotifPerm] = useState<PermissionCheckResult | null>(null);
+
+  // Health Connect
+  const [hcState, setHcState] = useState<HealthConnectState>(DEFAULT_HC_STATE);
+  const [hcAvail, setHcAvail] = useState<HealthConnectAvailability>('unsupported');
+  const [hcBusy, setHcBusy] = useState(false);
 
   // Daily vitals (Step Count & Heart Rate)
   const [tracking, setTracking] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS);
@@ -131,13 +158,15 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [list, hyd, perm, tr, st, hrs] = await Promise.all([
+    const [list, hyd, perm, tr, st, hrs, hcs, hca] = await Promise.all([
       listReminders(),
       getHydrationForDate(),
       checkNotificationPermissionStatus(),
       loadTrackingSettings(),
       getStepsForDate(),
       listHeartRateLogs(12),
+      loadHealthConnectState(),
+      checkHealthConnectAvailability(),
     ]);
     setReminders(list);
     setTodayMl(hyd.totalMl);
@@ -147,6 +176,8 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     setTodaySteps(st.totalSteps);
     setStepLogsCount(st.logs.length);
     setHrLogs(hrs);
+    setHcState(hcs);
+    setHcAvail(hca);
     setLoading(false);
   }, []);
 
@@ -159,6 +190,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         void checkNotificationPermissionStatus().then((perm) => setNotifPerm(perm));
+        void checkHealthConnectAvailability().then((avail) => setHcAvail(avail));
       }
     });
     return () => sub.remove();
@@ -204,6 +236,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     const updatedList = await listReminders();
     setReminders(updatedList);
     await syncAllReminderNotifications(updatedList);
+    onHydrationChanged?.();
   };
 
   const handleAddWater = async (amountMl: number) => {
@@ -403,6 +436,112 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     onHydrationChanged?.();
   };
 
+  const handleHcConnect = async () => {
+    setHcBusy(true);
+    try {
+      const res = await connectHealthConnect();
+      if (!res.ok) {
+        gritAlert('Health Connect', res.reason ?? 'Could not connect.');
+        return;
+      }
+      if (res.state) setHcState(res.state);
+      const syncRes = await syncFromHealthConnect(profile, onProfileUpdated);
+      setHcState(syncRes.state);
+      await refresh();
+      onHydrationChanged?.();
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const parts: string[] = [];
+      if (syncRes.stepsSynced !== null) {
+        parts.push(`${syncRes.stepsSynced.toLocaleString()} steps`);
+      }
+      if (syncRes.bpmSynced !== null) {
+        parts.push(`${syncRes.bpmSynced} bpm`);
+      }
+      if (syncRes.weightKgSynced !== null) {
+        parts.push(`${syncRes.weightKgSynced} kg`);
+      }
+      gritAlert(
+        'Connected',
+        parts.length > 0
+          ? `Health Connect linked and synced: ${parts.join(', ')}.`
+          : 'Health Connect linked. Data will sync automatically when you open gritlog.',
+      );
+    } finally {
+      setHcBusy(false);
+    }
+  };
+
+  const handleHcSyncNow = async () => {
+    setHcBusy(true);
+    try {
+      const syncRes = await syncFromHealthConnect(profile, onProfileUpdated);
+      setHcState(syncRes.state);
+      if (!syncRes.ok) {
+        gritAlert('Sync Failed', syncRes.error ?? 'Could not sync from Health Connect.');
+        return;
+      }
+      await refresh();
+      onHydrationChanged?.();
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const parts: string[] = [];
+      if (syncRes.stepsSynced !== null) {
+        parts.push(`${syncRes.stepsSynced.toLocaleString()} steps`);
+      }
+      if (syncRes.bpmSynced !== null) {
+        parts.push(`${syncRes.bpmSynced} bpm`);
+      }
+      if (syncRes.weightKgSynced !== null) {
+        parts.push(`${syncRes.weightKgSynced} kg`);
+      }
+      gritAlert(
+        'Synced',
+        parts.length > 0 ? `Updated: ${parts.join(', ')}.` : 'Already up to date.',
+      );
+    } finally {
+      setHcBusy(false);
+    }
+  };
+
+  const handleHcDisconnect = () => {
+    gritAlert(
+      'Disconnect Health Connect?',
+      'Your already synced logs stay safely in gritlog. Future automatic syncing will stop.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Disconnect',
+          style: 'destructive',
+          onPress: async () => {
+            const next = await disconnectHealthConnect();
+            setHcState(next);
+            void Haptics.selectionAsync();
+          },
+        },
+      ],
+    );
+  };
+
+  const handleHcTogglePref = async (
+    key: 'syncSteps' | 'syncHeartRate' | 'syncBodyMetrics',
+    value: boolean,
+  ) => {
+    void Haptics.selectionAsync();
+    const next: HealthConnectState = { ...hcState, [key]: value };
+    setHcState(next);
+    await saveHealthConnectState(next);
+  };
+
+  const formatLastSync = (iso: string | null) => {
+    if (!iso) return 'Never synced';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return 'Recently';
+    const h = d.getHours();
+    const m = String(d.getMinutes()).padStart(2, '0');
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `Last synced ${h12}:${m} ${ampm}`;
+  };
+
   if (loading) {
     return (
       <View style={styles.loaderWrap}>
@@ -417,6 +556,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     steps: 'Step Count',
     hr: 'Heart Rate',
     reminders: 'Custom Reminders',
+    health_connect: 'Health Connect',
   };
   const stepPct = Math.min(100, Math.round((todaySteps / Math.max(1, tracking.dailyStepGoal)) * 100));
   const latestHr = hrLogs[0] ?? null;
@@ -516,57 +656,22 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
               </View>
               <ChevronRight size={16} color={palette.inkMuted} />
             </Pressable>
-          </View>
-        )}
 
-        {/* System Permission & Background Reliability Status Strip (inside Reminders & Water) */}
-        {(section === 'reminders' || section === 'water') && notifPerm && (
-          <View style={styles.permStrip}>
-            <Bell
-              size={15}
-              color={notifPerm.granted ? palette.accent : palette.inkMuted}
-              strokeWidth={2.2}
-            />
-            <View style={{ flex: 1, gap: 1 }}>
-              <Text style={styles.permTitle}>
-                {notifPerm.granted
-                  ? 'Background Reminders Active'
-                  : 'Notifications Permission Off'}
-              </Text>
-              <Text style={styles.permSub}>
-                {notifPerm.granted
-                  ? 'Set battery to Unrestricted if your phone kills background alarms.'
-                  : 'Allow notifications so water & workout reminders fire when closed.'}
-              </Text>
-            </View>
-            <Pressable
-              onPress={async () => {
-                void Haptics.selectionAsync();
-                if (!notifPerm.granted && notifPerm.canAskAgain) {
-                  const res = await requestNotificationPermissions();
-                  setNotifPerm(res);
-                  if (res.granted) {
-                    await syncAllReminderNotifications(reminders);
-                  } else {
-                    showPermissionAlert('Notifications Disabled', res.status, res.error);
-                  }
-                } else {
-                  void Linking.openSettings();
-                }
-              }}
-              style={[
-                styles.permBtn,
-                !notifPerm.granted && { backgroundColor: palette.accent, borderColor: palette.accent },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.permBtnText,
-                  !notifPerm.granted && { color: palette.accentInk },
-                ]}
-              >
-                {!notifPerm.granted && notifPerm.canAskAgain ? 'Allow' : 'Settings'}
-              </Text>
+            <Pressable onPress={() => setSection('health_connect')} style={styles.hubCard}>
+              <View style={styles.hubIcon}>
+                <HealthConnectIcon size={21} color={palette.accent} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.hubTitle}>Health Connect</Text>
+                <Text style={styles.hubSub}>
+                  {hcState.connected
+                    ? `Connected · ${formatLastSync(hcState.lastSyncUtc)}`
+                    : hcAvail === 'expo_go_or_unlinked'
+                      ? 'Available in standalone APK'
+                      : 'Sync steps, heart rate & weight'}
+                </Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
             </Pressable>
           </View>
         )}
@@ -700,15 +805,6 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
                 <Text style={styles.outlineBtnText}>
                   Schedule ({waterSlots.length}/day)
                 </Text>
-              </Pressable>
-              <Pressable
-                onPress={() =>
-                  void handleTestNotification(waterReminder.title, waterReminder.body)
-                }
-                style={styles.outlineBtn}
-              >
-                <BellRing size={14} color={palette.accent} strokeWidth={2.3} />
-                <Text style={[styles.outlineBtnText, { color: palette.accent }]}>Test</Text>
               </Pressable>
             </View>
           </Animated.View>
@@ -996,6 +1092,140 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
             leftIcon={<Plus size={17} color={palette.accentInk} strokeWidth={2.8} />}
           />
         </View>
+        )}
+
+        {/* Section: Health Connect */}
+        {section === 'health_connect' && (
+          <View style={styles.sectionBlock}>
+            <Animated.View entering={FadeInDown.duration(220)} style={styles.card}>
+              <View style={styles.waterHead}>
+                <View style={styles.waterIconWrap}>
+                  <HealthConnectIcon size={23} color={palette.accent} />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.cardTitle}>Android Health Connect</Text>
+                  <Text style={styles.cardMeta}>
+                    {hcState.connected
+                      ? formatLastSync(hcState.lastSyncUtc)
+                      : hcAvail === 'available'
+                        ? 'Ready · On-device, no Google login needed'
+                        : hcAvail === 'provider_missing'
+                          ? 'Install Health Connect from Google Play'
+                          : hcAvail === 'expo_go_or_unlinked'
+                            ? 'Requires standalone Android APK / dev build'
+                            : 'Not supported on this device'}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.hcDesc}>
+                Reads Steps, Heart Rate, Weight, and Body Fat directly from your phone via Android Health Connect. No account login or cloud server is required.
+              </Text>
+
+              {hcAvail === 'expo_go_or_unlinked' && (
+                <View style={styles.hcNoticeBox}>
+                  <Text style={styles.hcNoticeText}>
+                    Expo Go does not include the native Health Connect bridge. Build and install the Android APK to connect.
+                  </Text>
+                </View>
+              )}
+
+              {hcState.connected ? (
+                <View style={styles.waterActionsRow}>
+                  <Pressable
+                    onPress={() => void handleHcSyncNow()}
+                    disabled={hcBusy}
+                    style={[
+                      styles.outlineBtn,
+                      { backgroundColor: palette.accent, borderColor: palette.accent },
+                      hcBusy && { opacity: 0.6 },
+                    ]}
+                  >
+                    <RefreshCw size={14} color={palette.accentInk} strokeWidth={2.4} />
+                    <Text style={[styles.outlineBtnText, { color: palette.accentInk }]}>
+                      {hcBusy ? 'Syncing…' : 'Sync Now'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={handleHcDisconnect}
+                    disabled={hcBusy}
+                    style={styles.outlineBtn}
+                  >
+                    <Text style={styles.outlineBtnText}>Disconnect</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Button3D
+                  label={hcBusy ? 'Connecting…' : 'Connect Health Connect'}
+                  loading={hcBusy}
+                  onPress={() => void handleHcConnect()}
+                />
+              )}
+
+              {hcAvail === 'available' && (
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    void openHealthConnectAppSettings().then((ok) => {
+                      if (!ok) {
+                        gritAlert(
+                          'Unavailable',
+                          'Could not open Health Connect settings on this device.',
+                        );
+                      }
+                    });
+                  }}
+                  style={styles.hcSettingsLink}
+                >
+                  <ExternalLink size={14} color={palette.inkSecondary} strokeWidth={2.2} />
+                  <Text style={styles.hcSettingsLinkText}>Open Health Connect Settings</Text>
+                </Pressable>
+              )}
+            </Animated.View>
+
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionTag}>SYNCED DATA</Text>
+
+              <View style={styles.remCard}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.remTitle}>Steps</Text>
+                  <Text style={styles.remMeta}>Daily aggregated total (no double-counting)</Text>
+                </View>
+                <Switch
+                  value={hcState.syncSteps}
+                  onValueChange={(v) => void handleHcTogglePref('syncSteps', v)}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </View>
+
+              <View style={styles.remCard}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.remTitle}>Heart Rate</Text>
+                  <Text style={styles.remMeta}>Latest reading from the past 24 hours</Text>
+                </View>
+                <Switch
+                  value={hcState.syncHeartRate}
+                  onValueChange={(v) => void handleHcTogglePref('syncHeartRate', v)}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </View>
+
+              <View style={styles.remCard}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.remTitle}>Weight &amp; Body Fat</Text>
+                  <Text style={styles.remMeta}>Syncs into Body Metrics &amp; Analysis trends</Text>
+                </View>
+                <Switch
+                  value={hcState.syncBodyMetrics}
+                  onValueChange={(v) => void handleHcTogglePref('syncBodyMetrics', v)}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </View>
+            </View>
+          </View>
         )}
       </ScrollView>
 
@@ -1839,5 +2069,37 @@ const makeStyles = (colors: ThemePalette) =>
       borderColor: colors.error,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    hcDesc: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    hcNoticeBox: {
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    hcNoticeText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    hcSettingsLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 7,
+      paddingVertical: 6,
+    },
+    hcSettingsLinkText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 12.5,
     },
   });
