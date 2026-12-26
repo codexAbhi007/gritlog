@@ -142,13 +142,7 @@ export function WorkoutsScreen({
             <Text style={styles.emptySub}>
               Start a session from Today or Routines, or log a freestyle workout.
             </Text>
-            <View style={{ width: '100%', marginTop: 6 }}>
-              <Button3D
-                label="Add Workout"
-                onPress={onStartEmptyWorkout}
-                leftIcon={<Plus size={17} strokeWidth={2.8} color={colors.accentVoltInk} />}
-              />
-            </View>
+            
           </View>
         }
         renderItem={({ item }) => (
