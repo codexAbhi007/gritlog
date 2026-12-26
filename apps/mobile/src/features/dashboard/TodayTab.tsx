@@ -51,6 +51,14 @@ interface TodayTabProps {
   onOpenPrograms: () => void;
 }
 
+function getTimeGreeting(date: Date): string {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  if (hour >= 17 && hour < 23) return 'Good evening';
+  return 'Welcome back';
+}
+
 const WEEK_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -152,7 +160,10 @@ export function TodayTab({
             accessibilityLabel="Profile avatar"
           />
         ) : null}
-        <Text style={styles.greetingHeadline}>{profile.firstName}</Text>
+        <View style={{ gap: 1 }}>
+          <Text style={styles.greetingEyebrow}>{getTimeGreeting(now)}</Text>
+          <Text style={styles.greetingHeadline}>{profile.firstName}</Text>
+        </View>
       </Animated.View>
 
       {/* Rolling 7-Day Calendar Circle Strip */}
@@ -463,11 +474,16 @@ const makeStyles = (colors: ThemePalette) =>
       borderWidth: 1.5,
       borderColor: withAlpha(colors.accent, 0.55),
     },
+    greetingEyebrow: {
+      color: colors.inkMuted,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12.5,
+    },
     greetingHeadline: {
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 26,
-      letterSpacing: -0.5,
+      fontSize: 22,
+      letterSpacing: -0.4,
     },
     heroTitleRow: {
       flexDirection: 'row',
