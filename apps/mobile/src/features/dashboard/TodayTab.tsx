@@ -28,7 +28,9 @@ import {
   getHydrationForDate,
   listReminders,
 } from '../../storage/reminderRepository';
+import type { MacroTotals } from '../../domain/nutrition';
 import type { ActiveProgramPosition } from '../../domain/programEngine';
+import { getDailyNutrition } from '../../storage/nutritionRepository';
 import { getTodayProgramOrRoutine } from '../../storage/programRepository';
 import {
   getDailyWorkoutHeatmap,
@@ -49,14 +51,6 @@ interface TodayTabProps {
   onNavigateTab: (tab: 'workouts' | 'routines' | 'exercises') => void;
   onOpenFuel: () => void;
   onOpenPrograms: () => void;
-}
-
-function getTimeGreeting(date: Date): string {
-  const hour = date.getHours();
-  if (hour >= 5 && hour < 12) return 'Good morning';
-  if (hour >= 12 && hour < 17) return 'Good afternoon';
-  if (hour >= 17 && hour < 23) return 'Good evening';
-  return 'Welcome back';
 }
 
 const WEEK_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -91,24 +85,32 @@ export function TodayTab({
   }>({ programPos: null, routine: null, day: null, weekday: null });
   const [stats, setStats] = useState({ thisWeek: 0, allTime: 0, streakDays: 0 });
   const [heatmap, setHeatmap] = useState<Record<string, DailyHeatmapStats>>({});
+  const [todayMacros, setTodayMacros] = useState<MacroTotals>({
+    calories: 0,
+    proteinG: 0,
+    carbsG: 0,
+    fatG: 0,
+  });
 
   const { targets } = profile;
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const [sched, wk, hyd, rems, hmap] = await Promise.all([
+      const [sched, wk, hyd, rems, hmap, nut] = await Promise.all([
         getTodayProgramOrRoutine(),
         getWeeklyWorkoutStats(profile.weekStartsOn),
         getHydrationForDate(),
         listReminders(),
         getDailyWorkoutHeatmap(98),
+        getDailyNutrition(),
       ]);
       if (!active) return;
       setScheduled(sched);
       setStats(wk);
       setWaterMl(hyd.totalMl);
       setHeatmap(hmap);
+      setTodayMacros(nut.totals);
       const waterRem = rems.find((r) => r.templateKey === 'water');
       setWaterGoalOverrideMl(waterRem?.targetValue ?? null);
     }
@@ -160,10 +162,7 @@ export function TodayTab({
             accessibilityLabel="Profile avatar"
           />
         ) : null}
-        <View style={{ gap: 1 }}>
-          <Text style={styles.greetingEyebrow}>{getTimeGreeting(now)}</Text>
-          <Text style={styles.greetingHeadline}>{profile.firstName}</Text>
-        </View>
+        <Text style={styles.greetingHeadline}>{profile.firstName}</Text>
       </Animated.View>
 
       {/* Rolling 7-Day Calendar Circle Strip */}
@@ -423,32 +422,45 @@ export function TodayTab({
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Text style={styles.calRemain}>
-              {targets.dailyCalories.toLocaleString()} kcal
+              {todayMacros.calories.toLocaleString()} / {targets.dailyCalories.toLocaleString()} kcal
             </Text>
             <ChevronRight size={14} color={palette.inkMuted} strokeWidth={2.2} />
           </View>
         </Pressable>
 
         <View style={styles.macroList}>
-          <MacroBar label="Protein" target={targets.proteinGrams} color={palette.accent} />
-          <MacroBar label="Carbs" target={targets.carbsGrams} color={withAlpha(palette.accent, 0.6)} />
-          <MacroBar label="Fat" target={targets.fatGrams} color={withAlpha(palette.accent, 0.32)} />
+          <MacroBar label="Protein" value={todayMacros.proteinG} target={targets.proteinGrams} color={palette.accent} />
+          <MacroBar label="Carbs" value={todayMacros.carbsG} target={targets.carbsGrams} color={withAlpha(palette.accent, 0.6)} />
+          <MacroBar label="Fat" value={todayMacros.fatG} target={targets.fatGrams} color={withAlpha(palette.accent, 0.32)} />
         </View>
       </Animated.View>
     </ScrollView>
   );
 }
 
-function MacroBar({ label, target, color }: { label: string; target: number; color: string }) {
+function MacroBar({
+  label,
+  value,
+  target,
+  color,
+}: {
+  label: string;
+  value: number;
+  target: number;
+  color: string;
+}) {
   const styles = useThemedStyles(makeStyles);
+  const pct = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
   return (
     <View style={styles.macroItem}>
       <View style={styles.macroHead}>
         <Text style={styles.macroLabel}>{label}</Text>
-        <Text style={styles.macroVal}>0 / {target}g</Text>
+        <Text style={styles.macroVal}>
+          {value} / {target}g
+        </Text>
       </View>
       <View style={styles.macroTrack}>
-        <View style={[styles.macroFill, { width: '0%', backgroundColor: color }]} />
+        <View style={[styles.macroFill, { width: `${pct}%`, backgroundColor: color }]} />
       </View>
     </View>
   );
@@ -474,16 +486,11 @@ const makeStyles = (colors: ThemePalette) =>
       borderWidth: 1.5,
       borderColor: withAlpha(colors.accent, 0.55),
     },
-    greetingEyebrow: {
-      color: colors.inkMuted,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 12.5,
-    },
     greetingHeadline: {
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 22,
-      letterSpacing: -0.4,
+      fontSize: 26,
+      letterSpacing: -0.5,
     },
     heroTitleRow: {
       flexDirection: 'row',

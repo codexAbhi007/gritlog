@@ -41,6 +41,7 @@ import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { AnalysisScreen } from '../analysis/AnalysisScreen';
 import { CalculatorsScreen } from '../calculators/CalculatorsScreen';
 import { ExercisesScreen } from '../exercises/ExercisesScreen';
+import { FuelScreen } from '../fuel/FuelScreen';
 import { ProgramsScreen } from '../programs/ProgramsScreen';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
 import { UtilitiesScreen } from '../utilities/UtilitiesScreen';
@@ -53,7 +54,6 @@ import {
   type LiveZenSession,
 } from '../workouts/ZenWorkoutModal';
 import { ProfileSettingsView } from '../settings/ProfileSettingsView';
-import { FuelTab, ProgressTab } from './PlaceholderTabs';
 import { TodayTab } from './TodayTab';
 
 type TabKey = 'today' | 'workouts' | 'programs' | 'routines';
@@ -370,8 +370,7 @@ export function MainShell({
               <MenuRow
                 icon={Utensils}
                 title="Fuel & Macros"
-                subtitle="Nutrition logger"
-                badge="SOON"
+                subtitle="Meals, calories & macros"
                 onPress={() => openOverlay('fuel')}
               />
               <MenuRow
@@ -394,7 +393,7 @@ export function MainShell({
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.7.0 · Offline SQLite v7 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.8.0 · Offline SQLite v8 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
@@ -460,7 +459,9 @@ export function MainShell({
               <UtilitiesScreen profile={profile} onHydrationChanged={bumpRefresh} />
             )}
             {overlayModal === 'calculators' && <CalculatorsScreen profile={profile} />}
-            {overlayModal === 'fuel' && <FuelTab />}
+            {overlayModal === 'fuel' && (
+              <FuelScreen profile={profile} onDataChanged={bumpRefresh} />
+            )}
             {overlayModal === 'stats' && (
               <AnalysisScreen
                 profile={profile}

@@ -792,8 +792,8 @@ export function ProfileSettingsView({
               <SettingsRow
                 icon={Info}
                 label="About gritlog"
-                subtitle="Offline SQLite v7"
-                value="v0.7.0"
+                subtitle="Offline SQLite v8"
+                value="v0.8.0"
                 onPress={() => openSection('about')}
                 last
               />
@@ -1154,11 +1154,11 @@ export function ProfileSettingsView({
             </Text>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Version</Text>
-              <Text style={styles.aboutVal}>0.7.0</Text>
+              <Text style={styles.aboutVal}>0.8.0</Text>
             </View>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Database</Text>
-              <Text style={styles.aboutVal}>SQLite v7 (Offline)</Text>
+              <Text style={styles.aboutVal}>SQLite v8 (Offline)</Text>
             </View>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Exercises</Text>

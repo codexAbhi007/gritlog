@@ -19,7 +19,7 @@ export interface BackupSummaryCounts {
 export interface BackupPayload {
   format: 'gritlog-backup';
   schemaVersion: 1;
-  dbVersion: 7;
+  dbVersion: 8;
   exportedAtUtc: string;
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
@@ -31,6 +31,9 @@ export interface BackupPayload {
     routineExercises: Record<string, unknown>[];
     programs?: Record<string, unknown>[];
     programPhases?: Record<string, unknown>[];
+    foods?: Record<string, unknown>[];
+    meals?: Record<string, unknown>[];
+    mealItems?: Record<string, unknown>[];
     workoutSessions: Record<string, unknown>[];
     exerciseLogs: Record<string, unknown>[];
     reminders?: Record<string, unknown>[];
@@ -64,7 +67,7 @@ export async function exportFullBackup(): Promise<{
   counts: BackupSummaryCounts & { logs: number };
 }> {
   const db = await getDatabase();
-  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, programs, programPhases, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, totalExRow] =
+  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, programs, programPhases, foods, meals, mealItems, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, totalExRow] =
     await Promise.all([
       loadProfile(),
       AsyncStorage.getItem(THEME_STORAGE_KEY),
@@ -76,6 +79,9 @@ export async function exportFullBackup(): Promise<{
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM routine_exercises'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM programs'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM program_phases'),
+      db.getAllAsync<Record<string, unknown>>("SELECT * FROM foods WHERE source = 'custom'"),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM meals'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM meal_items'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM workout_sessions'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM exercise_logs'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM reminders'),
@@ -110,7 +116,7 @@ export async function exportFullBackup(): Promise<{
   const payload: BackupPayload = {
     format: 'gritlog-backup',
     schemaVersion: 1,
-    dbVersion: 7,
+    dbVersion: 8,
     exportedAtUtc: new Date().toISOString(),
     counts,
     profile,
@@ -122,6 +128,9 @@ export async function exportFullBackup(): Promise<{
       routineExercises,
       programs,
       programPhases,
+      foods,
+      meals,
+      mealItems,
       workoutSessions,
       exerciseLogs,
       reminders,
@@ -196,6 +205,9 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
   await db.withTransactionAsync(async () => {
     // Delete children before parents to satisfy foreign key constraints
     await db.execAsync(`
+      DELETE FROM meal_items;
+      DELETE FROM meals;
+      DELETE FROM foods WHERE source = 'custom';
       DELETE FROM exercise_logs;
       DELETE FROM workout_sessions;
       DELETE FROM program_phases;
@@ -520,6 +532,75 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
         ],
       );
     }
+    // 11. Nutrition (optional in older v4–v7 backups)
+    for (const f of data.foods ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO foods (
+          id, name, serving_label, calories, protein_g, carbs_g, fat_g,
+          source, version, sync_status, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(f.id),
+          String(f.name ?? 'Food'),
+          String(f.serving_label ?? '1 serving'),
+          Number(f.calories ?? 0),
+          Number(f.protein_g ?? 0),
+          Number(f.carbs_g ?? 0),
+          Number(f.fat_g ?? 0),
+          String(f.source ?? 'custom'),
+          Number(f.version ?? 1),
+          String(f.sync_status ?? 'local_only'),
+          String(f.created_at ?? new Date().toISOString()),
+          String(f.updated_at ?? new Date().toISOString()),
+          (f.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
+
+    for (const m of data.meals ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO meals (
+          id, local_date, name, tag, meal_time_hhmm, notes,
+          version, sync_status, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(m.id),
+          String(m.local_date ?? new Date().toISOString().slice(0, 10)),
+          String(m.name ?? 'Meal'),
+          (m.tag as string | null) ?? null,
+          String(m.meal_time_hhmm ?? '12:00'),
+          (m.notes as string | null) ?? null,
+          Number(m.version ?? 1),
+          String(m.sync_status ?? 'local_only'),
+          String(m.created_at ?? new Date().toISOString()),
+          String(m.updated_at ?? new Date().toISOString()),
+          (m.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
+
+    for (const mi of data.mealItems ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO meal_items (
+          id, meal_id, food_id, name, serving_label, servings,
+          calories, protein_g, carbs_g, fat_g, created_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(mi.id),
+          String(mi.meal_id),
+          (mi.food_id as string | null) ?? null,
+          String(mi.name ?? 'Item'),
+          String(mi.serving_label ?? '1 serving'),
+          Number(mi.servings ?? 1),
+          Number(mi.calories ?? 0),
+          Number(mi.protein_g ?? 0),
+          Number(mi.carbs_g ?? 0),
+          Number(mi.fat_g ?? 0),
+          String(mi.created_at ?? new Date().toISOString()),
+          (mi.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
   });
 
   if (payload.profile) {
@@ -536,6 +617,9 @@ export async function resetAllUserData(): Promise<void> {
   const db = await getDatabase();
   await db.withTransactionAsync(async () => {
     await db.execAsync(`
+      DELETE FROM meal_items;
+      DELETE FROM meals;
+      DELETE FROM foods WHERE source = 'custom';
       DELETE FROM exercise_logs;
       DELETE FROM workout_sessions;
       DELETE FROM program_phases;

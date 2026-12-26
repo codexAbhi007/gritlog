@@ -1,6 +1,6 @@
 # Gritlog — Universal Database Schema & Migrations
 
-> **Version:** `v7` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics & Periodized Programs)
+> **Version:** `v8` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics, Periodized Programs & Fuel/Nutrition Logger)
 > **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
 > **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
 > **Offline Seed:** `yuhonas/free-exercise-db` catalog (897 exercises) bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero API calls for catalog data**)
@@ -59,7 +59,7 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 
 ---
 
-## 4. Tables (Migrations `v1` → `v7`)
+## 4. Tables (Migrations `v1` → `v8`)
 
 1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
 2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
@@ -76,6 +76,9 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 10. **`body_metrics_logs`** *(added in `v6` — `0006_create_body_metrics_logs`)* — Historical body composition & smart-scale entries (`local_date`, `weight_grams`, `height_cm`, `waist_cm`, optional `body_fat_pct`, `muscle_rate_pct`, `body_water_pct`, `bone_mass_grams`, `visceral_fat`, `steps`, `notes`, `deleted_at`, `sync_status`) powering **`Analysis`** and syncing latest values to **`UserProfile`**.
 11. **`programs`** *(added in `v7` — `0007_create_programs_and_phases`)* — Multi-routine periodized training programs (`id`, `name`, `description`, `is_active`, `source`: `'engine' | 'custom'`, `goal`, `experience_level`, `equipment_access`, `days_per_week`, `start_local_date`, `total_weeks`, `version`, `sync_status`, `created_at`, `updated_at`, `deleted_at`). Only **1 program** may have `is_active = 1` at once; when active, it drives **`Today`**.
 12. **`program_phases`** *(added in `v7`)* — Ordered training phases linking a `program_id` to any real editable `routine_id` (`phase_name`, `phase_order`, `duration_weeks`, `target_rir`, `volume_multiplier`, `rep_range_hint`, `deleted_at`). Works seamlessly for both rule-generated plans and custom user-built phase chains.
+13. **`foods`** *(added in `v8` — `0008_create_nutrition_tables`)* — Reusable offline food library seeded with 30 common everyday/gym/Indian staples (`source = 'seed'`) plus unlimited custom user foods (`source = 'custom'`).
+14. **`meals`** *(added in `v8`)* — Daily meal entries (`local_date`, `name`, `tag`, `meal_time_hhmm`, `notes`, `deleted_at`, `sync_status`).
+15. **`meal_items`** *(added in `v8`)* — Foods added to meals with `servings` multiplier and macro snapshot (`calories`, `protein_g`, `carbs_g`, `fat_g`) so historical logs stay immutable.
 
 Indexed columns:
 - `idx_exercises_name` (`exercises(name)`)

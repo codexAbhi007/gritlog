@@ -297,4 +297,64 @@ export const MIGRATIONS: Migration[] = [
         ON program_phases (program_id, phase_order);
     `,
   },
+  {
+    version: 8,
+    name: '0008_create_nutrition_tables',
+    sql: `
+      CREATE TABLE IF NOT EXISTS foods (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        serving_label TEXT NOT NULL DEFAULT '100g',
+        calories INTEGER NOT NULL DEFAULT 0,
+        protein_g REAL NOT NULL DEFAULT 0,
+        carbs_g REAL NOT NULL DEFAULT 0,
+        fat_g REAL NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'custom',
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_foods_name
+        ON foods (name);
+
+      CREATE TABLE IF NOT EXISTS meals (
+        id TEXT PRIMARY KEY NOT NULL,
+        local_date TEXT NOT NULL,
+        name TEXT NOT NULL,
+        tag TEXT,
+        meal_time_hhmm TEXT NOT NULL DEFAULT '12:00',
+        notes TEXT,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_meals_local_date
+        ON meals (local_date);
+
+      CREATE TABLE IF NOT EXISTS meal_items (
+        id TEXT PRIMARY KEY NOT NULL,
+        meal_id TEXT NOT NULL,
+        food_id TEXT,
+        name TEXT NOT NULL,
+        serving_label TEXT NOT NULL DEFAULT '1 serving',
+        servings REAL NOT NULL DEFAULT 1,
+        calories INTEGER NOT NULL DEFAULT 0,
+        protein_g REAL NOT NULL DEFAULT 0,
+        carbs_g REAL NOT NULL DEFAULT 0,
+        fat_g REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        deleted_at TEXT,
+        FOREIGN KEY (meal_id) REFERENCES meals (id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_meal_items_meal
+        ON meal_items (meal_id);
+    `,
+  },
 ];
