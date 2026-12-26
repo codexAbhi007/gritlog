@@ -3,11 +3,12 @@ import {
   ChevronRight,
   Layers,
   Plus,
+  Search,
   SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -15,11 +16,11 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
 import {
   EXPERIENCE_LABELS,
@@ -56,6 +57,8 @@ export function ProgramsScreen({
   const styles = useThemedStyles(makeStyles);
 
   const [programs, setPrograms] = useState<Program[]>([]);
+  const [query, setQuery] = useState('');
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [builderMode, setBuilderMode] = useState<'engine' | 'custom'>('engine');
   const [viewingPhase, setViewingPhase] = useState<{
@@ -124,65 +127,82 @@ export function ProgramsScreen({
     );
   };
 
+  const filteredPrograms = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return programs;
+    return programs.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        GOAL_LABELS[p.goal].toLowerCase().includes(q) ||
+        EXPERIENCE_LABELS[p.experienceLevel].toLowerCase().includes(q) ||
+        p.phases.some((ph) => ph.phaseName.toLowerCase().includes(q)),
+    );
+  }, [programs, query]);
+
   return (
     <View style={styles.root}>
+      {/* Header matching Routines */}
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Programs</Text>
+        <Pressable
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setNewMenuOpen(true);
+          }}
+          style={styles.addIconBtn}
+          accessibilityLabel="Add program"
+        >
+          <Plus size={19} color={palette.accentInk} strokeWidth={2.6} />
+        </Pressable>
+      </View>
+
+      {/* Search bar matching Workouts */}
+      <View style={styles.searchWrap}>
+        <View style={styles.searchBar}>
+          <Search size={16} color={palette.inkMuted} strokeWidth={2.2} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search programs..."
+            placeholderTextColor={palette.inkMuted}
+            style={styles.searchInput}
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery('')} hitSlop={8}>
+              <X size={15} color={palette.inkMuted} />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Action Strip */}
-        <View style={styles.actionRow}>
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setBuilderMode('engine');
-              setBuilderOpen(true);
-            }}
-            style={styles.topActionPrimary}
-          >
-            <SlidersHorizontal size={14} color={palette.accentInk} strokeWidth={2.4} />
-            <Text style={styles.topActionPrimaryText}>Generate</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setBuilderMode('custom');
-              setBuilderOpen(true);
-            }}
-            style={styles.topActionSecondary}
-          >
-            <Plus size={14} color={palette.inkPrimary} strokeWidth={2.4} />
-            <Text style={styles.topActionSecondaryText}>Custom</Text>
-          </Pressable>
-        </View>
-
         {/* All Programs List */}
-        {programs.length === 0 ? (
+        {filteredPrograms.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Layers size={28} color={palette.accent} strokeWidth={2} />
-            <Text style={styles.emptyTitle}>No Programs Yet</Text>
-            <Text style={styles.emptySub}>
-              Generate a multi-phase program tailored to your goal, experience, and joint safety — or chain your existing routines into phases.
+            <View style={styles.emptyIconBox}>
+              <Layers size={24} color={palette.accent} strokeWidth={2.1} />
+            </View>
+            <Text style={styles.emptyTitle}>
+              {programs.length === 0 ? 'No Programs Yet' : 'No Matching Programs'}
             </Text>
-            <Button3D
-              label="Generate Smart Program"
-              onPress={() => {
-                setBuilderMode('engine');
-                setBuilderOpen(true);
-              }}
-              leftIcon={
-                <SlidersHorizontal size={15} color={palette.accentInk} strokeWidth={2.4} />
-              }
-            />
+            <Text style={styles.emptySub}>
+              {programs.length === 0
+                ? 'Tap + to generate a periodized plan or chain your routines into phases.'
+                : 'Try a different search term.'}
+            </Text>
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            <Text style={styles.listHeading}>All Programs ({programs.length})</Text>
-            {programs.map((prog, idx) => {
+            <Text style={styles.listHeading}>
+              {query.trim()
+                ? `Results (${filteredPrograms.length})`
+                : `All Programs (${filteredPrograms.length})`}
+            </Text>
+            {filteredPrograms.map((prog, idx) => {
               const totalWeeks = prog.phases.reduce(
                 (a, p) => a + Math.max(1, p.durationWeeks),
                 0,
@@ -324,6 +344,59 @@ export function ProgramsScreen({
         )}
       </ScrollView>
 
+      {/* + Add Program Action Drawer (matches Routines) */}
+      <Modal
+        visible={newMenuOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setNewMenuOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setNewMenuOpen(false)}>
+          <Pressable style={styles.actionSheet} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.actionHandle} />
+            <Text style={styles.actionSheetTitle}>Add Program</Text>
+
+            <Pressable
+              onPress={() => {
+                setNewMenuOpen(false);
+                void Haptics.selectionAsync();
+                setBuilderMode('engine');
+                setBuilderOpen(true);
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <SlidersHorizontal size={18} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Generate Program</Text>
+                <Text style={styles.actionOptionSub}>Auto-build a periodized plan</Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setNewMenuOpen(false);
+                void Haptics.selectionAsync();
+                setBuilderMode('custom');
+                setBuilderOpen(true);
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <Plus size={18} color={palette.accent} strokeWidth={2.4} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Create Custom Program</Text>
+                <Text style={styles.actionOptionSub}>Chain your routines into phases</Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       <ProgramBuilderModal
         visible={builderOpen}
         initialMode={builderMode}
@@ -429,19 +502,59 @@ const makeStyles = (colors: ThemePalette) =>
       justifyContent: 'space-between',
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
-      paddingBottom: 6,
+      paddingBottom: 10,
     },
     pageTitle: {
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 28,
-      letterSpacing: -0.6,
+      fontSize: 30,
+      letterSpacing: -0.9,
+    },
+    addIconBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: radius.md,
+      backgroundColor: colors.accent,
+      borderBottomWidth: 2.5,
+      borderBottomColor: colors.accentVoltLip,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    searchWrap: {
+      paddingHorizontal: spacing.lg,
+      paddingBottom: 10,
+    },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 9,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      paddingHorizontal: 13,
+      minHeight: 44,
+    },
+    searchInput: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 14,
+      paddingVertical: 0,
     },
     scroll: {
       paddingHorizontal: spacing.lg,
-      paddingTop: 10,
-      paddingBottom: 120,
-      gap: 14,
+      paddingTop: 4,
+      paddingBottom: 32,
+      gap: 12,
+    },
+    emptyIconBox: {
+      width: 48,
+      height: 48,
+      borderRadius: radius.md,
+      backgroundColor: withAlpha(colors.accent, 0.14),
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     actionRow: {
       flexDirection: 'row',
@@ -770,5 +883,58 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.inkSecondary,
       fontFamily: fonts.monoMedium,
       fontSize: 11,
+    },
+    actionSheet: {
+      backgroundColor: colors.bgCanvas,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderTopWidth: 1.5,
+      borderColor: colors.borderStrong,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 12,
+      paddingBottom: 28,
+      gap: 10,
+    },
+    actionHandle: {
+      alignSelf: 'center',
+      width: 38,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderStrong,
+      marginBottom: 4,
+    },
+    actionSheetTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 18,
+      marginBottom: 2,
+    },
+    actionOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 13,
+      borderRadius: radius.md,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+    },
+    actionIconBox: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.sm,
+      backgroundColor: withAlpha(colors.accent, 0.14),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionOptionTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14.5,
+    },
+    actionOptionSub: {
+      color: colors.inkMuted,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12,
     },
   });
