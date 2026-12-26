@@ -28,6 +28,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -318,7 +319,14 @@ export function ProfileSettingsView({
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        gritAlert('Camera Permission Needed', 'Allow camera access to take a profile picture.');
+        gritAlert(
+          'Camera Permission Needed',
+          'Allow camera access in Settings to take a profile picture.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+          ],
+        );
         return;
       }
       const res = await ImagePicker.launchCameraAsync({
@@ -344,8 +352,12 @@ export function ProfileSettingsView({
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
         gritAlert(
-          'Permission Needed',
-          'Allow photo library access so you can upload a profile picture from your device.',
+          'Photo Library Permission Needed',
+          'Allow photo library access in Settings so you can upload a profile picture from your device.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+          ],
         );
         return;
       }

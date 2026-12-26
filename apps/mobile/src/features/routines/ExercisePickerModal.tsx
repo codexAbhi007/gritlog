@@ -13,9 +13,9 @@ import {
   View,
 } from 'react-native';
 
+import { ExerciseImage } from '../../components/ExerciseImage';
 import {
   capitalizeWords,
-  getExerciseImageUrl,
   MUSCLE_GROUPS,
   MUSCLE_GROUP_LABELS,
   type Exercise,
@@ -166,22 +166,13 @@ export function ExercisePickerModal({ visible, onClose, onSelect }: ExercisePick
 }
 
 function PickerThumb({ relPath }: { relPath: string | null }) {
-  const { palette: colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const [failed, setFailed] = useState(false);
-  if (!relPath || failed) {
-    return (
-      <View style={styles.thumbFallback}>
-        <Dumbbell size={15} color={colors.inkMuted} strokeWidth={2.2} />
-      </View>
-    );
-  }
   return (
-    <Image
-      source={{ uri: getExerciseImageUrl(relPath), cache: 'force-cache' }}
+    <ExerciseImage
+      relativePath={relPath}
+      variant="thumb"
       style={styles.thumb}
-      resizeMode="cover"
-      onError={() => setFailed(true)}
+      iconSize={15}
     />
   );
 }

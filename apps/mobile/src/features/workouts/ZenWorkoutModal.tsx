@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,16 +9,18 @@ import {
   List,
   MoreVertical,
   Pause,
+  Play,
   Plus,
   Search,
   Timer,
   Trophy,
   X,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -30,17 +33,21 @@ import {
 import { gritAlert } from '../../components/GritDialog';
 import Animated, {
   FadeIn,
+  SlideInRight,
+  SlideOutLeft,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withSpring,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 
 import { Button3D } from '../../components/Button3D';
 import {
   createClientId,
   displayWeightToGrams,
+  gramsToDisplayWeight,
   TRACKING_META_MAP,
   type Exercise,
   type LoadMode,
@@ -57,10 +64,19 @@ import {
   type SetType,
 } from '../../domain/routine';
 import {
+  computeE1rmGrams,
+  getPreviousExerciseStats,
   MIN_COMPLETED_SETS,
   MIN_WORKOUT_DURATION_SECONDS,
   saveCompletedWorkout,
+  type PreviousExerciseStats,
 } from '../../storage/routineRepository';
+import {
+  DEFAULT_WORKOUT_SETTINGS,
+  loadWorkoutSettings,
+  type WorkoutSettings,
+} from '../../storage/workoutSettingsStore';
+import { computeLiveElapsedSec } from '../../storage/liveSessionStore';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { ExerciseDetailModal } from '../exercises/ExerciseDetailModal';
@@ -80,6 +96,11 @@ export interface LiveZenSession {
   title: string;
   startedAtUtc: string;
   elapsedSec: number;
+  accumulatedSec?: number;
+  resumedAtMs?: number | null;
+  restEndAtMs?: number | null;
+  restTotalSec?: number;
+  restPausedLeftSec?: number | null;
   paused: boolean;
   currentIdx: number;
   blocks: (ActiveWorkoutExerciseDraft & ZenBlockExtra)[];
@@ -134,6 +155,10 @@ export function createInitialZenSession(
     title: day ? day.title : 'Freestyle Workout',
     startedAtUtc: new Date().toISOString(),
     elapsedSec: 0,
+    accumulatedSec: 0,
+    resumedAtMs: Date.now(),
+    restEndAtMs: null,
+    restTotalSec: 0,
     paused: false,
     currentIdx: 0,
     blocks,
@@ -191,18 +216,114 @@ export function ZenWorkoutModal({
 
   const [restRemaining, setRestRemaining] = useState(0);
   const [restTotal, setRestTotal] = useState(0);
+  const [restTransitionTargetIdx, setRestTransitionTargetIdx] = useState<number | null>(null);
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saving, setSaving] = useState(false);
+  const [workoutSettings, setWorkoutSettings] = useState<WorkoutSettings>(DEFAULT_WORKOUT_SETTINGS);
+  const [prevStats, setPrevStats] = useState<Record<string, PreviousExerciseStats>>({});
+  const [prBanner, setPrBanner] = useState<string | null>(null);
+  const [prSetIds, setPrSetIds] = useState<Record<string, boolean>>({});
+  const [liveBestMap, setLiveBestMap] = useState<
+    Record<string, { weightGrams: number; e1rmGrams: number; pinNumber: number }>
+  >({});
   const [celebration, setCelebration] = useState<{
     durationSec: number;
     completedSets: number;
     volumeGrams: number;
+    prCount: number;
   } | null>(null);
 
   const weightUnit = units === 'imperial' ? 'LB' : 'KG';
+  const weightUnitLower = units === 'imperial' ? 'lb' : 'kg';
+
+  // Reload workout runtime preferences every time the live session opens
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void loadWorkoutSettings().then((s) => {
+      if (active) setWorkoutSettings(s);
+    });
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
+  // Honor Keep Screen Awake preference while session is active and not paused
+  useEffect(() => {
+    const tag = 'gritlog-live-workout';
+    const shouldKeepAwake = visible && !session.paused && !celebration && workoutSettings.keepAwake;
+    if (shouldKeepAwake) {
+      void activateKeepAwakeAsync(tag).catch(() => {});
+    } else {
+      void deactivateKeepAwake(tag).catch(() => {});
+    }
+    return () => {
+      void deactivateKeepAwake(tag).catch(() => {});
+    };
+  }, [visible, session.paused, celebration, workoutSettings.keepAwake]);
+
+  // Load previous-session hints & all-time PR baselines for exercises in this workout
+  const exerciseIdKey = session.blocks.map((b) => b.exercise.id).join('|');
+  useEffect(() => {
+    if (!visible || session.blocks.length === 0) return;
+    let active = true;
+    const ids = session.blocks.map((b) => b.exercise.id);
+    void getPreviousExerciseStats(ids).then((stats) => {
+      if (active) setPrevStats(stats);
+    });
+    return () => {
+      active = false;
+    };
+  }, [visible, exerciseIdKey]);
+
+  // Auto-dismiss PR toast after 3.2s
+  useEffect(() => {
+    if (!prBanner) return;
+    const t = setTimeout(() => setPrBanner(null), 3200);
+    return () => clearTimeout(t);
+  }, [prBanner]);
 
   const progressAnim = useSharedValue(0);
   const cardPop = useSharedValue(1);
   const badgePop = useSharedValue(1);
+  const dragY = useSharedValue(0);
+
+  const onMinimizeRef = useRef(onPauseToApp);
+  onMinimizeRef.current = onPauseToApp;
+
+  useEffect(() => {
+    if (visible) {
+      dragY.value = 0;
+    }
+  }, [visible, dragY]);
+
+  const minimizePanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) {
+          dragY.value = g.dy;
+        }
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 85 || g.vy > 0.65) {
+          void Haptics.selectionAsync();
+          dragY.value = 0;
+          onMinimizeRef.current();
+        } else {
+          dragY.value = withSpring(0, springConfigs.punch);
+        }
+      },
+      onPanResponderTerminate: () => {
+        dragY.value = withSpring(0, springConfigs.punch);
+      },
+    }),
+  ).current;
+
+  const sheetDragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dragY.value }],
+  }));
 
   const totalSets = session.blocks.reduce((acc, b) => acc + b.sets.length, 0);
   const completedSets = session.blocks.reduce(
@@ -215,19 +336,136 @@ export function ZenWorkoutModal({
     progressAnim.value = withSpring(progressRatio, springConfigs.punch);
   }, [progressRatio, progressAnim]);
 
+  const handleTogglePauseInPlace = () => {
+    void Haptics.selectionAsync();
+    onChangeSession((prev) => {
+      const now = Date.now();
+      const acc = computeLiveElapsedSec(prev, now);
+      if (!prev.paused) {
+        const restLeft =
+          prev.restEndAtMs && prev.restEndAtMs > now
+            ? Math.max(0, Math.ceil((prev.restEndAtMs - now) / 1000))
+            : null;
+        return {
+          ...prev,
+          paused: true,
+          accumulatedSec: acc,
+          resumedAtMs: null,
+          elapsedSec: acc,
+          restEndAtMs: null,
+          restPausedLeftSec: restLeft,
+        };
+      }
+      const nextRestEnd =
+        prev.restPausedLeftSec && prev.restPausedLeftSec > 0
+          ? now + prev.restPausedLeftSec * 1000
+          : prev.restEndAtMs ?? null;
+      return {
+        ...prev,
+        paused: false,
+        accumulatedSec: acc,
+        resumedAtMs: now,
+        elapsedSec: acc,
+        restEndAtMs: nextRestEnd,
+        restPausedLeftSec: null,
+      };
+    });
+  };
+
   useEffect(() => {
-    if (!visible || session.paused || restRemaining <= 0) return;
-    const id = setInterval(() => {
-      setRestRemaining((prev) => {
-        if (prev <= 1) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          return 0;
+    const computeRest = () => {
+      if (session.paused) {
+        if (session.restPausedLeftSec && session.restPausedLeftSec > 0) {
+          setRestRemaining(session.restPausedLeftSec);
+          setRestTotal((t) => Math.max(t, session.restTotalSec ?? session.restPausedLeftSec ?? 0));
         }
-        return prev - 1;
-      });
-    }, 1000);
+        return;
+      }
+      if (!session.restEndAtMs) {
+        setRestRemaining(0);
+        return;
+      }
+      const left = Math.max(0, Math.ceil((session.restEndAtMs - Date.now()) / 1000));
+      setRestRemaining(left);
+      setRestTotal(session.restTotalSec ?? left);
+      if (left <= 0) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        onChangeSession((prev) => {
+          const jumpTo = restTransitionTargetIdx;
+          if (jumpTo !== null && jumpTo >= 0 && jumpTo < prev.blocks.length) {
+            return { ...prev, restEndAtMs: null, restTotalSec: 0, currentIdx: jumpTo };
+          }
+          return { ...prev, restEndAtMs: null, restTotalSec: 0 };
+        });
+        setRestTransitionTargetIdx(null);
+      }
+    };
+
+    computeRest();
+    if (!visible || session.paused || !session.restEndAtMs) return;
+    const id = setInterval(computeRest, 500);
     return () => clearInterval(id);
-  }, [visible, session.paused, restRemaining]);
+  }, [
+    visible,
+    session.paused,
+    session.restEndAtMs,
+    session.restTotalSec,
+    session.restPausedLeftSec,
+    restTransitionTargetIdx,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
+    };
+  }, []);
+
+  const skipRestAndAdvance = () => {
+    void Haptics.selectionAsync();
+    const jumpTo = restTransitionTargetIdx;
+    setRestRemaining(0);
+    setRestTotal(0);
+    setRestTransitionTargetIdx(null);
+    onChangeSession((prev) => ({
+      ...prev,
+      restEndAtMs: null,
+      restTotalSec: 0,
+      restPausedLeftSec: null,
+      currentIdx:
+        jumpTo !== null && jumpTo >= 0 && jumpTo < prev.blocks.length
+          ? jumpTo
+          : prev.currentIdx,
+    }));
+  };
+
+  const setRestTimerSeconds = (seconds: number) => {
+    if (seconds <= 0) {
+      setRestRemaining(0);
+      setRestTotal(0);
+      onChangeSession((prev) => ({ ...prev, restEndAtMs: null, restTotalSec: 0 }));
+      return;
+    }
+    const endAt = Date.now() + seconds * 1000;
+    setRestRemaining(seconds);
+    setRestTotal(seconds);
+    onChangeSession((prev) => ({ ...prev, restEndAtMs: endAt, restTotalSec: seconds }));
+  };
+
+  const adjustRestTimerSeconds = (delta: number) => {
+    const currentLeft = session.restEndAtMs
+      ? Math.max(0, Math.ceil((session.restEndAtMs - Date.now()) / 1000))
+      : restRemaining;
+    const nextLeft = Math.max(0, currentLeft + delta);
+    if (nextLeft <= 0) {
+      setRestTimerSeconds(0);
+      return;
+    }
+    const nextTotal = Math.max(nextLeft, session.restTotalSec ?? restTotal);
+    const endAt = Date.now() + nextLeft * 1000;
+    setRestRemaining(nextLeft);
+    setRestTotal(nextTotal);
+    onChangeSession((prev) => ({ ...prev, restEndAtMs: endAt, restTotalSec: nextTotal }));
+  };
 
   const progressBarStyle = useAnimatedStyle(() => ({
     width: `${Math.max(0, Math.min(100, progressAnim.value * 100))}%`,
@@ -280,20 +518,205 @@ export function ZenWorkoutModal({
 
   const handleToggleCheck = (bIdx: number, sIdx: number, wasCompleted: boolean) => {
     const nextDone = !wasCompleted;
-    void Haptics.impactAsync(
-      nextDone ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light,
-    );
-    patchSet(bIdx, sIdx, { completed: nextDone }, false);
+    const block = session.blocks[bIdx];
+    const row = block?.sets[sIdx];
 
-    if (nextDone) {
+    if (nextDone && block && row) {
+      const now = Date.now();
+      const blockRest = block.restSec ?? 0;
+      const effectiveRest = workoutSettings.autoStartRestTimer
+        ? blockRest > 0
+          ? blockRest
+          : workoutSettings.defaultRestTimerSec
+        : 0;
+
+      // Single atomic update: mark set done, auto-resume workout if paused, and start/resume rest
+      onChangeSession((prev) => {
+        const acc = computeLiveElapsedSec(prev, now);
+        const shouldResume = prev.paused;
+        let nextRestEnd = prev.restEndAtMs ?? null;
+        let nextRestTotal = prev.restTotalSec ?? 0;
+        let nextRestPausedLeft = prev.restPausedLeftSec ?? null;
+
+        if (effectiveRest > 0) {
+          nextRestEnd = now + effectiveRest * 1000;
+          nextRestTotal = effectiveRest;
+          nextRestPausedLeft = null;
+        } else if (shouldResume && prev.restPausedLeftSec && prev.restPausedLeftSec > 0) {
+          nextRestEnd = now + prev.restPausedLeftSec * 1000;
+          nextRestPausedLeft = null;
+        }
+
+        return {
+          ...prev,
+          paused: shouldResume ? false : prev.paused,
+          accumulatedSec: shouldResume ? acc : prev.accumulatedSec,
+          resumedAtMs: shouldResume ? now : prev.resumedAtMs,
+          elapsedSec: shouldResume ? acc : prev.elapsedSec,
+          restEndAtMs: nextRestEnd,
+          restTotalSec: nextRestTotal,
+          restPausedLeftSec: nextRestPausedLeft,
+          blocks: prev.blocks.map((b, i) =>
+            i !== bIdx
+              ? b
+              : {
+                  ...b,
+                  sets: b.sets.map((s, j) => (j === sIdx ? { ...s, completed: true } : s)),
+                },
+          ),
+        };
+      });
+
+      if (effectiveRest > 0) {
+        setRestRemaining(effectiveRest);
+        setRestTotal(effectiveRest);
+      }
+
       cardPop.value = withSequence(
         withSpring(0.985, springConfigs.snap),
         withSpring(1, springConfigs.punch),
       );
-      const restSec = session.blocks[bIdx]?.restSec ?? 0;
-      if (restSec > 0) {
-        setRestTotal(restSec);
-        setRestRemaining(restSec);
+
+      // Real-time PR detection against historical DB bests & current session bests
+      let hitPrLabel: string | null = null;
+      const metaForBlock = TRACKING_META_MAP[block.exercise.trackingType];
+      const base = prevStats[block.exercise.id];
+      const live = liveBestMap[block.exercise.id];
+      const bestWeight = Math.max(base?.bestWeightGrams ?? 0, live?.weightGrams ?? 0);
+      const bestE1rm = Math.max(base?.bestE1rmGrams ?? 0, live?.e1rmGrams ?? 0);
+      const bestPin = Math.max(base?.bestPinNumber ?? 0, live?.pinNumber ?? 0);
+      const valNum = parseFloat(row.loadValue);
+
+      if (metaForBlock.needsLoad && !Number.isNaN(valNum) && valNum > 0) {
+        if (row.loadMode === 'pin') {
+          if (bestPin > 0 && valNum > bestPin) {
+            hitPrLabel = `New Pin PR · Pin ${valNum}`;
+          }
+          if (valNum > bestPin) {
+            setLiveBestMap((prev) => ({
+              ...prev,
+              [block.exercise.id]: {
+                weightGrams: bestWeight,
+                e1rmGrams: bestE1rm,
+                pinNumber: valNum,
+              },
+            }));
+          }
+        } else {
+          const grams = displayWeightToGrams(valNum, weightUnitLower);
+          const repsNum = metaForBlock.needsReps ? Math.max(1, parseInt(row.reps || '1', 10) || 1) : 1;
+          const e1rm = computeE1rmGrams(grams, repsNum);
+          if (bestWeight > 0 && grams > bestWeight) {
+            hitPrLabel = `New Weight PR · ${valNum} ${weightUnitLower}`;
+          } else if (bestE1rm > 0 && e1rm > bestE1rm) {
+            hitPrLabel = `New Est. 1RM PR · ${gramsToDisplayWeight(e1rm, units)} ${weightUnitLower}`;
+          }
+          if (grams > bestWeight || e1rm > bestE1rm) {
+            setLiveBestMap((prev) => ({
+              ...prev,
+              [block.exercise.id]: {
+                weightGrams: Math.max(bestWeight, grams),
+                e1rmGrams: Math.max(bestE1rm, e1rm),
+                pinNumber: bestPin,
+              },
+            }));
+          }
+        }
+      }
+
+      if (hitPrLabel) {
+        setPrSetIds((prev) => ({ ...prev, [row.id]: true }));
+        setPrBanner(`${block.exercise.name}: ${hitPrLabel}`);
+        if (workoutSettings.livePrHaptics) {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        } else {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        }
+      } else {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }
+
+      // Smart Superset Scroll: jump to paired partner if still has incomplete sets
+      let jumpedToSuperset = false;
+      if (workoutSettings.smartSupersetScroll && block.supersetGroup) {
+        const partnerIdx = session.blocks.findIndex(
+          (other, idx) =>
+            idx !== bIdx &&
+            other.supersetGroup === block.supersetGroup &&
+            !isBlockComplete(other),
+        );
+        if (partnerIdx !== -1) {
+          jumpedToSuperset = true;
+          onChangeSession((prev) => ({ ...prev, currentIdx: partnerIdx }));
+        }
+      }
+
+      // Auto-advance when ALL sets of the current exercise are now marked complete
+      const allSetsNowDone =
+        !jumpedToSuperset &&
+        block.sets.every((s, idx) => (idx === sIdx ? true : s.completed));
+      const hasNextExercise = bIdx + 1 < session.blocks.length;
+
+      if (allSetsNowDone && hasNextExercise) {
+        const nextIdx = bIdx + 1;
+        const betweenExRest = session.routine?.restEnabled
+          ? session.routine.restBetweenExercisesSec
+          : 0;
+        const transitionRest = workoutSettings.autoStartRestTimer
+          ? betweenExRest > 0
+            ? betweenExRest
+            : effectiveRest
+          : 0;
+
+        if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = setTimeout(() => {
+          if (transitionRest > 0) {
+            const endAt = Date.now() + transitionRest * 1000;
+            setRestRemaining(transitionRest);
+            setRestTotal(transitionRest);
+            setRestTransitionTargetIdx(nextIdx);
+            onChangeSession((prev) => ({
+              ...prev,
+              restEndAtMs: endAt,
+              restTotalSec: transitionRest,
+              restPausedLeftSec: null,
+            }));
+          } else {
+            setRestTransitionTargetIdx(null);
+            onChangeSession((prev) => ({ ...prev, currentIdx: nextIdx }));
+          }
+        }, 220);
+      }
+    } else {
+      if (transitionTimerRef.current) {
+        clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      setRestTransitionTargetIdx(null);
+      setRestRemaining(0);
+      setRestTotal(0);
+      onChangeSession((prev) => ({
+        ...prev,
+        restEndAtMs: null,
+        restTotalSec: 0,
+        restPausedLeftSec: null,
+        blocks: prev.blocks.map((b, i) =>
+          i !== bIdx
+            ? b
+            : {
+                ...b,
+                sets: b.sets.map((s, j) => (j === sIdx ? { ...s, completed: false } : s)),
+              },
+        ),
+      }));
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (row) {
+        setPrSetIds((prev) => {
+          if (!prev[row.id]) return prev;
+          const next = { ...prev };
+          delete next[row.id];
+          return next;
+        });
       }
     }
   };
@@ -447,17 +870,23 @@ export function ZenWorkoutModal({
     const target = safeIdx + dir;
     if (target < 0 || target >= session.blocks.length) return;
     if (dir === 1 && !activeBlockDone) return;
+    if (transitionTimerRef.current) {
+      clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    setRestTransitionTargetIdx(null);
     void Haptics.selectionAsync();
     onChangeSession((prev) => ({ ...prev, currentIdx: target }));
   };
 
   const handleEndSession = async () => {
+    const liveDurationSec = computeLiveElapsedSec(session);
     if (completedSets < MIN_COMPLETED_SETS) {
       gritAlert('No sets completed', 'Complete at least 1 set before ending your session.');
       return;
     }
-    if (session.elapsedSec < MIN_WORKOUT_DURATION_SECONDS) {
-      const left = MIN_WORKOUT_DURATION_SECONDS - session.elapsedSec;
+    if (liveDurationSec < MIN_WORKOUT_DURATION_SECONDS) {
+      const left = MIN_WORKOUT_DURATION_SECONDS - liveDurationSec;
       gritAlert(
         'Too short to save',
         `Train for at least 1 minute (${left}s remaining) or pause and continue.`,
@@ -488,12 +917,12 @@ export function ZenWorkoutModal({
         routineDayId: session.day?.id ?? null,
         title: session.title,
         startedAtUtc: session.startedAtUtc,
-        durationSeconds: session.elapsedSec,
+        durationSeconds: liveDurationSec,
         unitSystem: units,
         exercises: session.blocks,
       });
 
-      setRestRemaining(0);
+      setRestTimerSeconds(0);
       badgePop.value = withSequence(
         withSpring(0.6, springConfigs.snap),
         withSpring(1.08, springConfigs.punch),
@@ -501,9 +930,10 @@ export function ZenWorkoutModal({
       );
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setCelebration({
-        durationSec: session.elapsedSec,
+        durationSec: liveDurationSec,
         completedSets,
         volumeGrams: vol,
+        prCount: Object.keys(prSetIds).length,
       });
     } finally {
       setSaving(false);
@@ -519,7 +949,15 @@ export function ZenWorkoutModal({
   let normalSetCounter = 0;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onPauseToApp}>
+    <Modal
+      visible={visible}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={onPauseToApp}
+    >
+      <View style={styles.modalBackdrop}>
+      <Animated.View style={[styles.dragSheet, sheetDragStyle]}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         {celebration ? (
           <Animated.View entering={FadeIn.duration(240)} style={styles.celebRoot}>
@@ -547,6 +985,14 @@ export function ZenWorkoutModal({
                 <Text style={styles.celebStatLbl}>VOLUME</Text>
               </View>
             </View>
+            {celebration.prCount > 0 && (
+              <View style={styles.celebPrPill}>
+                <Trophy size={13} color={palette.accent} strokeWidth={2.4} />
+                <Text style={styles.celebPrText}>
+                  {celebration.prCount} Personal {celebration.prCount === 1 ? 'Record' : 'Records'}
+                </Text>
+              </View>
+            )}
 
             <View style={{ width: '100%', paddingTop: 12 }}>
               <Button3D
@@ -563,33 +1009,76 @@ export function ZenWorkoutModal({
             style={styles.flex}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           >
-            {/* Zen Top Discipline Bar */}
-            <View style={styles.topBar}>
+            {/* Drag Handle + Header Zone (pull down to minimize without stopping timer) */}
+            <View
+              {...minimizePanResponder.panHandlers}
+              style={styles.dragZone}
+            >
               <Pressable
                 onPress={() => {
                   void Haptics.selectionAsync();
                   onPauseToApp();
                 }}
-                style={styles.pauseBtn}
-                accessibilityLabel="Pause session and unlock app"
+                hitSlop={10}
+                style={styles.dragHandleWrap}
+                accessibilityRole="button"
+                accessibilityLabel="Minimize workout"
               >
-                <Pause size={15} color={palette.inkPrimary} strokeWidth={2.4} />
-                <Text style={styles.pauseText}>Pause</Text>
+                <View style={styles.dragHandle} />
               </Pressable>
 
-              <View style={styles.timerCenter}>
-                <Text style={styles.timerVal}>{formatTimer(session.elapsedSec)}</Text>
-                <Text style={styles.timerSub}>LIVE WORKOUT</Text>
+              <View style={styles.topBar}>
+                <Pressable
+                  onPress={handleTogglePauseInPlace}
+                  style={[
+                    styles.pauseBtn,
+                    session.paused && {
+                      borderColor: palette.accent,
+                      backgroundColor: palette.accentSoft,
+                    },
+                  ]}
+                  accessibilityLabel={session.paused ? 'Resume workout timer' : 'Pause workout timer'}
+                >
+                  {session.paused ? (
+                    <Play size={14} color={palette.accent} fill={palette.accent} strokeWidth={2.4} />
+                  ) : (
+                    <Pause size={15} color={palette.inkPrimary} strokeWidth={2.4} />
+                  )}
+                  <Text
+                    style={[
+                      styles.pauseText,
+                      session.paused && { color: palette.accent },
+                    ]}
+                  >
+                    {session.paused ? 'Resume' : 'Pause'}
+                  </Text>
+                </Pressable>
+
+                <View style={styles.timerCenter}>
+                  {workoutSettings.inlineTimer ? (
+                    <Text style={styles.timerVal}>{formatTimer(session.elapsedSec)}</Text>
+                  ) : (
+                    <Text style={styles.timerVal}>{session.paused ? 'Paused' : 'Active'}</Text>
+                  )}
+                  <Text
+                    style={[
+                      styles.timerSub,
+                      session.paused && { color: palette.inkMuted },
+                    ]}
+                  >
+                    {session.paused ? 'PAUSED' : 'LIVE WORKOUT'}
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => void handleEndSession()}
+                  disabled={saving}
+                  style={styles.endBtn}
+                  accessibilityLabel="End session"
+                >
+                  <Text style={styles.endText}>{saving ? '...' : 'End'}</Text>
+                </Pressable>
               </View>
-
-              <Pressable
-                onPress={() => void handleEndSession()}
-                disabled={saving}
-                style={styles.endBtn}
-                accessibilityLabel="End session"
-              >
-                <Text style={styles.endText}>{saving ? '...' : 'End'}</Text>
-              </Pressable>
             </View>
 
             {/* Animated Progress Rail */}
@@ -602,26 +1091,36 @@ export function ZenWorkoutModal({
               </Text>
             </View>
 
-            {/* Integrated Auto Rest Countdown Bar */}
-            {restRemaining > 0 && (
+            {/* Real-time PR Celebration Toast */}
+            {prBanner && (
+              <Animated.View entering={FadeIn.duration(180)} style={styles.prBanner}>
+                <Trophy size={15} color={palette.accent} strokeWidth={2.4} />
+                <Text style={styles.prBannerText} numberOfLines={1}>
+                  {prBanner}
+                </Text>
+              </Animated.View>
+            )}
+
+            {/* Integrated Auto Rest Countdown Bar (hidden when full Circular Rest card is active) */}
+            {restRemaining > 0 && restTransitionTargetIdx === null && (
               <View style={styles.restBar}>
                 <Timer size={15} color={palette.accent} strokeWidth={2.3} />
                 <Text style={styles.restVal}>Rest {formatTimer(restRemaining)}</Text>
                 <View style={styles.restActions}>
                   <Pressable
-                    onPress={() => setRestRemaining((r) => Math.max(0, r - 15))}
+                    onPress={() => adjustRestTimerSeconds(-15)}
                     style={styles.restBtn}
                   >
                     <Text style={styles.restBtnText}>−15s</Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => setRestRemaining((r) => r + 15)}
+                    onPress={() => adjustRestTimerSeconds(15)}
                     style={styles.restBtn}
                   >
                     <Text style={styles.restBtnText}>+15s</Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => setRestRemaining(0)}
+                    onPress={() => setRestTimerSeconds(0)}
                     style={[styles.restBtn, { borderColor: palette.accent }]}
                   >
                     <Text style={[styles.restBtnText, { color: palette.accent }]}>Skip</Text>
@@ -666,8 +1165,23 @@ export function ZenWorkoutModal({
                     />
                   </View>
                 </View>
+              ) : restTransitionTargetIdx !== null && session.blocks[restTransitionTargetIdx] ? (
+                <CircularRestCard
+                  remainingSec={restRemaining}
+                  totalSec={Math.max(1, restTotal)}
+                  completedExerciseName={activeBlock.exercise.name}
+                  nextExerciseName={session.blocks[restTransitionTargetIdx].exercise.name}
+                  nextExerciseSets={session.blocks[restTransitionTargetIdx].sets.length}
+                  onAdjust={adjustRestTimerSeconds}
+                  onSkip={skipRestAndAdvance}
+                />
               ) : (
-                <Animated.View style={[styles.focusCard, cardPopStyle]}>
+                <Animated.View
+                  key={activeBlock.id}
+                  entering={SlideInRight.duration(260)}
+                  exiting={SlideOutLeft.duration(200)}
+                  style={[styles.focusCard, cardPopStyle]}
+                >
                   <View style={styles.focusMetaRow}>
                     <Text style={styles.focusCount}>
                       EXERCISE {safeIdx + 1} OF {session.blocks.length}
@@ -738,13 +1252,32 @@ export function ZenWorkoutModal({
                     {meta.needsTime && (
                       <Text style={[styles.colLbl, { flex: 1, textAlign: 'center' }]}>SEC</Text>
                     )}
+                    {workoutSettings.rpeTracking && (
+                      <Text style={[styles.colLbl, { width: 46, textAlign: 'center' }]}>RPE</Text>
+                    )}
                     <Text style={[styles.colLbl, { width: 46, textAlign: 'center' }]}>DONE</Text>
                   </View>
 
                   {/* Set Rows: editable & deletable anytime, ONLY Done check waits for previous set */}
                   {activeBlock.sets.map((s, sIdx) => {
                     const tStyle = getSetTypeStyle(s.setType, palette.accent, palette.accentSoft);
-                    const canCheck = sIdx === 0 || activeBlock.sets[sIdx - 1].completed;
+                    const prevDone = sIdx === 0 || activeBlock.sets[sIdx - 1].completed;
+                    // While rest between sets is running, uncompleted sets stay grayed out until rest ends or is skipped
+                    const canCheck = s.completed ? true : prevDone && restRemaining <= 0;
+                    const isPrRow = Boolean(prSetIds[s.id]);
+                    const prevRow = prevStats[activeBlock.exercise.id]?.lastSets[sIdx];
+                    let prevHint = '';
+                    if (prevRow) {
+                      if (meta.needsLoad && prevRow.loadMode === 'pin' && prevRow.pinNumber !== null) {
+                        prevHint = `Last: Pin ${prevRow.pinNumber}${prevRow.reps ? ` × ${prevRow.reps}` : ''}`;
+                      } else if (meta.needsLoad && prevRow.weightGrams !== null) {
+                        prevHint = `Last: ${gramsToDisplayWeight(prevRow.weightGrams, units)} ${weightUnitLower}${prevRow.reps ? ` × ${prevRow.reps}` : ''}`;
+                      } else if (meta.needsReps && prevRow.reps !== null) {
+                        prevHint = `Last: ${prevRow.reps} reps`;
+                      } else if (meta.needsTime && prevRow.durationSeconds !== null) {
+                        prevHint = `Last: ${prevRow.durationSeconds}s`;
+                      }
+                    }
                     let badgeText = 'W';
                     if (s.setType === 'warmup') badgeText = 'W';
                     else if (s.setType === 'failure') badgeText = 'F';
@@ -755,83 +1288,111 @@ export function ZenWorkoutModal({
                     }
 
                     return (
-                      <View
-                        key={s.id}
-                        style={[styles.setRow, s.completed && styles.setRowDone]}
-                      >
-                        <Pressable
-                          onPress={() => {
-                            void Haptics.selectionAsync();
-                            setSetTypeTarget({ bIdx: safeIdx, sIdx });
-                          }}
-                          style={[
-                            styles.setBadge,
-                            { backgroundColor: tStyle.bg, borderColor: tStyle.border },
-                          ]}
-                        >
-                          <Text style={[styles.setBadgeText, { color: tStyle.text }]}>
-                            {badgeText}
-                          </Text>
-                        </Pressable>
+                      <View key={s.id} style={styles.setRowGroup}>
+                        <View style={[styles.setRow, s.completed && styles.setRowDone]}>
+                          <Pressable
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              setSetTypeTarget({ bIdx: safeIdx, sIdx });
+                            }}
+                            style={[
+                              styles.setBadge,
+                              { backgroundColor: tStyle.bg, borderColor: tStyle.border },
+                            ]}
+                          >
+                            <Text style={[styles.setBadgeText, { color: tStyle.text }]}>
+                              {badgeText}
+                            </Text>
+                          </Pressable>
 
-                        {meta.needsLoad && (
-                          <TextInput
-                            value={s.loadValue}
-                            onChangeText={(v) =>
-                              patchSet(safeIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
-                            }
-                            placeholder={curMode === 'pin' ? 'Pin' : '0'}
-                            placeholderTextColor={palette.inkMuted}
-                            keyboardType="decimal-pad"
-                            style={[styles.input, s.completed && styles.inputDone]}
-                          />
-                        )}
-                        {meta.needsReps && (
-                          <TextInput
-                            value={s.reps}
-                            onChangeText={(v) =>
-                              patchSet(safeIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
-                            }
-                            placeholder={activeBlock.targetRepsHints?.[sIdx] ?? '10'}
-                            placeholderTextColor={palette.inkMuted}
-                            keyboardType="number-pad"
-                            style={[styles.input, s.completed && styles.inputDone]}
-                          />
-                        )}
-                        {meta.needsTime && (
-                          <TextInput
-                            value={s.durationSec}
-                            onChangeText={(v) =>
-                              patchSet(
-                                safeIdx,
-                                sIdx,
-                                { durationSec: v.replace(/[^0-9]/g, '') },
-                                true,
-                              )
-                            }
-                            placeholder="60"
-                            placeholderTextColor={palette.inkMuted}
-                            keyboardType="number-pad"
-                            style={[styles.input, s.completed && styles.inputDone]}
-                          />
-                        )}
+                          {meta.needsLoad && (
+                            <TextInput
+                              value={s.loadValue}
+                              onChangeText={(v) =>
+                                patchSet(safeIdx, sIdx, { loadValue: v.replace(/[^0-9.]/g, '') }, true)
+                              }
+                              placeholder={curMode === 'pin' ? 'Pin' : '0'}
+                              placeholderTextColor={palette.inkMuted}
+                              keyboardType="decimal-pad"
+                              style={[styles.input, s.completed && styles.inputDone]}
+                            />
+                          )}
+                          {meta.needsReps && (
+                            <TextInput
+                              value={s.reps}
+                              onChangeText={(v) =>
+                                patchSet(safeIdx, sIdx, { reps: v.replace(/[^0-9]/g, '') }, true)
+                              }
+                              placeholder={activeBlock.targetRepsHints?.[sIdx] ?? '10'}
+                              placeholderTextColor={palette.inkMuted}
+                              keyboardType="number-pad"
+                              style={[styles.input, s.completed && styles.inputDone]}
+                            />
+                          )}
+                          {meta.needsTime && (
+                            <TextInput
+                              value={s.durationSec}
+                              onChangeText={(v) =>
+                                patchSet(
+                                  safeIdx,
+                                  sIdx,
+                                  { durationSec: v.replace(/[^0-9]/g, '') },
+                                  true,
+                                )
+                              }
+                              placeholder="60"
+                              placeholderTextColor={palette.inkMuted}
+                              keyboardType="number-pad"
+                              style={[styles.input, s.completed && styles.inputDone]}
+                            />
+                          )}
+                          {workoutSettings.rpeTracking && (
+                            <TextInput
+                              value={s.rpe ?? ''}
+                              onChangeText={(v) => {
+                                const clean = v.replace(/[^0-9.]/g, '');
+                                patchSet(safeIdx, sIdx, { rpe: clean }, false);
+                              }}
+                              placeholder="8"
+                              placeholderTextColor={palette.inkMuted}
+                              keyboardType="decimal-pad"
+                              maxLength={3}
+                              style={[styles.rpeInput, s.completed && styles.inputDone]}
+                            />
+                          )}
 
-                        <Pressable
-                          disabled={!canCheck}
-                          onPress={() => handleToggleCheck(safeIdx, sIdx, s.completed)}
-                          style={[
-                            styles.checkBtn,
-                            !canCheck && styles.checkBtnDisabled,
-                            s.completed && styles.checkBtnDone,
-                          ]}
-                          accessibilityLabel={`Mark set ${sIdx + 1} complete`}
-                        >
-                          <Check
-                            size={18}
-                            strokeWidth={2.8}
-                            color={s.completed ? palette.accentInk : palette.inkMuted}
-                          />
-                        </Pressable>
+                          <Pressable
+                            disabled={!canCheck}
+                            onPress={() => handleToggleCheck(safeIdx, sIdx, s.completed)}
+                            style={[
+                              styles.checkBtn,
+                              !canCheck && styles.checkBtnDisabled,
+                              s.completed && styles.checkBtnDone,
+                            ]}
+                            accessibilityLabel={`Mark set ${sIdx + 1} complete`}
+                          >
+                            <Check
+                              size={18}
+                              strokeWidth={2.8}
+                              color={s.completed ? palette.accentInk : palette.inkMuted}
+                            />
+                          </Pressable>
+                        </View>
+                        {(prevHint || isPrRow) && (
+                          <View style={styles.setHintRow}>
+                            {prevHint ? (
+                              <Text style={styles.setHintText}>{prevHint}</Text>
+                            ) : (
+                              <View />
+                            )}
+                            {isPrRow && (
+                              <View style={styles.prTag}>
+                                <Trophy size={10} color={palette.accent} strokeWidth={2.5} />
+                                <Text style={styles.prTagText}>PR</Text>
+                              </View>
+                            )}
+                          </View>
+                        )}
                       </View>
                     );
                   })}
@@ -843,30 +1404,31 @@ export function ZenWorkoutModal({
                 </Animated.View>
               )}
 
-              {/* Add Exercise + Open Exercise List (Discard removed!) */}
-              <View style={styles.utilityRow}>
-                <Pressable
-                  onPress={() => {
-                    setReplacingIdx(null);
-                    setPickerOpen(true);
-                  }}
-                  style={styles.utilPill}
-                >
-                  <Plus size={13} color={palette.inkPrimary} strokeWidth={2.3} />
-                  <Text style={styles.utilPillText}>Add Exercise</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setListSheetOpen(true);
-                  }}
-                  style={styles.utilPill}
-                >
-                  <List size={13} color={palette.inkPrimary} strokeWidth={2.3} />
-                  <Text style={styles.utilPillText}>Exercise List</Text>
-                </Pressable>
-              </View>
             </ScrollView>
+
+            {/* Fixed Add Exercise + Exercise List bar (never jumps during card slide animations) */}
+            <View style={styles.fixedUtilityBar}>
+              <Pressable
+                onPress={() => {
+                  setReplacingIdx(null);
+                  setPickerOpen(true);
+                }}
+                style={styles.utilPill}
+              >
+                <Plus size={13} color={palette.inkPrimary} strokeWidth={2.3} />
+                <Text style={styles.utilPillText}>Add Exercise</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setListSheetOpen(true);
+                }}
+                style={styles.utilPill}
+              >
+                <List size={13} color={palette.inkPrimary} strokeWidth={2.3} />
+                <Text style={styles.utilPillText}>Exercise List</Text>
+              </Pressable>
+            </View>
 
             {/* Bottom Next Exercise Preview + Navigation */}
             {session.blocks.length > 0 && (
@@ -1059,18 +1621,137 @@ export function ZenWorkoutModal({
           onClose={() => setDetailExercise(null)}
         />
       </SafeAreaView>
+      </Animated.View>
+      </View>
     </Modal>
+  );
+}
+
+function CircularRestCard({
+  remainingSec,
+  totalSec,
+  completedExerciseName,
+  nextExerciseName,
+  nextExerciseSets,
+  onAdjust,
+  onSkip,
+}: {
+  remainingSec: number;
+  totalSec: number;
+  completedExerciseName: string;
+  nextExerciseName: string;
+  nextExerciseSets: number;
+  onAdjust: (delta: number) => void;
+  onSkip: () => void;
+}) {
+  const { palette } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const size = 184;
+  const stroke = 10;
+  const r = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * r;
+  const ratio = Math.max(0, Math.min(1, remainingSec / Math.max(1, totalSec)));
+  const dashOffset = circumference * (1 - ratio);
+
+  return (
+    <Animated.View
+      entering={SlideInRight.duration(260)}
+      exiting={SlideOutLeft.duration(200)}
+      style={styles.circleRestCard}
+    >
+      <Text style={styles.circleDoneLabel} numberOfLines={1}>
+        {completedExerciseName} · Complete
+      </Text>
+
+      <View style={styles.ringWrap}>
+        <Svg width={size} height={size}>
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            stroke={palette.bgElevated}
+            strokeWidth={stroke}
+            fill="none"
+          />
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            stroke={palette.accent}
+            strokeWidth={stroke}
+            fill="none"
+            strokeDasharray={`${circumference} ${circumference}`}
+            strokeDashoffset={dashOffset}
+            strokeLinecap="round"
+            rotation={-90}
+            originX={size / 2}
+            originY={size / 2}
+          />
+        </Svg>
+        <View style={styles.ringCenter}>
+          <Text style={styles.ringLabel}>REST</Text>
+          <Text style={styles.ringTime}>{formatTimer(remainingSec)}</Text>
+        </View>
+      </View>
+
+      <View style={styles.circleNextBox}>
+        <Text style={styles.circleNextTag}>UP NEXT</Text>
+        <Text style={styles.circleNextName} numberOfLines={1}>
+          {nextExerciseName}
+        </Text>
+        <Text style={styles.circleNextMeta}>
+          {nextExerciseSets} {nextExerciseSets === 1 ? 'set' : 'sets'}
+        </Text>
+      </View>
+
+      <View style={styles.circleControls}>
+        <Pressable onPress={() => onAdjust(-15)} style={styles.circleAdjBtn}>
+          <Text style={styles.circleAdjText}>−15s</Text>
+        </Pressable>
+        <Pressable onPress={() => onAdjust(15)} style={styles.circleAdjBtn}>
+          <Text style={styles.circleAdjText}>+15s</Text>
+        </Pressable>
+        <Pressable onPress={onSkip} style={styles.circleSkipBtn}>
+          <Text style={styles.circleSkipText}>Skip Rest</Text>
+          <ArrowRight size={14} color={palette.accentInk} strokeWidth={2.5} />
+        </Pressable>
+      </View>
+    </Animated.View>
   );
 }
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.5)',
+    },
+    dragSheet: {
+      flex: 1,
+      backgroundColor: colors.bgCanvas,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      overflow: 'hidden',
+    },
     safeArea: {
       flex: 1,
       backgroundColor: colors.bgCanvas,
     },
     flex: {
       flex: 1,
+    },
+    dragZone: {
+      paddingTop: 6,
+    },
+    dragHandleWrap: {
+      alignItems: 'center',
+      paddingVertical: 4,
+    },
+    dragHandle: {
+      width: 38,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.borderStrong,
     },
     topBar: {
       flexDirection: 'row',
@@ -1222,6 +1903,105 @@ const makeStyles = (colors: ThemePalette) =>
       fontSize: 13,
       textAlign: 'center',
     },
+    circleRestCard: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      paddingVertical: 24,
+      paddingHorizontal: 18,
+      alignItems: 'center',
+      gap: 18,
+    },
+    circleDoneLabel: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+      letterSpacing: 0.4,
+    },
+    ringWrap: {
+      width: 184,
+      height: 184,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    ringCenter: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+    },
+    ringLabel: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoBold,
+      fontSize: 11,
+      letterSpacing: 1.2,
+    },
+    ringTime: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 40,
+      fontVariant: ['tabular-nums'],
+      letterSpacing: -1,
+    },
+    circleNextBox: {
+      alignItems: 'center',
+      gap: 3,
+      width: '100%',
+    },
+    circleNextTag: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 10,
+      letterSpacing: 1,
+    },
+    circleNextName: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 19,
+      textAlign: 'center',
+    },
+    circleNextMeta: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11.5,
+    },
+    circleControls: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      width: '100%',
+    },
+    circleAdjBtn: {
+      paddingHorizontal: 13,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    circleAdjText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 12.5,
+    },
+    circleSkipBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 11,
+      borderRadius: radius.md,
+      backgroundColor: colors.accent,
+    },
+    circleSkipText: {
+      color: colors.accentInk,
+      fontFamily: fonts.displayBold,
+      fontSize: 13.5,
+    },
     focusCard: {
       backgroundColor: colors.bgSurface,
       borderWidth: 1.5,
@@ -1298,10 +2078,91 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.monoBold,
       fontSize: 10,
     },
+    setRowGroup: {
+      gap: 4,
+    },
     setRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
+    },
+    setHintRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 40,
+    },
+    setHintText: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
+    },
+    prTag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.accent,
+      backgroundColor: colors.accentSoft,
+    },
+    prTagText: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+      letterSpacing: 0.4,
+    },
+    rpeInput: {
+      width: 46,
+      minHeight: 44,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 4,
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 14,
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    prBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginHorizontal: spacing.lg,
+      marginBottom: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.accent,
+      backgroundColor: colors.accentSoft,
+    },
+    prBannerText: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12.5,
+    },
+    celebPrPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.accent,
+      backgroundColor: colors.accentSoft,
+    },
+    celebPrText: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 12,
     },
     setRowLocked: {
       opacity: 0.34,
@@ -1372,6 +2233,17 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.accent,
       fontFamily: fonts.bodyMedium,
       fontSize: 13,
+    },
+    fixedUtilityBar: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 10,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 10,
+      paddingBottom: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+      backgroundColor: colors.bgCanvas,
     },
     utilityRow: {
       flexDirection: 'row',

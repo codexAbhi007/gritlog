@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import * as Notifications from 'expo-notifications';
 import {
   Bell,
   Calculator,
@@ -18,8 +19,9 @@ import {
   Utensils,
   X,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Modal,
   Pressable,
   StyleSheet,
@@ -36,6 +38,19 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GritLogo } from '../../components/GritLogo';
 import type { UserProfile } from '../../domain/profile';
 import { formatTimer, type Routine, type RoutineDay } from '../../domain/routine';
+import {
+  clearLiveWorkoutNotifications,
+  scheduleRestCompleteNotification,
+  showOngoingWorkoutNotification,
+  syncAllReminderNotifications,
+} from '../../services/notificationService';
+import { listReminders } from '../../storage/reminderRepository';
+import {
+  clearLiveSession,
+  computeLiveElapsedSec,
+  loadLiveSession,
+  saveLiveSession,
+} from '../../storage/liveSessionStore';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
 import { AnalysisScreen } from '../analysis/AnalysisScreen';
@@ -94,18 +109,161 @@ export function MainShell({
   const [pendingRoutine, setPendingRoutine] = useState<Routine | null>(null);
   const [pendingDay, setPendingDay] = useState<RoutineDay | null>(null);
 
-  // Persistent Live Zen Mode ("Discipline Mode") session state
+  // Persistent Live Workout session state (crash-safe & wall-clock accurate)
   const [zenSession, setZenSession] = useState<LiveZenSession | null>(null);
   const [zenVisible, setZenVisible] = useState(false);
+  const [liveHydrated, setLiveHydrated] = useState(false);
+  const zenSessionRef = useRef<LiveZenSession | null>(null);
+  zenSessionRef.current = zenSession;
 
   const insets = useSafeAreaInsets();
 
-  // Live Zen timer ticks ONLY while session exists and is NOT paused
+  const buildNotifPayload = (s: LiveZenSession) => {
+    const safeIdx = Math.max(0, Math.min(s.currentIdx, Math.max(0, s.blocks.length - 1)));
+    const curEx = s.blocks[safeIdx]?.exercise.name ?? s.title;
+    const totalSets = s.blocks.reduce((acc, b) => acc + b.sets.length, 0);
+    const completedSets = s.blocks.reduce(
+      (acc, b) => acc + b.sets.filter((row) => row.completed).length,
+      0,
+    );
+    const d = new Date(s.startedAtUtc);
+    const h24 = d.getHours();
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const startedAtLabel = `${h12}:${min} ${ampm}`;
+    return {
+      exerciseName: curEx,
+      workoutTitle: s.title,
+      startedAtLabel,
+      completedSets,
+      totalSets,
+      paused: s.paused,
+    };
+  };
+
+  // Re-sync enabled reminders silently on app start so OS schedules stay fresh after updates/restores
+  useEffect(() => {
+    void listReminders()
+      .then((list) => syncAllReminderNotifications(list))
+      .catch(() => {});
+  }, []);
+
+  // Restore any unfinished live workout after accidental close or OS kill
+  useEffect(() => {
+    let active = true;
+    async function hydrateLive() {
+      const saved = await loadLiveSession();
+      if (!active) return;
+      if (saved) {
+        setZenSession(saved);
+        // If user launched app by tapping the ongoing or rest notification, jump right in
+        try {
+          const lastResp = await Notifications.getLastNotificationResponseAsync();
+          const dataType = lastResp?.notification?.request?.content?.data?.type;
+          if (dataType === 'live_workout' || dataType === 'rest_complete') {
+            setZenVisible(true);
+            void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+            void clearLiveWorkoutNotifications();
+          }
+        } catch {
+          // Non-fatal in Expo Go
+        }
+      }
+      setLiveHydrated(true);
+    }
+    void hydrateLive();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist live session whenever it changes (debounced so typing stays snappy)
+  useEffect(() => {
+    if (!liveHydrated) return;
+    if (!zenSession) {
+      void clearLiveSession();
+      void clearLiveWorkoutNotifications();
+      return;
+    }
+    const t = setTimeout(() => {
+      void saveLiveSession(zenSession);
+    }, 200);
+    return () => clearTimeout(t);
+  }, [zenSession, liveHydrated]);
+
+  // Tap-to-resume listener when user taps ongoing workout or rest-complete notification
+  useEffect(() => {
+    let sub: Notifications.EventSubscription | null = null;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        try {
+          const dataType = response?.notification?.request?.content?.data?.type;
+          if (dataType === 'live_workout' || dataType === 'rest_complete') {
+            const cur = zenSessionRef.current;
+            if (cur) {
+              setZenSession((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      // Keep running continuously — only unpause if user explicitly tapped Pause earlier
+                      paused: false,
+                      accumulatedSec: computeLiveElapsedSec(prev),
+                      resumedAtMs: Date.now(),
+                      elapsedSec: computeLiveElapsedSec(prev),
+                    }
+                  : prev,
+              );
+              setZenVisible(true);
+            }
+            void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+            void clearLiveWorkoutNotifications();
+          }
+        } catch {
+          // Never crash JS thread from notification response payload
+        }
+      });
+    } catch {
+      // Non-fatal in Expo Go
+    }
+    return () => sub?.remove();
+  }, []);
+
+  // Handle minimize / lock / foreground transitions
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const cur = zenSessionRef.current;
+      if (!cur) return;
+
+      if (nextState === 'background') {
+        // NOTE: NEVER pause the workout timer on minimize — user may switch to music/apps.
+        const syncedElapsed = computeLiveElapsedSec(cur);
+        void saveLiveSession({ ...cur, elapsedSec: syncedElapsed });
+        void showOngoingWorkoutNotification(buildNotifPayload(cur));
+        if (!cur.paused && cur.restEndAtMs && cur.restEndAtMs > Date.now()) {
+          const secsLeft = Math.ceil((cur.restEndAtMs - Date.now()) / 1000);
+          const safeIdx = Math.max(0, Math.min(cur.currentIdx, Math.max(0, cur.blocks.length - 1)));
+          const exName = cur.blocks[safeIdx]?.exercise.name;
+          void scheduleRestCompleteNotification(secsLeft, exName);
+        }
+      } else if (nextState === 'active') {
+        void clearLiveWorkoutNotifications();
+        setZenSession((prev) =>
+          prev ? { ...prev, elapsedSec: computeLiveElapsedSec(prev) } : prev,
+        );
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Wall-clock accurate timer tick (never drifts when minimized or phone locked)
   useEffect(() => {
     if (!zenSession || zenSession.paused) return;
     const id = setInterval(() => {
       setZenSession((prev) =>
-        prev && !prev.paused ? { ...prev, elapsedSec: prev.elapsedSec + 1 } : prev,
+        prev && !prev.paused
+          ? { ...prev, elapsedSec: computeLiveElapsedSec(prev) }
+          : prev,
       );
     }, 1000);
     return () => clearInterval(id);
@@ -129,12 +287,19 @@ export function MainShell({
 
   const launchZen = (routine: Routine | null, day: RoutineDay | null) => {
     if (zenSession) {
-      setZenSession((prev) => (prev ? { ...prev, paused: false } : prev));
+      setZenSession((prev) => {
+        if (!prev) return prev;
+        const acc = computeLiveElapsedSec(prev);
+        return { ...prev, paused: false, accumulatedSec: acc, resumedAtMs: Date.now(), elapsedSec: acc };
+      });
       setZenVisible(true);
+      void clearLiveWorkoutNotifications();
       return;
     }
-    setZenSession(createInitialZenSession(routine, day));
+    const created = createInitialZenSession(routine, day);
+    setZenSession(created);
     setZenVisible(true);
+    void saveLiveSession(created);
   };
 
   const launchManual = (routine: Routine | null, day: RoutineDay | null) => {
@@ -223,25 +388,33 @@ export function MainShell({
         )}
       </View>
 
-      {/* Floating Paused Zen Session Bar (visible when user pauses to browse app) */}
+      {/* Floating Active / Paused Live Session Bar (visible when browsing app or after app restart) */}
       {zenSession && !zenVisible && (
         <Pressable
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setZenSession((prev) => (prev ? { ...prev, paused: false } : prev));
+            setZenSession((prev) => {
+              if (!prev) return prev;
+              const acc = computeLiveElapsedSec(prev);
+              return { ...prev, paused: false, accumulatedSec: acc, resumedAtMs: Date.now(), elapsedSec: acc };
+            });
             setZenVisible(true);
           }}
           style={[styles.pausedBar, { bottom: Math.max(10, insets.bottom + 4) + 86 }]}
         >
           <View style={{ flex: 1, gap: 1 }}>
-            <Text style={styles.pausedTag}>SESSION PAUSED</Text>
+            <Text style={styles.pausedTag}>
+              {zenSession.paused ? 'SESSION PAUSED' : 'WORKOUT IN PROGRESS'}
+            </Text>
             <Text style={styles.pausedTitle} numberOfLines={1}>
               {zenSession.title} · {formatTimer(zenSession.elapsedSec)}
             </Text>
           </View>
           <View style={styles.resumePill}>
             <Play size={13} color={palette.accentInk} fill={palette.accentInk} />
-            <Text style={styles.resumeText}>Resume</Text>
+            <Text style={styles.resumeText}>
+              {zenSession.paused ? 'Resume' : 'Open'}
+            </Text>
           </View>
         </Pressable>
       )}
@@ -303,16 +476,20 @@ export function MainShell({
             setZenSession((prev) => (prev ? updater(prev) : prev))
           }
           onPauseToApp={() => {
-            setZenSession((prev) => (prev ? { ...prev, paused: true } : prev));
+            // Minimizes the sheet while keeping current running/paused state intact
             setZenVisible(false);
           }}
           onDiscard={() => {
             setZenVisible(false);
             setZenSession(null);
+            void clearLiveSession();
+            void clearLiveWorkoutNotifications();
           }}
           onFinished={() => {
             setZenVisible(false);
             setZenSession(null);
+            void clearLiveSession();
+            void clearLiveWorkoutNotifications();
             bumpRefresh();
             setActiveTab('workouts');
           }}

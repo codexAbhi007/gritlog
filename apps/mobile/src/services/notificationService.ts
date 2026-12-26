@@ -4,6 +4,11 @@ import { Platform } from 'react-native';
 import { computeIntervalSlots, type Reminder } from '../domain/reminders';
 
 export const REMINDER_CHANNEL_ID = 'gritlog-reminders';
+export const REMINDER_ID_PREFIX = 'gritlog-rem:';
+export const LIVE_WORKOUT_CHANNEL_ID = 'gritlog-live-workout';
+export const LIVE_WORKOUT_NOTIFICATION_ID = 'gritlog-live-workout-ongoing';
+export const REST_DONE_NOTIFICATION_ID = 'gritlog-rest-complete';
+const MAX_SCHEDULED_REMINDER_SLOTS = 320;
 
 let handlerConfigured = false;
 
@@ -24,19 +29,58 @@ export function configureNotificationHandler(): void {
   }
 }
 
-export async function ensureNotificationChannel(): Promise<void> {
-  if (Platform.OS !== 'android') return;
+let liveChannelReady = false;
+let reminderChannelReady = false;
+let channelApiUnavailable = false;
+let liveNotifActionInFlight = false;
+
+export async function ensureNotificationChannel(): Promise<{
+  reminderReady: boolean;
+  liveReady: boolean;
+}> {
+  if (Platform.OS !== 'android') {
+    reminderChannelReady = true;
+    liveChannelReady = true;
+    return { reminderReady: true, liveReady: true };
+  }
+  if (channelApiUnavailable) {
+    return { reminderReady: reminderChannelReady, liveReady: liveChannelReady };
+  }
+
   try {
     await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
       name: 'Gritlog Reminders',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 200, 120, 200],
-      lightColor: '#C8F135',
+      lightColor: '#F3F1EA',
     });
+    reminderChannelReady = true;
   } catch (err) {
-    // Non-fatal in Expo Go or older Android builds
-    console.warn('[gritlog/notifications] setNotificationChannelAsync failed:', err);
+    reminderChannelReady = false;
+    channelApiUnavailable = true;
+    console.warn(
+      '[gritlog/notifications] Notification channels unavailable in this runtime (Expo Go SDK 58 limitation; works in standalone APK):',
+      err,
+    );
+    return { reminderReady: false, liveReady: false };
   }
+
+  try {
+    // Do NOT pass `sound: null` explicitly — Android SDK 58 Kotlin bridge can NPE on explicit null.
+    // AndroidImportance.LOW is silent by OS design with zero buzz or chime.
+    await Notifications.setNotificationChannelAsync(LIVE_WORKOUT_CHANNEL_ID, {
+      name: 'Live Workout',
+      importance: Notifications.AndroidImportance.LOW,
+      enableVibrate: false,
+      enableLights: false,
+      showBadge: false,
+    });
+    liveChannelReady = true;
+  } catch {
+    liveChannelReady = false;
+  }
+
+  return { reminderReady: reminderChannelReady, liveReady: liveChannelReady };
 }
 
 export interface PermissionCheckResult {
@@ -83,27 +127,62 @@ export async function requestNotificationPermissions(): Promise<PermissionCheckR
   }
 }
 
+export async function checkNotificationPermissionStatus(): Promise<PermissionCheckResult> {
+  try {
+    const existing = await Notifications.getPermissionsAsync();
+    const isGranted = Boolean(existing.granted) || existing.status === 'granted';
+    return {
+      granted: isGranted,
+      status: existing.status,
+      canAskAgain: Boolean(existing.canAskAgain),
+    };
+  } catch (err) {
+    return {
+      granted: false,
+      status: 'error',
+      canAskAgain: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export async function syncAllReminderNotifications(reminders: Reminder[]): Promise<number> {
   try {
     configureNotificationHandler();
-    await ensureNotificationChannel();
+    const { reminderReady } = await ensureNotificationChannel();
 
     const perms = await Notifications.getPermissionsAsync();
     const isGranted = Boolean(perms.granted) || perms.status === 'granted';
-    await Notifications.cancelAllScheduledNotificationsAsync();
+
+    // Only cancel gritlog reminder notifications — NEVER cancel live workout or rest-complete alerts!
+    try {
+      const existing = await Notifications.getAllScheduledNotificationsAsync();
+      for (const item of existing) {
+        if (item.identifier?.startsWith(REMINDER_ID_PREFIX)) {
+          await Notifications.cancelScheduledNotificationAsync(item.identifier).catch(() => {});
+        }
+      }
+    } catch {
+      // Non-fatal in Expo Go
+    }
+
     if (!isGranted) return 0;
 
     let scheduledCount = 0;
 
     for (const rem of reminders) {
       if (!rem.enabled) continue;
+      if (scheduledCount >= MAX_SCHEDULED_REMINDER_SLOTS) break;
 
       const content: Notifications.NotificationContentInput = {
         title: rem.title,
         body: rem.body || 'Reminder from gritlog',
         sound: true,
-        data: { reminderId: rem.id, templateKey: rem.templateKey },
+        data: { type: 'reminder', reminderId: rem.id, templateKey: rem.templateKey },
       };
+
+      const channelProp =
+        Platform.OS === 'android' && reminderReady ? { channelId: REMINDER_CHANNEL_ID } : {};
 
       if (rem.scheduleType === 'interval') {
         const slots = computeIntervalSlots(
@@ -114,13 +193,15 @@ export async function syncAllReminderNotifications(reminders: Reminder[]): Promi
           rem.intervalMinutes,
         );
         for (const slot of slots) {
+          if (scheduledCount >= MAX_SCHEDULED_REMINDER_SLOTS) break;
           await Notifications.scheduleNotificationAsync({
+            identifier: `${REMINDER_ID_PREFIX}${rem.id}:${slot.hour}-${slot.minute}`,
             content,
             trigger: {
               type: Notifications.SchedulableTriggerInputTypes.DAILY,
               hour: slot.hour,
               minute: slot.minute,
-              channelId: REMINDER_CHANNEL_ID,
+              ...channelProp,
             },
           });
           scheduledCount += 1;
@@ -129,26 +210,30 @@ export async function syncAllReminderNotifications(reminders: Reminder[]): Promi
         const allDays = rem.days.length === 0 || rem.days.length === 7;
         if (allDays) {
           await Notifications.scheduleNotificationAsync({
+            identifier: `${REMINDER_ID_PREFIX}${rem.id}:daily:${rem.startHour}-${rem.startMinute}`,
             content,
             trigger: {
               type: Notifications.SchedulableTriggerInputTypes.DAILY,
               hour: rem.startHour,
               minute: rem.startMinute,
-              channelId: REMINDER_CHANNEL_ID,
+              ...channelProp,
             },
           });
           scheduledCount += 1;
         } else {
           // Expo WEEKLY weekday uses 1 = Sunday .. 7 = Saturday
           for (const d of rem.days) {
+            if (scheduledCount >= MAX_SCHEDULED_REMINDER_SLOTS) break;
+            const weekday = (d % 7) + 1;
             await Notifications.scheduleNotificationAsync({
+              identifier: `${REMINDER_ID_PREFIX}${rem.id}:w${weekday}:${rem.startHour}-${rem.startMinute}`,
               content,
               trigger: {
                 type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-                weekday: (d % 7) + 1,
+                weekday,
                 hour: rem.startHour,
                 minute: rem.startMinute,
-                channelId: REMINDER_CHANNEL_ID,
+                ...channelProp,
               },
             });
             scheduledCount += 1;
@@ -191,5 +276,140 @@ export async function sendTestNotification(
     const msg = err instanceof Error ? err.message : String(err);
     console.warn('[gritlog/notifications] test notification failed:', msg);
     return { ok: false, error: msg };
+  }
+}
+
+export interface OngoingWorkoutNotifInfo {
+  exerciseName: string;
+  workoutTitle: string;
+  startedAtLabel: string;
+  completedSets: number;
+  totalSets: number;
+  paused: boolean;
+}
+
+/**
+ * Posts a silent ongoing workout notification when the app is minimized so the
+ * user knows the session timer is still running and can tap straight back into
+ * the Live Workout screen.
+ */
+export async function showOngoingWorkoutNotification(
+  info: OngoingWorkoutNotifInfo,
+): Promise<void> {
+  if (liveNotifActionInFlight) return;
+  liveNotifActionInFlight = true;
+  try {
+    configureNotificationHandler();
+    const { liveReady } = await ensureNotificationChannel();
+    const perms = await Notifications.getPermissionsAsync();
+    const isGranted = Boolean(perms.granted) || perms.status === 'granted';
+    if (!isGranted) return;
+
+    // Never show a frozen ticking snapshot that looks like the timer stopped —
+    // show the start time and explicitly state that the timer is still running.
+    const title = info.paused
+      ? `Paused · ${info.exerciseName}`
+      : `Live Workout · ${info.exerciseName}`;
+    const body = info.paused
+      ? `${info.workoutTitle} · ${info.completedSets}/${info.totalSets} sets · Tap to resume`
+      : `Started ${info.startedAtLabel} · ${info.completedSets}/${info.totalSets} sets · Timer running`;
+
+    await Notifications.scheduleNotificationAsync({
+      identifier: LIVE_WORKOUT_NOTIFICATION_ID,
+      content: {
+        title,
+        body,
+        sound: false,
+        // Only enable sticky/autoDismiss:false when the silent channel exists (native APK / dev build).
+        // In Expo Go when channel creation fails, keep standard dismissible notification to avoid tap crashes.
+        ...(Platform.OS === 'android' && liveReady
+          ? { sticky: true, autoDismiss: false }
+          : {}),
+        data: { type: 'live_workout' },
+      },
+      trigger:
+        Platform.OS === 'android' && liveReady
+          ? { channelId: LIVE_WORKOUT_CHANNEL_ID }
+          : null,
+    });
+  } catch (err) {
+    console.warn('[gritlog/notifications] showOngoingWorkoutNotification failed:', err);
+  } finally {
+    liveNotifActionInFlight = false;
+  }
+}
+
+export async function clearLiveWorkoutNotifications(): Promise<void> {
+  if (liveNotifActionInFlight) return;
+  liveNotifActionInFlight = true;
+  try {
+    await Notifications.dismissNotificationAsync(LIVE_WORKOUT_NOTIFICATION_ID).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(LIVE_WORKOUT_NOTIFICATION_ID).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(REST_DONE_NOTIFICATION_ID).catch(() => {});
+    await Notifications.dismissNotificationAsync(REST_DONE_NOTIFICATION_ID).catch(() => {});
+  } finally {
+    liveNotifActionInFlight = false;
+  }
+}
+
+export async function cancelAllAppNotifications(): Promise<void> {
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  } catch {
+    // Non-fatal
+  }
+  await clearLiveWorkoutNotifications();
+}
+
+export async function dismissOngoingWorkoutNotification(): Promise<void> {
+  await clearLiveWorkoutNotifications();
+}
+
+/**
+ * Schedules a real OS rest-complete alert so the user gets buzzed right when
+ * rest ends even while the phone is locked or another app is open.
+ */
+export async function scheduleRestCompleteNotification(
+  secondsRemaining: number,
+  exerciseName?: string,
+): Promise<void> {
+  const secs = Math.round(secondsRemaining);
+  if (secs <= 1) return;
+  try {
+    configureNotificationHandler();
+    await ensureNotificationChannel();
+    const perms = await Notifications.getPermissionsAsync();
+    const isGranted = Boolean(perms.granted) || perms.status === 'granted';
+    if (!isGranted) return;
+
+    await Notifications.cancelScheduledNotificationAsync(REST_DONE_NOTIFICATION_ID).catch(() => {});
+    await Notifications.scheduleNotificationAsync({
+      identifier: REST_DONE_NOTIFICATION_ID,
+      content: {
+        title: 'Rest complete',
+        body: exerciseName
+          ? `Time for your next set of ${exerciseName}.`
+          : 'Time for your next set.',
+        sound: true,
+        data: { type: 'rest_complete' },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: secs,
+        repeats: false,
+        channelId: REMINDER_CHANNEL_ID,
+      },
+    });
+  } catch (err) {
+    console.warn('[gritlog/notifications] scheduleRestCompleteNotification failed:', err);
+  }
+}
+
+export async function cancelRestCompleteNotification(): Promise<void> {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(REST_DONE_NOTIFICATION_ID);
+    await Notifications.dismissNotificationAsync(REST_DONE_NOTIFICATION_ID);
+  } catch {
+    // Non-fatal
   }
 }

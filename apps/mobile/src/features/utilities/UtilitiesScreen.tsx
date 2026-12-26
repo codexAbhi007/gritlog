@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AppState,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -43,9 +44,11 @@ import {
   type ReminderTemplateKey,
 } from '../../domain/reminders';
 import {
+  checkNotificationPermissionStatus,
   requestNotificationPermissions,
   sendTestNotification,
   syncAllReminderNotifications,
+  type PermissionCheckResult,
 } from '../../services/notificationService';
 import {
   addHydrationLog,
@@ -72,6 +75,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [todayMl, setTodayMl] = useState(0);
   const [todayLogsCount, setTodayLogsCount] = useState(0);
+  const [notifPerm, setNotifPerm] = useState<PermissionCheckResult | null>(null);
 
   // Water goal inline override
   const [editingGoal, setEditingGoal] = useState(false);
@@ -94,16 +98,31 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [list, hyd] = await Promise.all([listReminders(), getHydrationForDate()]);
+    const [list, hyd, perm] = await Promise.all([
+      listReminders(),
+      getHydrationForDate(),
+      checkNotificationPermissionStatus(),
+    ]);
     setReminders(list);
     setTodayMl(hyd.totalMl);
     setTodayLogsCount(hyd.logs.length);
+    setNotifPerm(perm);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Re-check permission status whenever user returns from Android App Settings
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void checkNotificationPermissionStatus().then((perm) => setNotifPerm(perm));
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   const waterReminder = reminders.find((r) => r.templateKey === 'water') ?? null;
   const customReminders = reminders.filter((r) => r.templateKey !== 'water');
@@ -307,6 +326,58 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
   return (
     <View style={styles.root}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* System Permission & Background Reliability Status Strip */}
+        {notifPerm && (
+          <View style={styles.permStrip}>
+            <Bell
+              size={15}
+              color={notifPerm.granted ? palette.accent : palette.inkMuted}
+              strokeWidth={2.2}
+            />
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={styles.permTitle}>
+                {notifPerm.granted
+                  ? 'Background Reminders Active'
+                  : 'Notifications Permission Off'}
+              </Text>
+              <Text style={styles.permSub}>
+                {notifPerm.granted
+                  ? 'Set battery to Unrestricted if your phone kills background alarms.'
+                  : 'Allow notifications so water & workout reminders fire when closed.'}
+              </Text>
+            </View>
+            <Pressable
+              onPress={async () => {
+                void Haptics.selectionAsync();
+                if (!notifPerm.granted && notifPerm.canAskAgain) {
+                  const res = await requestNotificationPermissions();
+                  setNotifPerm(res);
+                  if (res.granted) {
+                    await syncAllReminderNotifications(reminders);
+                  } else {
+                    showPermissionAlert('Notifications Disabled', res.status, res.error);
+                  }
+                } else {
+                  void Linking.openSettings();
+                }
+              }}
+              style={[
+                styles.permBtn,
+                !notifPerm.granted && { backgroundColor: palette.accent, borderColor: palette.accent },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.permBtnText,
+                  !notifPerm.granted && { color: palette.accentInk },
+                ]}
+              >
+                {!notifPerm.granted && notifPerm.canAskAgain ? 'Allow' : 'Settings'}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
         {/* Template #1: Drink Water Reminder */}
         {waterReminder && (
           <Animated.View
@@ -1262,6 +1333,41 @@ const makeStyles = (colors: ThemePalette) =>
       paddingVertical: 14,
       borderTopWidth: 1,
       borderTopColor: colors.borderSubtle,
+    },
+    permStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.2,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      paddingHorizontal: 13,
+      paddingVertical: 11,
+    },
+    permTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13,
+    },
+    permSub: {
+      color: colors.inkMuted,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 11,
+      lineHeight: 15,
+    },
+    permBtn: {
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.bgElevated,
+    },
+    permBtnText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
     },
     delBtn: {
       width: 54,

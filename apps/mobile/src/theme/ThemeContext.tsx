@@ -81,6 +81,7 @@ interface ThemeContextValue {
   palette: ThemePalette;
   setAppearance: (mode: AppearanceMode) => void;
   setAccentId: (id: string) => void;
+  resetTheme: () => void;
 }
 
 const DEFAULT_SWATCH = ACCENT_SWATCHES[0];
@@ -147,6 +148,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   palette: buildPalette(true, DEFAULT_SWATCH),
   setAppearance: () => {},
   setAccentId: () => {},
+  resetTheme: () => {},
 });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -188,6 +190,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     persist(appearance, id);
   };
 
+  const resetTheme = () => {
+    setAppearanceState('dark');
+    setAccentIdState(DEFAULT_SWATCH.id);
+    void AsyncStorage.removeItem(THEME_STORAGE_KEY);
+  };
+
   const value = useMemo<ThemeContextValue>(() => {
     const resolvedDark = appearance === 'system' ? osScheme !== 'light' : appearance === 'dark';
     const swatch = ACCENT_SWATCHES.find((s) => s.id === accentId) ?? DEFAULT_SWATCH;
@@ -197,6 +205,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       palette: buildPalette(resolvedDark, swatch),
       setAppearance,
       setAccentId,
+      resetTheme,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appearance, accentId, osScheme]);

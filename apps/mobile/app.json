@@ -2,7 +2,8 @@
   "expo": {
     "name": "gritlog",
     "slug": "gritlog",
-    "version": "0.1.0",
+    "scheme": "gritlog",
+    "version": "0.8.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -16,7 +17,8 @@
       "permissions": [
         "POST_NOTIFICATIONS",
         "VIBRATE",
-        "RECEIVE_BOOT_COMPLETED"
+        "RECEIVE_BOOT_COMPLETED",
+        "SCHEDULE_EXACT_ALARM"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#0B0C0B",
@@ -33,10 +35,17 @@
       "expo-font",
       "expo-sqlite",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow gritlog to access your photos to set a profile avatar.",
+          "cameraPermission": "Allow gritlog to use the camera to take a profile avatar photo."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#C8F135"
+          "color": "#F3F1EA"
         }
       ],
       "@react-native-community/datetimepicker"

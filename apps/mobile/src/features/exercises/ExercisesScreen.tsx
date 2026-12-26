@@ -19,10 +19,10 @@ import {
   View,
 } from 'react-native';
 
+import { ExerciseImage } from '../../components/ExerciseImage';
 import { GritSpinner } from '../../components/Loaders';
 import {
   capitalizeWords,
-  getExerciseImageUrl,
   MUSCLE_GROUPS,
   MUSCLE_GROUP_LABELS,
   TRACKING_META_MAP,
@@ -290,28 +290,13 @@ export function ExercisesScreen({ units: _units }: ExercisesScreenProps) {
 }
 
 function ExerciseThumb({ relPath }: { relPath: string | null }) {
-  const { palette: colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [relPath]);
-
-  if (!relPath || failed) {
-    return (
-      <View style={styles.thumbFallback}>
-        <Dumbbell size={18} color={colors.inkMuted} strokeWidth={2.2} />
-      </View>
-    );
-  }
-
   return (
-    <Image
-      source={{ uri: getExerciseImageUrl(relPath), cache: 'force-cache' }}
+    <ExerciseImage
+      relativePath={relPath}
+      variant="thumb"
       style={styles.thumb}
-      resizeMode="cover"
-      onError={() => setFailed(true)}
+      iconSize={18}
     />
   );
 }

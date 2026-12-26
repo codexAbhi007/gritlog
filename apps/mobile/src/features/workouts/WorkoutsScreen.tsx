@@ -3,6 +3,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -39,6 +40,7 @@ import {
 } from '../../storage/routineRepository';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { ActiveWorkoutModal } from './ActiveWorkoutModal';
 
 interface WorkoutsScreenProps {
   units: UnitSystem;
@@ -58,6 +60,7 @@ export function WorkoutsScreen({
   const [search, setSearch] = useState('');
   const [sessions, setSessions] = useState<WorkoutSessionSummary[]>([]);
   const [detail, setDetail] = useState<WorkoutSessionDetail | null>(null);
+  const [editingDetail, setEditingDetail] = useState<WorkoutSessionDetail | null>(null);
 
   const refresh = useCallback(async () => {
     const list = await listWorkoutSessions(search);
@@ -180,6 +183,19 @@ export function WorkoutsScreen({
                 </Text>
               </View>
               {detail && (
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setEditingDetail(detail);
+                    setDetail(null);
+                  }}
+                  style={styles.editBtn}
+                  accessibilityLabel="Edit workout"
+                >
+                  <Pencil size={15} color={colors.inkPrimary} strokeWidth={2.2} />
+                </Pressable>
+              )}
+              {detail && (
                 <Pressable onPress={() => confirmDelete(detail)} style={styles.delBtn}>
                   <Trash2 size={16} color={colors.error} />
                 </Pressable>
@@ -225,6 +241,20 @@ export function WorkoutsScreen({
           </View>
         </View>
       </Modal>
+
+      <ActiveWorkoutModal
+        visible={Boolean(editingDetail)}
+        routine={null}
+        day={null}
+        editingSession={editingDetail}
+        units={units}
+        onClose={() => setEditingDetail(null)}
+        onFinished={() => {
+          setEditingDetail(null);
+          void refresh();
+          onDataChanged();
+        }}
+      />
     </View>
   );
 }
@@ -251,7 +281,8 @@ function formatSessionLog(log: WorkoutSessionDetail['logs'][number], units: Unit
   if (log.reps !== null) parts.push(`${log.reps} reps`);
   if (log.distanceMeters !== null) parts.push(`${log.distanceMeters} m`);
   if (log.durationSeconds !== null) parts.push(formatDuration(log.durationSeconds));
-  return parts.join(' × ') || 'Completed';
+  const base = parts.join(' × ') || 'Completed';
+  return log.rpe !== null && log.rpe !== undefined ? `${base} · RPE ${log.rpe}` : base;
 }
 
 const makeStyles = (colors: ThemePalette) => StyleSheet.create({
@@ -406,6 +437,16 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     color: colors.inkSecondary,
     fontFamily: fonts.monoMedium,
     fontSize: 11,
+  },
+  editBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   delBtn: {
     width: 36,

@@ -5,6 +5,9 @@ import type { OnboardingDraft, UserProfile } from '../domain/profile';
 const KEYS = {
   profile: '@gritlog/v0/profile',
   draft: '@gritlog/v0/onboarding_draft',
+  theme: '@gritlog/v0/theme',
+  workoutSettings: '@gritlog/v0/workout_settings',
+  liveSession: '@gritlog/v0/live_session',
 } as const;
 
 export async function loadProfile(): Promise<UserProfile | null> {
@@ -41,5 +44,11 @@ export async function saveDraft(draft: OnboardingDraft): Promise<void> {
 }
 
 export async function clearAllLocalData(): Promise<void> {
-  await AsyncStorage.multiRemove([KEYS.profile, KEYS.draft]);
+  await AsyncStorage.multiRemove([
+    KEYS.profile,
+    KEYS.draft,
+    KEYS.theme,
+    KEYS.workoutSettings,
+    KEYS.liveSession,
+  ]);
 }

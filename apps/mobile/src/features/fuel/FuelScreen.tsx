@@ -7,7 +7,9 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Droplets,
+  Pencil,
   Plus,
   Trash2,
   Utensils,
@@ -15,11 +17,13 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import Animated, {
@@ -41,12 +45,16 @@ import type {
 import type { UserProfile } from '../../domain/profile';
 import {
   addMealItem,
+  copyMealsFromDate,
   createMeal,
   getDailyNutrition,
   getNutritionTrend,
   removeMealItem,
   softDeleteMeal,
+  updateMeal,
+  updateMealItemServings,
 } from '../../storage/nutritionRepository';
+import type { MealItem } from '../../domain/nutrition';
 import {
   addHydrationLog,
   getHydrationForDate,
@@ -88,6 +96,9 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
   const [trends, setTrends] = useState<NutritionTrendPoint[]>([]);
 
   const [mealModalOpen, setMealModalOpen] = useState(false);
+  const [editingMeal, setEditingMeal] = useState<Meal | null>(null);
+  const [editingItem, setEditingItem] = useState<MealItem | null>(null);
+  const [editServingsStr, setEditServingsStr] = useState('1');
   const [foodPickerTarget, setFoodPickerTarget] = useState<{
     meal: Meal | null;
     readOnly: boolean;
@@ -130,13 +141,42 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
     setSelectedDate(d);
   };
 
-  const handleCreateMeal = async (input: {
+  const handleCreateOrUpdateMeal = async (input: {
     name: string;
     tag: string | null;
     mealTimeHhmm: string;
     notes: string | null;
   }) => {
-    await createMeal({ localDate: dateKey, ...input });
+    if (editingMeal) {
+      await updateMeal(editingMeal.id, input);
+    } else {
+      await createMeal({ localDate: dateKey, ...input });
+    }
+    setEditingMeal(null);
+    await refresh();
+    onDataChanged();
+  };
+
+  const handleCopyYesterday = async () => {
+    const prev = new Date(selectedDate);
+    prev.setDate(selectedDate.getDate() - 1);
+    const prevKey = getLocalDateString(prev);
+    const copied = await copyMealsFromDate(prevKey, dateKey);
+    if (copied === 0) {
+      gritAlert('Nothing to copy', 'No meals were logged on the previous day.');
+      return;
+    }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    await refresh();
+    onDataChanged();
+  };
+
+  const handleSaveItemServings = async () => {
+    if (!editingItem) return;
+    const mult = Math.max(0.1, parseFloat(editServingsStr) || editingItem.servings);
+    await updateMealItemServings(editingItem.id, mult);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setEditingItem(null);
     await refresh();
     onDataChanged();
   };
@@ -336,13 +376,26 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
               <Text style={styles.sectionLabel}>
                 MEALS ({summary.meals.length})
               </Text>
-              <Pressable
-                onPress={() => setMealModalOpen(true)}
-                style={styles.inlineAddBtn}
-              >
-                <Plus size={13} color={palette.accent} strokeWidth={2.4} />
-                <Text style={styles.inlineAddText}>Add Meal</Text>
-              </Pressable>
+              <View style={styles.mealsHeadBtns}>
+                <Pressable
+                  onPress={() => void handleCopyYesterday()}
+                  style={styles.inlineGhostBtn}
+                  accessibilityLabel="Copy meals from previous day"
+                >
+                  <Copy size={12} color={palette.inkSecondary} strokeWidth={2.2} />
+                  <Text style={styles.inlineGhostText}>Copy Prev</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setEditingMeal(null);
+                    setMealModalOpen(true);
+                  }}
+                  style={styles.inlineAddBtn}
+                >
+                  <Plus size={13} color={palette.accent} strokeWidth={2.4} />
+                  <Text style={styles.inlineAddText}>Add Meal</Text>
+                </Pressable>
+              </View>
             </View>
 
             {summary.meals.length === 0 ? (
@@ -372,23 +425,43 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
                         {meal.mealTimeHhmm} · {meal.totals.calories} kcal · P {meal.totals.proteinG}g · C {meal.totals.carbsG}g · F {meal.totals.fatG}g
                       </Text>
                     </View>
-                    <Pressable onPress={() => handleDeleteMeal(meal)} hitSlop={8}>
-                      <Trash2 size={14} color={palette.inkMuted} />
-                    </Pressable>
+                    <View style={styles.mealActions}>
+                      <Pressable
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setEditingMeal(meal);
+                          setMealModalOpen(true);
+                        }}
+                        hitSlop={8}
+                        accessibilityLabel="Edit meal"
+                      >
+                        <Pencil size={13} color={palette.inkSecondary} />
+                      </Pressable>
+                      <Pressable onPress={() => handleDeleteMeal(meal)} hitSlop={8}>
+                        <Trash2 size={14} color={palette.inkMuted} />
+                      </Pressable>
+                    </View>
                   </View>
 
                   {meal.items.length > 0 && (
                     <View style={styles.itemsList}>
                       {meal.items.map((it) => (
                         <View key={it.id} style={styles.itemRow}>
-                          <View style={{ flex: 1, gap: 1 }}>
+                          <Pressable
+                            style={{ flex: 1, gap: 1 }}
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              setEditServingsStr(String(it.servings));
+                              setEditingItem(it);
+                            }}
+                          >
                             <Text style={styles.itemName} numberOfLines={1}>
                               {it.name}
                             </Text>
                             <Text style={styles.itemMeta}>
                               {it.servings}× {it.servingLabel} · P {it.proteinG}g · C {it.carbsG}g · F {it.fatG}g
                             </Text>
-                          </View>
+                          </Pressable>
                           <Text style={styles.itemCal}>{it.calories}</Text>
                           <Pressable
                             onPress={() => void handleRemoveItem(it.id)}
@@ -427,8 +500,12 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
 
       <LogMealModal
         visible={mealModalOpen}
-        onClose={() => setMealModalOpen(false)}
-        onCreate={handleCreateMeal}
+        editingMeal={editingMeal}
+        onClose={() => {
+          setMealModalOpen(false);
+          setEditingMeal(null);
+        }}
+        onCreate={handleCreateOrUpdateMeal}
       />
 
       <AddFoodModal
@@ -438,6 +515,63 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
         onClose={() => setFoodPickerTarget(null)}
         onPick={handleAddFood}
       />
+
+      {/* Inline Food Quantity Editor Sheet */}
+      <Modal
+        visible={Boolean(editingItem)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingItem(null)}
+      >
+        <Pressable style={styles.qtyBackdrop} onPress={() => setEditingItem(null)}>
+          <Pressable style={styles.qtySheet} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.qtyHead}>
+              <Text style={styles.qtyTitle} numberOfLines={1}>
+                {editingItem?.name}
+              </Text>
+              <Pressable onPress={() => setEditingItem(null)} hitSlop={8}>
+                <X size={17} color={palette.inkSecondary} />
+              </Pressable>
+            </View>
+            <Text style={styles.qtySub}>
+              Serving: {editingItem?.servingLabel}
+            </Text>
+            <View style={styles.qtyPresets}>
+              {['0.5', '1', '1.5', '2', '3'].map((p) => {
+                const active = editServingsStr === p;
+                return (
+                  <Pressable
+                    key={p}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setEditServingsStr(p);
+                    }}
+                    style={[styles.qtyChip, active && styles.qtyChipActive]}
+                  >
+                    <Text style={[styles.qtyChipText, active && styles.qtyChipTextActive]}>
+                      {p}×
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <TextInput
+              value={editServingsStr}
+              onChangeText={(v) => setEditServingsStr(v.replace(/[^0-9.]/g, ''))}
+              keyboardType="decimal-pad"
+              placeholder="1"
+              placeholderTextColor={palette.inkMuted}
+              style={styles.qtyInput}
+            />
+            <Pressable
+              onPress={() => void handleSaveItemServings()}
+              style={styles.qtySaveBtn}
+            >
+              <Text style={styles.qtySaveText}>Update Servings</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -833,6 +967,112 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.monoBold,
       fontSize: 10.5,
       letterSpacing: 0.7,
+    },
+    mealsHeadBtns: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    inlineGhostBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    inlineGhostText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 11.5,
+    },
+    mealActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 11,
+      paddingTop: 2,
+    },
+    qtyBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.68)',
+      justifyContent: 'center',
+      paddingHorizontal: spacing.xl,
+    },
+    qtySheet: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.lg,
+      padding: 16,
+      gap: 12,
+    },
+    qtyHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    qtyTitle: {
+      flex: 1,
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 16,
+    },
+    qtySub: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+    },
+    qtyPresets: {
+      flexDirection: 'row',
+      gap: 6,
+    },
+    qtyChip: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: radius.sm,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      backgroundColor: colors.bgElevated,
+      alignItems: 'center',
+    },
+    qtyChipActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    qtyChipText: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 12,
+    },
+    qtyChipTextActive: {
+      color: colors.accentInk,
+    },
+    qtyInput: {
+      minHeight: 42,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 12,
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 14,
+      textAlign: 'center',
+    },
+    qtySaveBtn: {
+      backgroundColor: colors.accent,
+      borderRadius: radius.md,
+      paddingVertical: 11,
+      alignItems: 'center',
+    },
+    qtySaveText: {
+      color: colors.accentInk,
+      fontFamily: fonts.displayBold,
+      fontSize: 14,
     },
     inlineAddBtn: {
       flexDirection: 'row',

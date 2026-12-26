@@ -5,7 +5,12 @@ import * as Sharing from 'expo-sharing';
 
 import { getDatabase } from '../db/database';
 import type { UserProfile } from '../domain/profile';
+import {
+  cancelAllAppNotifications,
+  syncAllReminderNotifications,
+} from '../services/notificationService';
 import { clearAllLocalData, loadProfile, saveProfile } from './localProfileStore';
+import { listReminders } from './reminderRepository';
 
 const THEME_STORAGE_KEY = '@gritlog/v0/theme';
 
@@ -610,6 +615,14 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
     await AsyncStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(payload.theme));
   }
 
+  // Re-schedule any enabled reminders restored from backup
+  try {
+    const restoredReminders = await listReminders();
+    await syncAllReminderNotifications(restoredReminders);
+  } catch {
+    // Non-fatal if notifications are unavailable
+  }
+
   return payload.profile ?? null;
 }
 
@@ -633,6 +646,7 @@ export async function resetAllUserData(): Promise<void> {
       DELETE FROM exercises WHERE source = 'custom';
     `);
   });
+  await cancelAllAppNotifications();
   await clearAllLocalData();
 }
 

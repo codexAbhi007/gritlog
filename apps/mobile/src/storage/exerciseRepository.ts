@@ -371,6 +371,22 @@ export async function deleteExerciseLog(logId: string): Promise<void> {
   );
 }
 
+export async function getExercisesByIds(ids: string[]): Promise<Record<string, Exercise>> {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  if (uniqueIds.length === 0) return {};
+  const db = await getDatabase();
+  const placeholders = uniqueIds.map(() => '?').join(',');
+  const rows = await db.getAllAsync<ExerciseRow>(
+    `SELECT * FROM exercises WHERE id IN (${placeholders})`,
+    uniqueIds,
+  );
+  const map: Record<string, Exercise> = {};
+  for (const r of rows) {
+    map[r.id] = mapExerciseRow(r);
+  }
+  return map;
+}
+
 export async function getTodayLogCount(): Promise<number> {
   const db = await getDatabase();
   const today = getLocalDateString();

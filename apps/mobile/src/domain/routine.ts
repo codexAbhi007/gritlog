@@ -155,6 +155,7 @@ export interface WorkoutSessionLogItem {
   reps: number | null;
   durationSeconds: number | null;
   distanceMeters: number | null;
+  rpe?: number | null;
   setType: SetType;
   setOrder: number;
   completed: boolean;
@@ -171,6 +172,7 @@ export interface ActiveWorkoutSetDraft {
   reps: string;
   durationSec: string;
   distanceM: string;
+  rpe?: string;
   setType: SetType;
   completed: boolean;
 }

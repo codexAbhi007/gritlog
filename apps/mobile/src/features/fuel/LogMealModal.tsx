@@ -18,7 +18,7 @@ import {
 
 import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
-import { MEAL_PRESETS, MEAL_TAGS } from '../../domain/nutrition';
+import { MEAL_PRESETS, type Meal } from '../../domain/nutrition';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 
@@ -36,6 +36,7 @@ function formatTime12(d: Date): string {
 
 interface LogMealModalProps {
   visible: boolean;
+  editingMeal?: Meal | null;
   onClose: () => void;
   onCreate: (input: {
     name: string;
@@ -45,7 +46,12 @@ interface LogMealModalProps {
   }) => Promise<void>;
 }
 
-export function LogMealModal({ visible, onClose, onCreate }: LogMealModalProps) {
+export function LogMealModal({
+  visible,
+  editingMeal = null,
+  onClose,
+  onCreate,
+}: LogMealModalProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
@@ -58,12 +64,25 @@ export function LogMealModal({ visible, onClose, onCreate }: LogMealModalProps) 
 
   useEffect(() => {
     if (!visible) return;
+    if (editingMeal) {
+      setName(editingMeal.name);
+      setTag(editingMeal.tag ?? '');
+      const [hh, mm] = editingMeal.mealTimeHhmm.split(':').map((n) => parseInt(n, 10));
+      const d = new Date();
+      if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
+        d.setHours(hh, mm, 0, 0);
+      }
+      setTimeDate(d);
+      setShowTimePicker(false);
+      setNotes(editingMeal.notes ?? '');
+      return;
+    }
     setName('Breakfast');
     setTag('Breakfast');
     setTimeDate(new Date());
     setShowTimePicker(false);
     setNotes('');
-  }, [visible]);
+  }, [visible, editingMeal]);
 
   const handleTimeChange = (event: DateTimePickerEvent, selected?: Date) => {
     if (Platform.OS === 'android') setShowTimePicker(false);
@@ -100,7 +119,7 @@ export function LogMealModal({ visible, onClose, onCreate }: LogMealModalProps) 
       >
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>Log Meal</Text>
+            <Text style={styles.title}>{editingMeal ? 'Edit Meal' : 'Log Meal'}</Text>
             <Pressable onPress={onClose} style={styles.closeBtn}>
               <X size={18} color={palette.inkSecondary} strokeWidth={2.4} />
             </Pressable>
@@ -121,9 +140,7 @@ export function LogMealModal({ visible, onClose, onCreate }: LogMealModalProps) 
                     onPress={() => {
                       void Haptics.selectionAsync();
                       setName(preset);
-                      if (MEAL_TAGS.includes(preset as (typeof MEAL_TAGS)[number])) {
-                        setTag(preset);
-                      }
+                      setTag(preset);
                     }}
                     style={[styles.chip, active && styles.chipActive]}
                   >
@@ -188,25 +205,6 @@ export function LogMealModal({ visible, onClose, onCreate }: LogMealModalProps) 
               </View>
             )}
 
-            <Text style={styles.label}>TAG</Text>
-            <View style={styles.chipWrap}>
-              {MEAL_TAGS.map((t) => {
-                const active = tag === t;
-                return (
-                  <Pressable
-                    key={t}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setTag(active ? '' : t);
-                    }}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{t}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
             <View style={{ gap: 5 }}>
               <Text style={styles.label}>NOTES (OPTIONAL)</Text>
               <TextInput
@@ -221,7 +219,7 @@ export function LogMealModal({ visible, onClose, onCreate }: LogMealModalProps) 
 
           <View style={styles.footer}>
             <Button3D
-              label="Create Meal"
+              label={editingMeal ? 'Save Changes' : 'Create Meal'}
               loading={saving}
               onPress={() => void handleSubmit()}
             />

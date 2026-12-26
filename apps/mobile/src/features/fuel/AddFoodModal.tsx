@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { ArrowLeft, Plus, Search, Trash2, X } from 'lucide-react-native';
+import { ArrowLeft, Pencil, Plus, Search, Trash2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
@@ -19,8 +19,10 @@ import { gritAlert } from '../../components/GritDialog';
 import { roundMacro, type FoodItem } from '../../domain/nutrition';
 import {
   listFoods,
+  listRecentFoods,
   saveCustomFood,
   softDeleteFood,
+  updateFood,
 } from '../../storage/nutritionRepository';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
@@ -47,7 +49,9 @@ export function AddFoodModal({
 
   const [query, setQuery] = useState('');
   const [foods, setFoods] = useState<FoodItem[]>([]);
+  const [recentFoods, setRecentFoods] = useState<FoodItem[]>([]);
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
+  const [editingFoodId, setEditingFoodId] = useState<string | null>(null);
   const [servingsStr, setServingsStr] = useState('1');
   const [creating, setCreating] = useState(false);
 
@@ -61,13 +65,15 @@ export function AddFoodModal({
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async (q = query) => {
-    const list = await listFoods(q);
+    const [list, recents] = await Promise.all([listFoods(q), listRecentFoods(6)]);
     setFoods(list);
+    setRecentFoods(recents);
   }, [query]);
 
   useEffect(() => {
     if (!visible) return;
     setSelectedFood(null);
+    setEditingFoodId(null);
     setCreating(false);
     setServingsStr('1');
     void refresh('');
@@ -82,6 +88,18 @@ export function AddFoodModal({
     return () => clearTimeout(t);
   }, [query, visible, refresh]);
 
+  const openEditCustom = (item: FoodItem) => {
+    void Haptics.selectionAsync();
+    setEditingFoodId(item.id);
+    setFName(item.name);
+    setFServing(item.servingLabel);
+    setFCal(String(item.calories));
+    setFPro(String(item.proteinG));
+    setFCarb(String(item.carbsG));
+    setFFat(String(item.fatG));
+    setCreating(true);
+  };
+
   const handleSaveCustom = async () => {
     if (!fName.trim()) {
       gritAlert('Food Name Required', 'Enter a name for this food item.');
@@ -93,14 +111,17 @@ export function AddFoodModal({
     const fat = parseFloat(fFat) || 0;
     setSaving(true);
     try {
-      const saved = await saveCustomFood({
+      const payload = {
         name: fName,
         servingLabel: fServing,
         calories: cal,
         proteinG: pro,
         carbsG: carb,
         fatG: fat,
-      });
+      };
+      const saved = editingFoodId
+        ? await updateFood(editingFoodId, payload)
+        : await saveCustomFood(payload);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setFName('');
       setFServing('100g');
@@ -108,6 +129,7 @@ export function AddFoodModal({
       setFPro('');
       setFCarb('');
       setFFat('');
+      setEditingFoodId(null);
       setCreating(false);
       await refresh(query);
       if (!readOnlyLibrary) setSelectedFood(saved);
@@ -156,6 +178,7 @@ export function AddFoodModal({
             <Pressable
               onPress={() => {
                 setCreating(false);
+                setEditingFoodId(null);
                 setSelectedFood(null);
               }}
               style={styles.iconBtn}
@@ -165,7 +188,9 @@ export function AddFoodModal({
           ) : null}
           <Text style={styles.headerTitle} numberOfLines={1}>
             {creating
-              ? 'New Custom Food'
+              ? editingFoodId
+                ? 'Edit Custom Food'
+                : 'New Custom Food'
               : selectedFood
                 ? selectedFood.name
                 : readOnlyLibrary
@@ -263,7 +288,11 @@ export function AddFoodModal({
               </View>
             </ScrollView>
             <View style={styles.footer}>
-              <Button3D label="Save Food" loading={saving} onPress={() => void handleSaveCustom()} />
+              <Button3D
+                label={editingFoodId ? 'Update Food' : 'Save Food'}
+                loading={saving}
+                onPress={() => void handleSaveCustom()}
+              />
             </View>
           </View>
         ) : selectedFood ? (
@@ -348,6 +377,34 @@ export function AddFoodModal({
               </View>
             </View>
 
+            {!readOnlyLibrary && query.trim().length === 0 && recentFoods.length > 0 && (
+              <View style={styles.recentWrap}>
+                <Text style={[styles.label, { paddingHorizontal: spacing.lg }]}>RECENT</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.recentRow}
+                >
+                  {recentFoods.map((rf) => (
+                    <Pressable
+                      key={rf.id}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setServingsStr('1');
+                        setSelectedFood(rf);
+                      }}
+                      style={styles.recentChip}
+                    >
+                      <Text style={styles.recentChipText} numberOfLines={1}>
+                        {rf.name}
+                      </Text>
+                      <Text style={styles.recentChipCal}>{rf.calories}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
             <FlatList
               data={foods}
               keyExtractor={(item) => item.id}
@@ -356,7 +413,10 @@ export function AddFoodModal({
               renderItem={({ item }) => (
                 <Pressable
                   onPress={() => {
-                    if (readOnlyLibrary) return;
+                    if (readOnlyLibrary) {
+                      if (item.source === 'custom') openEditCustom(item);
+                      return;
+                    }
                     void Haptics.selectionAsync();
                     setServingsStr('1');
                     setSelectedFood(item);
@@ -373,9 +433,14 @@ export function AddFoodModal({
                   </View>
                   <Text style={styles.foodCal}>{item.calories}</Text>
                   {item.source === 'custom' && (
-                    <Pressable onPress={() => handleDeleteCustom(item)} hitSlop={8}>
-                      <Trash2 size={14} color={palette.inkMuted} />
-                    </Pressable>
+                    <>
+                      <Pressable onPress={() => openEditCustom(item)} hitSlop={8}>
+                        <Pencil size={13} color={palette.inkSecondary} />
+                      </Pressable>
+                      <Pressable onPress={() => handleDeleteCustom(item)} hitSlop={8}>
+                        <Trash2 size={14} color={palette.inkMuted} />
+                      </Pressable>
+                    </>
                   )}
                 </Pressable>
               )}
@@ -448,6 +513,38 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.bodyRegular,
       fontSize: 14,
       paddingVertical: 0,
+    },
+    recentWrap: {
+      gap: 6,
+      paddingBottom: 10,
+    },
+    recentRow: {
+      paddingHorizontal: spacing.lg,
+      gap: 7,
+    },
+    recentChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      maxWidth: 180,
+      paddingHorizontal: 11,
+      paddingVertical: 7,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    recentChipText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12,
+      flexShrink: 1,
+    },
+    recentChipCal: {
+      color: colors.accent,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
     },
     listContent: {
       paddingHorizontal: spacing.lg,

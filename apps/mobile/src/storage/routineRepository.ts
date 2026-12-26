@@ -794,6 +794,8 @@ export async function saveCompletedWorkout(input: SaveCompletedWorkoutInput): Pr
         const repsNum = meta.needsReps ? parseInt(s.reps || '0', 10) : null;
         const durNum = meta.needsTime ? parseInt(s.durationSec || '0', 10) : null;
         const distNum = meta.needsDistance ? Math.round(parseFloat(s.distanceM || '0')) : null;
+        const rpeParsed = s.rpe && s.rpe.trim() ? parseFloat(s.rpe) : NaN;
+        const rpeVal = !Number.isNaN(rpeParsed) && rpeParsed >= 1 && rpeParsed <= 10 ? rpeParsed : null;
 
         await db.runAsync(
           `INSERT INTO exercise_logs (
@@ -801,7 +803,7 @@ export async function saveCompletedWorkout(input: SaveCompletedWorkoutInput): Pr
             weight_grams, pin_number, display_unit, reps, duration_seconds, distance_meters,
             rpe, notes, set_type, set_order, completed,
             performed_at_utc, local_date, version, sync_status, deleted_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 1, ?, ?, 1, 'local_only', NULL)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 1, ?, ?, 1, 'local_only', NULL)`,
           [
             createClientId('log'),
             block.exercise.id,
@@ -814,6 +816,7 @@ export async function saveCompletedWorkout(input: SaveCompletedWorkoutInput): Pr
             repsNum && !Number.isNaN(repsNum) ? repsNum : null,
             durNum && !Number.isNaN(durNum) ? durNum : null,
             distNum && !Number.isNaN(distNum) ? distNum : null,
+            rpeVal,
             s.setType,
             i + 1,
             finishedAtUtc,
@@ -861,10 +864,10 @@ export async function getWorkoutSessionDetail(sessionId: string): Promise<Workou
   );
   if (!row) return null;
 
-  const logRows = await db.getAllAsync<SessionLogRow>(
+  const logRows = await db.getAllAsync<SessionLogRow & { rpe: number | null }>(
     `SELECT l.id, l.exercise_id, e.name AS exercise_name, l.tracking_type, l.load_mode,
             l.weight_grams, l.pin_number, l.display_unit, l.reps, l.duration_seconds,
-            l.distance_meters, l.set_type, l.set_order, l.completed
+            l.distance_meters, l.rpe, l.set_type, l.set_order, l.completed
      FROM exercise_logs l
      LEFT JOIN exercises e ON e.id = l.exercise_id
      WHERE l.session_id = ? AND l.deleted_at IS NULL
@@ -884,6 +887,7 @@ export async function getWorkoutSessionDetail(sessionId: string): Promise<Workou
     reps: l.reps,
     durationSeconds: l.duration_seconds,
     distanceMeters: l.distance_meters,
+    rpe: l.rpe ?? null,
     setType: ((l.set_type as SetType) ?? 'normal'),
     setOrder: l.set_order ?? 1,
     completed: l.completed !== 0,
@@ -904,6 +908,214 @@ export async function getWorkoutSessionDetail(sessionId: string): Promise<Workou
     notes: row.notes,
     logs,
   };
+}
+
+export async function updateWorkoutSession(
+  sessionId: string,
+  input: SaveCompletedWorkoutInput,
+): Promise<void> {
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  const finishedAtUtc = input.finishedAtUtc ?? now;
+  const localDate = input.localDate ?? getLocalDateString();
+  const weightUnit = input.unitSystem === 'imperial' ? 'lb' : 'kg';
+
+  let totalSets = 0;
+  let completedSets = 0;
+  let totalVolumeGrams = 0;
+
+  for (const block of input.exercises) {
+    const meta = TRACKING_META_MAP[block.exercise.trackingType];
+    for (const s of block.sets) {
+      totalSets++;
+      if (!s.completed) continue;
+      completedSets++;
+      if (meta.needsLoad && s.loadMode === 'weight' && s.loadValue.trim()) {
+        const w = parseFloat(s.loadValue);
+        const r = meta.needsReps ? parseInt(s.reps || '0', 10) : 1;
+        if (!Number.isNaN(w) && w > 0 && !Number.isNaN(r) && r > 0) {
+          totalVolumeGrams += displayWeightToGrams(w, weightUnit) * r;
+        }
+      }
+    }
+  }
+
+  if (completedSets < MIN_COMPLETED_SETS) {
+    throw new Error('Keep at least 1 completed set.');
+  }
+  if (input.durationSeconds < MIN_WORKOUT_DURATION_SECONDS) {
+    throw new Error('A valid workout requires at least 1 minute of training time.');
+  }
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `UPDATE workout_sessions
+       SET title = ?, started_at_utc = ?, finished_at_utc = ?,
+           duration_seconds = ?, local_date = ?, total_sets = ?,
+           completed_sets = ?, total_volume_grams = ?, notes = ?,
+           version = version + 1, sync_status = 'pending', updated_at = ?
+       WHERE id = ? AND deleted_at IS NULL`,
+      [
+        input.title.trim() || 'Workout Session',
+        input.startedAtUtc,
+        finishedAtUtc,
+        input.durationSeconds,
+        localDate,
+        totalSets,
+        completedSets,
+        totalVolumeGrams,
+        input.notes?.trim() || null,
+        now,
+        sessionId,
+      ],
+    );
+
+    await db.runAsync('DELETE FROM exercise_logs WHERE session_id = ?', [sessionId]);
+
+    for (const block of input.exercises) {
+      const meta = TRACKING_META_MAP[block.exercise.trackingType];
+      for (let i = 0; i < block.sets.length; i++) {
+        const s = block.sets[i];
+        if (!s.completed) continue;
+
+        const wNum = parseFloat(s.loadValue);
+        const isWeight = meta.needsLoad && s.loadMode === 'weight' && !Number.isNaN(wNum);
+        const isPin = meta.needsLoad && s.loadMode === 'pin' && !Number.isNaN(wNum);
+        const repsNum = meta.needsReps ? parseInt(s.reps || '0', 10) : null;
+        const durNum = meta.needsTime ? parseInt(s.durationSec || '0', 10) : null;
+        const distNum = meta.needsDistance ? Math.round(parseFloat(s.distanceM || '0')) : null;
+        const rpeParsed = s.rpe && s.rpe.trim() ? parseFloat(s.rpe) : NaN;
+        const rpeVal = !Number.isNaN(rpeParsed) && rpeParsed >= 1 && rpeParsed <= 10 ? rpeParsed : null;
+
+        await db.runAsync(
+          `INSERT INTO exercise_logs (
+            id, exercise_id, session_id, tracking_type, load_mode,
+            weight_grams, pin_number, display_unit, reps, duration_seconds, distance_meters,
+            rpe, notes, set_type, set_order, completed,
+            performed_at_utc, local_date, version, sync_status, deleted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 1, ?, ?, 1, 'pending', NULL)`,
+          [
+            createClientId('log'),
+            block.exercise.id,
+            sessionId,
+            block.exercise.trackingType,
+            meta.needsLoad ? s.loadMode : null,
+            isWeight ? displayWeightToGrams(wNum, weightUnit) : null,
+            isPin ? wNum : null,
+            meta.needsLoad ? (s.loadMode === 'pin' ? 'pin' : weightUnit) : null,
+            repsNum && !Number.isNaN(repsNum) ? repsNum : null,
+            durNum && !Number.isNaN(durNum) ? durNum : null,
+            distNum && !Number.isNaN(distNum) ? distNum : null,
+            rpeVal,
+            s.setType,
+            i + 1,
+            finishedAtUtc,
+            localDate,
+          ],
+        );
+      }
+    }
+  });
+}
+
+export interface PreviousSetHint {
+  loadMode: LoadMode | null;
+  weightGrams: number | null;
+  pinNumber: number | null;
+  reps: number | null;
+  durationSeconds: number | null;
+  distanceMeters: number | null;
+}
+
+export interface PreviousExerciseStats {
+  lastSets: PreviousSetHint[];
+  bestWeightGrams: number;
+  bestE1rmGrams: number;
+  bestPinNumber: number;
+}
+
+/** Epley e1RM formula in grams for PR comparison (capped cleanly at 1 rep = raw weight). */
+export function computeE1rmGrams(weightGrams: number, reps: number): number {
+  if (weightGrams <= 0 || reps <= 0) return 0;
+  if (reps === 1) return weightGrams;
+  return Math.round(weightGrams * (1 + reps / 30));
+}
+
+export async function getPreviousExerciseStats(
+  exerciseIds: string[],
+): Promise<Record<string, PreviousExerciseStats>> {
+  const uniqueIds = Array.from(new Set(exerciseIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return {};
+
+  const db = await getDatabase();
+  const placeholders = uniqueIds.map(() => '?').join(',');
+  const rows = await db.getAllAsync<{
+    exercise_id: string;
+    session_id: string | null;
+    load_mode: string | null;
+    weight_grams: number | null;
+    pin_number: number | null;
+    reps: number | null;
+    duration_seconds: number | null;
+    distance_meters: number | null;
+    set_order: number | null;
+    performed_at_utc: string;
+  }>(
+    `SELECT exercise_id, session_id, load_mode, weight_grams, pin_number,
+            reps, duration_seconds, distance_meters, set_order, performed_at_utc
+     FROM exercise_logs
+     WHERE deleted_at IS NULL
+       AND completed = 1
+       AND exercise_id IN (${placeholders})
+     ORDER BY performed_at_utc DESC, COALESCE(set_order, 1) ASC`,
+    uniqueIds,
+  );
+
+  const result: Record<string, PreviousExerciseStats> = {};
+  const latestSessionByEx = new Map<string, string>();
+
+  for (const r of rows) {
+    let entry = result[r.exercise_id];
+    if (!entry) {
+      entry = {
+        lastSets: [],
+        bestWeightGrams: 0,
+        bestE1rmGrams: 0,
+        bestPinNumber: 0,
+      };
+      result[r.exercise_id] = entry;
+    }
+
+    const sessionKey = r.session_id ?? r.performed_at_utc.slice(0, 10);
+    if (!latestSessionByEx.has(r.exercise_id)) {
+      latestSessionByEx.set(r.exercise_id, sessionKey);
+    }
+    if (latestSessionByEx.get(r.exercise_id) === sessionKey) {
+      entry.lastSets.push({
+        loadMode: (r.load_mode as LoadMode) ?? null,
+        weightGrams: r.weight_grams,
+        pinNumber: r.pin_number,
+        reps: r.reps,
+        durationSeconds: r.duration_seconds,
+        distanceMeters: r.distance_meters,
+      });
+    }
+
+    if (r.weight_grams && r.weight_grams > 0) {
+      if (r.weight_grams > entry.bestWeightGrams) {
+        entry.bestWeightGrams = r.weight_grams;
+      }
+      const e1rm = computeE1rmGrams(r.weight_grams, r.reps ?? 1);
+      if (e1rm > entry.bestE1rmGrams) {
+        entry.bestE1rmGrams = e1rm;
+      }
+    }
+    if (r.pin_number && r.pin_number > entry.bestPinNumber) {
+      entry.bestPinNumber = r.pin_number;
+    }
+  }
+
+  return result;
 }
 
 export async function softDeleteWorkoutSession(sessionId: string): Promise<void> {

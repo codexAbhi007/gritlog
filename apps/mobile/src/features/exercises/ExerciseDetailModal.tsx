@@ -2,15 +2,12 @@ import {
   Activity,
   Dumbbell,
   Edit3,
-  ImageOff,
   SlidersHorizontal,
   Trash2,
   Wrench,
   X,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
 import {
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -19,11 +16,11 @@ import {
   View,
 } from 'react-native';
 
+import { ExerciseImage } from '../../components/ExerciseImage';
 import { gritAlert } from '../../components/GritDialog';
 
 import {
   capitalizeWords,
-  getExerciseImageUrl,
   MUSCLE_GROUP_LABELS,
   TRACKING_META_MAP,
   type Exercise,
@@ -119,7 +116,7 @@ export function ExerciseDetailModal({
                 {exercise.images.slice(0, 2).map((relPath, idx) => (
                   <ExercisePhotoCard
                     key={`${exercise.id}-${relPath}`}
-                    uri={getExerciseImageUrl(relPath)}
+                    relPath={relPath}
                     caption={idx === 0 ? '1. Start Position' : '2. Peak Contraction'}
                   />
                 ))}
@@ -190,30 +187,13 @@ export function ExerciseDetailModal({
   );
 }
 
-function ExercisePhotoCard({ uri, caption }: { uri: string; caption: string }) {
-  const { palette: colors } = useTheme();
+function ExercisePhotoCard({ relPath, caption }: { relPath: string; caption: string }) {
   const styles = useThemedStyles(makeStyles);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [uri]);
-
   return (
     <View style={styles.photoCard}>
-      {failed ? (
-        <View style={styles.photoFallback}>
-          <ImageOff size={20} color={colors.inkMuted} strokeWidth={2} />
-          <Text style={styles.photoFallbackText}>Offline</Text>
-        </View>
-      ) : (
-        <Image
-          source={{ uri, cache: 'force-cache' }}
-          style={styles.photo}
-          resizeMode="cover"
-          onError={() => setFailed(true)}
-        />
-      )}
+      <View style={styles.photo}>
+        <ExerciseImage relativePath={relPath} variant="card" />
+      </View>
       <View style={styles.photoCaption}>
         <Text style={styles.photoCaptionText}>{caption}</Text>
       </View>

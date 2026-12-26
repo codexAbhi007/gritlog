@@ -128,6 +128,86 @@ export async function saveCustomFood(input: {
   return item;
 }
 
+export async function updateFood(
+  foodId: string,
+  input: {
+    name: string;
+    servingLabel: string;
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+  },
+): Promise<FoodItem> {
+  await ensureSeedFoods();
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  const item: FoodItem = {
+    id: foodId,
+    name: input.name.trim(),
+    servingLabel: input.servingLabel.trim() || '1 serving',
+    calories: Math.max(0, Math.round(input.calories)),
+    proteinG: Math.max(0, roundMacro(input.proteinG)),
+    carbsG: Math.max(0, roundMacro(input.carbsG)),
+    fatG: Math.max(0, roundMacro(input.fatG)),
+    source: 'custom',
+  };
+
+  await db.runAsync(
+    `UPDATE foods
+     SET name = ?, serving_label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?,
+         version = version + 1, sync_status = 'pending', updated_at = ?
+     WHERE id = ? AND source = 'custom' AND deleted_at IS NULL`,
+    [
+      item.name,
+      item.servingLabel,
+      item.calories,
+      item.proteinG,
+      item.carbsG,
+      item.fatG,
+      now,
+      foodId,
+    ],
+  );
+  return item;
+}
+
+export async function listRecentFoods(limit = 8): Promise<FoodItem[]> {
+  await ensureSeedFoods();
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    id: string;
+    name: string;
+    serving_label: string;
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+    source: string;
+    last_used: string;
+  }>(
+    `SELECT f.id, f.name, f.serving_label, f.calories, f.protein_g, f.carbs_g, f.fat_g, f.source,
+            MAX(mi.created_at) AS last_used
+     FROM meal_items mi
+     INNER JOIN foods f ON f.id = mi.food_id
+     WHERE mi.deleted_at IS NULL AND f.deleted_at IS NULL
+     GROUP BY f.id
+     ORDER BY last_used DESC
+     LIMIT ?`,
+    [limit],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    servingLabel: r.serving_label,
+    calories: r.calories,
+    proteinG: r.protein_g,
+    carbsG: r.carbs_g,
+    fatG: r.fat_g,
+    source: r.source === 'seed' ? 'seed' : 'custom',
+  }));
+}
+
 export async function softDeleteFood(foodId: string): Promise<void> {
   const db = await getDatabase();
   const now = new Date().toISOString();
@@ -252,6 +332,141 @@ export async function createMeal(input: {
     ],
   );
   return id;
+}
+
+export async function updateMeal(
+  mealId: string,
+  input: {
+    name: string;
+    tag?: string | null;
+    mealTimeHhmm: string;
+    notes?: string | null;
+  },
+): Promise<void> {
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `UPDATE meals
+     SET name = ?, tag = ?, meal_time_hhmm = ?, notes = ?,
+         version = version + 1, sync_status = 'pending', updated_at = ?
+     WHERE id = ? AND deleted_at IS NULL`,
+    [
+      input.name.trim(),
+      input.tag?.trim() || null,
+      input.mealTimeHhmm,
+      input.notes?.trim() || null,
+      now,
+      mealId,
+    ],
+  );
+}
+
+export async function updateMealItemServings(itemId: string, newServings: number): Promise<void> {
+  const db = await getDatabase();
+  const mult = Math.max(0.1, newServings);
+  const existing = await db.getFirstAsync<{
+    food_id: string | null;
+    servings: number;
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  }>(
+    'SELECT food_id, servings, calories, protein_g, carbs_g, fat_g FROM meal_items WHERE id = ? AND deleted_at IS NULL',
+    [itemId],
+  );
+  if (!existing) return;
+
+  let baseCal = existing.servings > 0 ? existing.calories / existing.servings : existing.calories;
+  let basePro = existing.servings > 0 ? existing.protein_g / existing.servings : existing.protein_g;
+  let baseCarb = existing.servings > 0 ? existing.carbs_g / existing.servings : existing.carbs_g;
+  let baseFat = existing.servings > 0 ? existing.fat_g / existing.servings : existing.fat_g;
+
+  if (existing.food_id) {
+    const foodRow = await db.getFirstAsync<{
+      calories: number;
+      protein_g: number;
+      carbs_g: number;
+      fat_g: number;
+    }>('SELECT calories, protein_g, carbs_g, fat_g FROM foods WHERE id = ?', [existing.food_id]);
+    if (foodRow) {
+      baseCal = foodRow.calories;
+      basePro = foodRow.protein_g;
+      baseCarb = foodRow.carbs_g;
+      baseFat = foodRow.fat_g;
+    }
+  }
+
+  await db.runAsync(
+    `UPDATE meal_items
+     SET servings = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?
+     WHERE id = ?`,
+    [
+      mult,
+      Math.round(baseCal * mult),
+      roundMacro(basePro * mult),
+      roundMacro(baseCarb * mult),
+      roundMacro(baseFat * mult),
+      itemId,
+    ],
+  );
+}
+
+export async function copyMealsFromDate(
+  sourceDate: string,
+  targetDate: string,
+): Promise<number> {
+  if (sourceDate === targetDate) return 0;
+  const source = await getDailyNutrition(sourceDate);
+  if (source.meals.length === 0) return 0;
+
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+
+  await db.withTransactionAsync(async () => {
+    for (const meal of source.meals) {
+      const newMealId = createClientId('meal');
+      await db.runAsync(
+        `INSERT INTO meals (
+          id, local_date, name, tag, meal_time_hhmm, notes,
+          version, sync_status, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, 'local_only', ?, ?, NULL)`,
+        [
+          newMealId,
+          targetDate,
+          meal.name,
+          meal.tag,
+          meal.mealTimeHhmm,
+          meal.notes,
+          now,
+          now,
+        ],
+      );
+      for (const it of meal.items) {
+        await db.runAsync(
+          `INSERT INTO meal_items (
+            id, meal_id, food_id, name, serving_label, servings,
+            calories, protein_g, carbs_g, fat_g, created_at, deleted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [
+            createClientId('mi'),
+            newMealId,
+            it.foodId,
+            it.name,
+            it.servingLabel,
+            it.servings,
+            it.calories,
+            it.proteinG,
+            it.carbsG,
+            it.fatG,
+            now,
+          ],
+        );
+      }
+    }
+  });
+
+  return source.meals.length;
 }
 
 export async function softDeleteMeal(mealId: string): Promise<void> {

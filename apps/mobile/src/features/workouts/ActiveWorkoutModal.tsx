@@ -35,6 +35,7 @@ import { Button3D } from '../../components/Button3D';
 import {
   createClientId,
   getLocalDateString,
+  gramsToDisplayWeight,
   TRACKING_META_MAP,
   type Exercise,
   type LoadMode,
@@ -47,11 +48,14 @@ import {
   type Routine,
   type RoutineDay,
   type SetType,
+  type WorkoutSessionDetail,
 } from '../../domain/routine';
+import { getExercisesByIds } from '../../storage/exerciseRepository';
 import {
   MIN_COMPLETED_SETS,
   MIN_WORKOUT_DURATION_SECONDS,
   saveCompletedWorkout,
+  updateWorkoutSession,
 } from '../../storage/routineRepository';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
@@ -61,6 +65,7 @@ interface ActiveWorkoutModalProps {
   visible: boolean;
   routine: Routine | null;
   day: RoutineDay | null;
+  editingSession?: WorkoutSessionDetail | null;
   units: UnitSystem;
   onClose: () => void;
   onFinished: () => void;
@@ -98,6 +103,7 @@ export function ActiveWorkoutModal({
   visible,
   routine,
   day,
+  editingSession = null,
   units,
   onClose,
   onFinished,
@@ -121,6 +127,100 @@ export function ActiveWorkoutModal({
 
   useEffect(() => {
     if (!visible) return;
+    let active = true;
+
+    if (editingSession) {
+      const start = new Date(editingSession.startedAtUtc);
+      const end = editingSession.finishedAtUtc
+        ? new Date(editingSession.finishedAtUtc)
+        : new Date(start.getTime() + editingSession.durationSeconds * 1000);
+      const mins = Math.max(1, Math.round(editingSession.durationSeconds / 60));
+
+      let parsedLocation = '';
+      let parsedNotes = editingSession.notes ?? '';
+      const locMatch = parsedNotes.match(/^Location:\s*([^·]+)(?:·\s*(.*))?$/);
+      if (locMatch) {
+        parsedLocation = locMatch[1].trim();
+        parsedNotes = (locMatch[2] ?? '').trim();
+      }
+
+      setSessionDate(start);
+      setStartTime(start);
+      setEndTime(end);
+      setActivePicker(null);
+      setDurationMinStr(String(mins));
+      setLocation(parsedLocation || 'Gym');
+      setSessionNotes(parsedNotes);
+      setTitle(editingSession.title);
+
+      const exIds = editingSession.logs.map((l) => l.exerciseId);
+      void getExercisesByIds(exIds).then((exMap) => {
+        if (!active) return;
+        const grouped = new Map<string, (ActiveWorkoutExerciseDraft & WorkoutBlockExtra)>();
+        for (const l of editingSession.logs) {
+          const ex: Exercise = exMap[l.exerciseId] ?? {
+            id: l.exerciseId,
+            name: l.exerciseName,
+            muscleGroup: 'full_body',
+            primaryMuscles: [],
+            secondaryMuscles: [],
+            equipment: null,
+            level: null,
+            force: null,
+            mechanic: null,
+            category: null,
+            trackingType: l.trackingType,
+            isPinLoaded: l.loadMode === 'pin',
+            machineBrand: null,
+            defaultLoadMode: l.loadMode ?? 'weight',
+            images: [],
+            instructions: [],
+            formNotes: null,
+            source: 'custom',
+            version: 1,
+            syncStatus: 'local_only',
+            createdAt: editingSession.startedAtUtc,
+            updatedAt: editingSession.startedAtUtc,
+            deletedAt: null,
+          };
+          const loadVal =
+            l.loadMode === 'pin'
+              ? l.pinNumber !== null
+                ? String(l.pinNumber)
+                : ''
+              : l.weightGrams !== null
+                ? String(gramsToDisplayWeight(l.weightGrams, units))
+                : '';
+          const rowDraft = {
+            id: l.id,
+            loadMode: (l.loadMode ?? (ex.isPinLoaded ? ex.defaultLoadMode : 'weight')) as LoadMode,
+            loadValue: loadVal,
+            reps: l.reps !== null ? String(l.reps) : '',
+            durationSec: l.durationSeconds !== null ? String(l.durationSeconds) : '',
+            distanceM: l.distanceMeters !== null ? String(l.distanceMeters) : '',
+            rpe: l.rpe !== null && l.rpe !== undefined ? String(l.rpe) : undefined,
+            setType: l.setType,
+            completed: l.completed,
+          };
+          const cur = grouped.get(l.exerciseId);
+          if (cur) {
+            cur.sets.push(rowDraft);
+          } else {
+            grouped.set(l.exerciseId, {
+              id: createClientId('wb'),
+              exercise: ex,
+              sets: [rowDraft],
+            });
+          }
+        }
+        setBlocks(Array.from(grouped.values()));
+      });
+
+      return () => {
+        active = false;
+      };
+    }
+
     const now = new Date();
     const start = new Date(now.getTime() - 45 * 60 * 1000);
     setSessionDate(now);
@@ -171,7 +271,10 @@ export function ActiveWorkoutModal({
     } else {
       setBlocks([]);
     }
-  }, [visible, day]);
+    return () => {
+      active = false;
+    };
+  }, [visible, day, editingSession, units]);
 
   // Handle native DateTimePicker selection & auto-recalculate duration
   const handlePickerChange = (event: DateTimePickerEvent, selected?: Date) => {
@@ -325,9 +428,9 @@ export function ActiveWorkoutModal({
 
     setSaving(true);
     try {
-      await saveCompletedWorkout({
-        routineId: routine?.id ?? null,
-        routineDayId: day?.id ?? null,
+      const payload = {
+        routineId: editingSession ? editingSession.routineId : (routine?.id ?? null),
+        routineDayId: editingSession ? editingSession.routineDayId : (day?.id ?? null),
         title: title.trim() || 'Workout Session',
         startedAtUtc: startDate.toISOString(),
         finishedAtUtc: finishDate.toISOString(),
@@ -336,7 +439,12 @@ export function ActiveWorkoutModal({
         unitSystem: units,
         exercises: blocks,
         notes: combinedNotes || undefined,
-      });
+      };
+      if (editingSession) {
+        await updateWorkoutSession(editingSession.id, payload);
+      } else {
+        await saveCompletedWorkout(payload);
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onFinished();
       onClose();
@@ -355,7 +463,9 @@ export function ActiveWorkoutModal({
           {/* Top Bar */}
           <View style={styles.topBar}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>Log Workout Session</Text>
+              <Text style={styles.headerTitle}>
+                {editingSession ? 'Edit Workout Session' : 'Log Workout Session'}
+              </Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close">
               <X size={18} color={palette.inkSecondary} strokeWidth={2.4} />
@@ -676,7 +786,7 @@ export function ActiveWorkoutModal({
             </Pressable>
             <View style={{ flex: 1 }}>
               <Button3D
-                label="Save Workout"
+                label={editingSession ? 'Update Workout' : 'Save Workout'}
                 onPress={() => void handleSave()}
                 loading={saving}
               />
