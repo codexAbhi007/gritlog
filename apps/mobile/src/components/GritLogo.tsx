@@ -1,16 +1,17 @@
-import Svg, { G, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 
 import { useTheme } from '../theme/ThemeContext';
 
 /**
- * Official Gritlog chamfered octagonal "G" weight-plate mark.
- * Vector-rendered so its fill dynamically matches the active user theme accent & background.
+ * Official Gritlog Dumbbell-G vector mark.
+ * Bold chamfered octagonal "G" whose inner crossbar forms a hex-plate dumbbell.
+ * Vector-rendered so its fill dynamically matches the active user theme accent.
  */
 export function GritLogo({
   size = 30,
   color,
   backgroundColor,
-  borderRadiusRatio = 0.26,
+  borderRadiusRatio = 0.24,
 }: {
   size?: number;
   color?: string;
@@ -36,33 +37,27 @@ export function GritLogo({
         rx={Math.round(100 * borderRadiusRatio)}
         fill={bg}
       />
-      <G>
-        {/* Solid chamfered octagonal body */}
-        <Path
-          d="M35 16 H65 L84 35 V65 L65 84 H35 L16 65 V35 Z"
-          fill={fg}
-        />
-        {/* Inner octagonal cutout */}
-        <Path
-          d="M42 33 H58 L67 42 V58 L58 67 H42 L33 58 V42 Z"
-          fill={bg}
-        />
-        {/* Lower inner horizontal crossbar of G (extending into angled tip) */}
-        <Path d="M46 50 H84 V61 H46 L55 50 Z" fill={fg} />
-        <Path d="M46 50 H58 L46 62 Z" fill={bg} />
-        {/* Horizontal opening slot right above crossbar */}
-        <Rect x={55} y={44} width={32} height={6} fill={bg} />
-        {/* Signature diagonal slice separating the upper-right chamfer wedge */}
-        <Line
-          x1={56}
-          y1={46}
-          x2={80}
-          y2={22}
-          stroke={bg}
-          strokeWidth={5.5}
-          strokeLinecap="butt"
-        />
-      </G>
+
+      {/* Bold chamfered octagonal "G" body (open upper-right jaw) */}
+      <Path
+        d="M36 17 H64 L74 27 L64 37 L59 32 H41 L32 41 V59 L41 68 H59 L68 59 V47.5 H83 V64 L64 83 H36 L17 64 V36 Z"
+        fill={fg}
+      />
+
+      {/* Inner Dumbbell Crossbar: left chamfered hex plate */}
+      <Path
+        d="M42.5 43.5 H51 L54.5 47 V56 L51 59.5 H42.5 L39 56 V47 Z"
+        fill={fg}
+      />
+
+      {/* Dumbbell bar connecting left hex plate to right upright wall */}
+      <Rect x={53} y={48.5} width={17} height={6} fill={fg} />
+
+      {/* Right hex plate cap rising above the crossbar */}
+      <Path
+        d="M71 42.5 H78 L83 47.5 V60 H68 V45.5 Z"
+        fill={fg}
+      />
     </Svg>
   );
 }

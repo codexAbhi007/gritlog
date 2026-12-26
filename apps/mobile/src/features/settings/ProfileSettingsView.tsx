@@ -12,11 +12,14 @@ import {
   Download,
   Dumbbell,
   Flame,
+  HelpCircle,
   Image as ImageIcon,
   Info,
+  Layers,
   Moon,
   Ruler,
   Save,
+  SlidersHorizontal,
   Trash2,
   Upload,
   User,
@@ -71,10 +74,28 @@ import {
 import { saveProfile } from '../../storage/localProfileStore';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
-import { GymGuideModal } from '../routines/GymGuideModal';
+import {
+  FaqView,
+  GettingStartedView,
+  ProgramHelpView,
+  RoutineHelpView,
+  WorkoutSettingsView,
+} from './HelpGuidesViews';
 import { ThemePickerSection } from './ThemePickerSection';
 
-type SettingsSection = 'hub' | 'profile' | 'training' | 'units' | 'theme' | 'data' | 'about';
+type SettingsSection =
+  | 'hub'
+  | 'profile'
+  | 'training'
+  | 'workout_settings'
+  | 'units'
+  | 'theme'
+  | 'data'
+  | 'getting_started'
+  | 'routine_help'
+  | 'program_help'
+  | 'faq'
+  | 'about';
 
 const GENDER_OPTIONS: { value: Gender; label: string }[] = [
   { value: 'male', label: 'Male' },
@@ -112,7 +133,6 @@ export function ProfileSettingsView({
   const styles = useThemedStyles(makeStyles);
 
   const [section, setSection] = useState<SettingsSection>('hub');
-  const [guideOpen, setGuideOpen] = useState(false);
 
   // Personal info state
   const [avatarUri, setAvatarUri] = useState<string | null>(profile.avatarUri ?? null);
@@ -619,14 +639,24 @@ export function ProfileSettingsView({
     section === 'profile'
       ? 'Profile'
       : section === 'training'
-        ? 'Training'
-        : section === 'units'
-          ? 'Units & Schedule'
-          : section === 'theme'
-            ? 'Theme'
-            : section === 'data'
-              ? 'Export & Import Data'
-              : 'About';
+        ? 'Training Preferences'
+        : section === 'workout_settings'
+          ? 'Workout Settings'
+          : section === 'units'
+            ? 'Units & Schedule'
+            : section === 'theme'
+              ? 'Theme'
+              : section === 'data'
+                ? 'Export & Import Data'
+                : section === 'getting_started'
+                  ? 'How to get started'
+                  : section === 'routine_help'
+                    ? 'Routine Help'
+                    : section === 'program_help'
+                      ? 'Program Help'
+                      : section === 'faq'
+                        ? 'FAQ'
+                        : 'About';
 
   return (
     <KeyboardAvoidingView
@@ -721,6 +751,11 @@ export function ProfileSettingsView({
             <Text style={styles.groupHeading}>Preferences</Text>
             <View style={styles.groupList}>
               <SettingsRow
+                icon={SlidersHorizontal}
+                label="Workout Settings"
+                onPress={() => openSection('workout_settings')}
+              />
+              <SettingsRow
                 icon={Ruler}
                 label="Units & Schedule"
                 value={unitSystem === 'metric' ? 'kg / cm' : 'lb / in'}
@@ -739,16 +774,34 @@ export function ProfileSettingsView({
               />
             </View>
 
-            {/* Guides & Help Section */}
+            {/* Guides Section */}
             <Text style={styles.groupHeading}>Guides</Text>
             <View style={styles.groupList}>
               <SettingsRow
+                icon={Info}
+                label="Getting Started Guide"
+                onPress={() => openSection('getting_started')}
+              />
+              <SettingsRow
                 icon={BookOpen}
-                label="Routine & Gym Guide"
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setGuideOpen(true);
-                }}
+                label="Routine Help"
+                onPress={() => openSection('routine_help')}
+              />
+              <SettingsRow
+                icon={Layers}
+                label="Program Help"
+                onPress={() => openSection('program_help')}
+                last
+              />
+            </View>
+
+            {/* Help Section */}
+            <Text style={styles.groupHeading}>Help</Text>
+            <View style={styles.groupList}>
+              <SettingsRow
+                icon={HelpCircle}
+                label="Frequently Asked Questions"
+                onPress={() => openSection('faq')}
               />
               <SettingsRow
                 icon={Info}
@@ -1059,6 +1112,18 @@ export function ProfileSettingsView({
           </View>
         )}
 
+        {section === 'workout_settings' && (
+          <WorkoutSettingsView
+            weekStartsOn={weekStartsOn}
+            onChangeWeekStart={(next) => void handleInstantWeekStart(next)}
+          />
+        )}
+
+        {section === 'getting_started' && <GettingStartedView />}
+        {section === 'routine_help' && <RoutineHelpView />}
+        {section === 'program_help' && <ProgramHelpView />}
+        {section === 'faq' && <FaqView />}
+
         {section === 'theme' && <ThemePickerSection />}
 
         {section === 'data' && (
@@ -1179,7 +1244,6 @@ export function ProfileSettingsView({
         </Pressable>
       </Modal>
 
-      <GymGuideModal visible={guideOpen} onClose={() => setGuideOpen(false)} />
     </KeyboardAvoidingView>
   );
 }
