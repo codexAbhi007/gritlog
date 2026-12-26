@@ -20,7 +20,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -286,44 +285,6 @@ export function ZenWorkoutModal({
   const progressAnim = useSharedValue(0);
   const cardPop = useSharedValue(1);
   const badgePop = useSharedValue(1);
-  const dragY = useSharedValue(0);
-
-  const onMinimizeRef = useRef(onPauseToApp);
-  onMinimizeRef.current = onPauseToApp;
-
-  useEffect(() => {
-    if (visible) {
-      dragY.value = 0;
-    }
-  }, [visible, dragY]);
-
-  const minimizePanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_, g) => {
-        if (g.dy > 0) {
-          dragY.value = g.dy;
-        }
-      },
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > 85 || g.vy > 0.65) {
-          void Haptics.selectionAsync();
-          dragY.value = 0;
-          onMinimizeRef.current();
-        } else {
-          dragY.value = withSpring(0, springConfigs.punch);
-        }
-      },
-      onPanResponderTerminate: () => {
-        dragY.value = withSpring(0, springConfigs.punch);
-      },
-    }),
-  ).current;
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: dragY.value }],
-  }));
 
   const totalSets = session.blocks.reduce((acc, b) => acc + b.sets.length, 0);
   const completedSets = session.blocks.reduce(
@@ -949,15 +910,7 @@ export function ZenWorkoutModal({
   let normalSetCounter = 0;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      statusBarTranslucent
-      animationType="slide"
-      onRequestClose={onPauseToApp}
-    >
-      <View style={styles.modalBackdrop}>
-      <Animated.View style={[styles.dragSheet, sheetDragStyle]}>
+    <Modal visible={visible} animationType="slide" onRequestClose={onPauseToApp}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         {celebration ? (
           <Animated.View entering={FadeIn.duration(240)} style={styles.celebRoot}>
@@ -1009,22 +962,19 @@ export function ZenWorkoutModal({
             style={styles.flex}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           >
-            {/* Drag Handle + Header Zone (pull down to minimize without stopping timer) */}
-            <View
-              {...minimizePanResponder.panHandlers}
-              style={styles.dragZone}
-            >
+            {/* Top Bar with explicit Minimize button (keeps timer running/paused state intact) */}
+            <View style={styles.topHeaderZone}>
               <Pressable
                 onPress={() => {
                   void Haptics.selectionAsync();
                   onPauseToApp();
                 }}
-                hitSlop={10}
-                style={styles.dragHandleWrap}
+                hitSlop={8}
+                style={styles.minimizeBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Minimize workout"
               >
-                <View style={styles.dragHandle} />
+                <ChevronDown size={18} color={palette.inkSecondary} strokeWidth={2.4} />
               </Pressable>
 
               <View style={styles.topBar}>
@@ -1621,8 +1571,6 @@ export function ZenWorkoutModal({
           onClose={() => setDetailExercise(null)}
         />
       </SafeAreaView>
-      </Animated.View>
-      </View>
     </Modal>
   );
 }
@@ -1722,17 +1670,6 @@ function CircularRestCard({
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
-    modalBackdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-    },
-    dragSheet: {
-      flex: 1,
-      backgroundColor: colors.bgCanvas,
-      borderTopLeftRadius: radius.xl,
-      borderTopRightRadius: radius.xl,
-      overflow: 'hidden',
-    },
     safeArea: {
       flex: 1,
       backgroundColor: colors.bgCanvas,
@@ -1740,18 +1677,19 @@ const makeStyles = (colors: ThemePalette) =>
     flex: {
       flex: 1,
     },
-    dragZone: {
+    topHeaderZone: {
       paddingTop: 6,
     },
-    dragHandleWrap: {
+    minimizeBtn: {
+      alignSelf: 'center',
+      paddingHorizontal: 18,
+      paddingVertical: 3,
+      borderRadius: radius.pill,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
       alignItems: 'center',
-      paddingVertical: 4,
-    },
-    dragHandle: {
-      width: 38,
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: colors.borderStrong,
+      justifyContent: 'center',
     },
     topBar: {
       flexDirection: 'row',

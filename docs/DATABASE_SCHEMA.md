@@ -1,10 +1,10 @@
 # Gritlog — Universal Database Schema & Migrations
 
-> **Version:** `v8` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics, Periodized Programs & Fuel/Nutrition Logger)
+> **Version:** `v9` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics, Periodized Programs, Fuel/Nutrition & Daily Vitals)
 > **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
 > **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
 > **Offline Seed:** `yuhonas/free-exercise-db` catalog (897 exercises) bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero API calls for catalog data**)
-> **Exercise Photos:** Relative paths stored in `images_json` (e.g. `["3_4_Sit-Up/0.jpg", "3_4_Sit-Up/1.jpg"]`) and loaded lazily with OS caching from `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/<path>` (keeps ~95.7 MB of raw JPEGs out of the Android APK, with graceful offline fallback).
+> **Exercise Photos:** Relative paths stored in `images_json` (e.g. `["3_4_Sit-Up/0.jpg", "3_4_Sit-Up/1.jpg"]`) and loaded lazily with local disk caching (`expo-file-system` → `Paths.cache/exercise_images`) from `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/<path>` via `ExerciseImage.tsx` (loading spinner, 12s timeout, error reason & Retry button; keeps ~95.7 MB of raw JPEGs out of the Android APK).
 
 ---
 
@@ -59,7 +59,7 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 
 ---
 
-## 4. Tables (Migrations `v1` → `v8`)
+## 4. Tables (Migrations `v1` → `v9`)
 
 1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
 2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
@@ -79,6 +79,8 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 13. **`foods`** *(added in `v8` — `0008_create_nutrition_tables`)* — Reusable offline food library seeded with 30 common everyday/gym/Indian staples (`source = 'seed'`) plus unlimited custom user foods (`source = 'custom'`).
 14. **`meals`** *(added in `v8`)* — Daily meal entries (`local_date`, `name`, `tag`, `meal_time_hhmm`, `notes`, `deleted_at`, `sync_status`).
 15. **`meal_items`** *(added in `v8`)* — Foods added to meals with `servings` multiplier and macro snapshot (`calories`, `protein_g`, `carbs_g`, `fat_g`) so historical logs stay immutable.
+16. **`step_logs`** *(added in `v9` — `0009_create_daily_vitals_tables`)* — Daily manual step-count entries (`id`, `local_date`, `steps`, `source`, `created_at`, `deleted_at`) powering the opt-in **Step Count** tracker in **`Utilities`**, **`Quick Log`**, and **`Today`**.
+17. **`heart_rate_logs`** *(added in `v9`)* — Daily BPM entries (`id`, `local_date`, `bpm`, `context`: `'resting' | 'general' | 'post_workout'`, `notes`, `recorded_at_utc`, `deleted_at`) powering the opt-in **Heart Rate** tracker in **`Utilities`**, **`Quick Log`**, and **`Today`**.
 
 Indexed columns:
 - `idx_exercises_name` (`exercises(name)`)
@@ -88,6 +90,8 @@ Indexed columns:
 - `idx_exercise_logs_local_date` (`exercise_logs(local_date)`)
 - `idx_programs_active` (`programs(is_active, deleted_at)`)
 - `idx_program_phases_program` (`program_phases(program_id, phase_order)`)
+- `idx_step_logs_local_date` (`step_logs(local_date DESC)`)
+- `idx_heart_rate_logs_recorded` (`heart_rate_logs(recorded_at_utc DESC)`)
 
 ---
 

@@ -1,7 +1,7 @@
 # Gritlog — User Flows & Interaction Architecture
 
-> **Status:** v0.4.0 Implemented Flow (Intro → 7-Step Setup → Today + Workouts + Routines + Exercises + More)
-> **Note:** Active set-logging lives inside the dedicated **Active Workout Modal** (launched from `Today`, `Routines`, or `Workouts`). Completed sessions persist atomically to `workout_sessions` + `exercise_logs`. Routines now include **Universal Rest Timers** (OFF / 0s default), **Custom Per-Exercise Rest & Notes**, **`REPS` ↔ `REP RANGE`**, **`Select Set Type` sheet**, **`⋮` Exercise Options** (Move, Replace, Superset, Remove), and a built-in **Gym & Routine Guide** (`ⓘ`).
+> **Status:** v0.8.0 / DB v9 Implemented Flow (Fade-In Splash → Intro → 7-Step Setup → Generate vs. Make Own Plan → Today + Workouts + Programs + Routines + More)
+> **Note:** Active live workouts run inside **`ZenWorkoutModal`** with explicit minimize chevron (`ChevronDown`, no drag glitches), in-place **Pause/Resume**, auto-resume on set check, rest guards on uncompleted sets, circular SVG between-exercise rest timer with slide animations, previous-session `Last:` hints, real-time PR detection, wired `WorkoutSettings` toggles (`expo-keep-awake`, optional RPE, smart superset scroll, auto-rest), and crash-safe `AsyncStorage` recovery + ongoing Android notifications. Non-workout daily logs live in the **`+ Quick Log`** sheet on **`Today`**.
 
 ---
 
@@ -20,21 +20,25 @@ flowchart TD
         S2["Step 2: Units, Weight, Height, Waist & Week Start"]
         S3["Step 3: Activity Level"]
         S4["Step 4: Primary Goal"]
-        S5["Step 5: Focus Areas (Body-Part Multi-Select)"]
+        S5["Step 5: Focus Areas (Front/Back Body Highlighter, M/F)"]
         S6["Step 6: Health & Joint Limitations (Optional)"]
         S7["Step 7: Target Weight & Milestones"]
-        Cal["Plan Calibration Loader (Animated Calculation)"]
-        S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> Cal
+        Choice{"Generate Plan or Make Own Plan?"}
+        Cal["Plan Calibration Loader (Animated Generation)"]
+        S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> Choice
+        Choice -->|"Generate Plan"| Cal
     end
 
-    Cal -->|"Start Gritlog (Persist Locally)"| Home["Dashboard (Today) + Persistent Bottom Nav Bar"]
+    Cal -->|"Opt-In Activate → Enter Gritlog"| Home["Dashboard (Today) + Docked Bottom Nav Bar"]
+    Choice -->|"Make My Own Plan"| Home
     SignIn -.->|"Sync & Hydrate"| Home
     Check -->|"Yes (Returning User)"| Home
 
-    Home --> Workouts["Workouts History + Live Active Workout Logger"]
+    Home --> QuickLog["+ Quick Log Sheet (Water, Meal, Body Metrics, opt-in Steps & HR)"]
+    Home --> Workouts["Workouts History (Edit/Delete) + Live Workout Logger"]
+    Home --> Programs["Programs (Periodized Engine + Custom Phase Chains)"]
     Home --> Routines["Routines & Splits (Active Toggle, Weekly Schedule, Base Templates)"]
-    Home --> Exercises["Exercises Library (897 Offline + Custom + Pin-Loaded)"]
-    Home --> More["More Sheet (Fuel, Stats, Profile/Settings, Roadmap)"]
+    Home --> More["More Sheet (Exercises, Utilities Hub, Calculators, Fuel, Analysis, Settings, Backup)"]
 ```
 
 ---
@@ -105,10 +109,10 @@ Every step uses **one focused decision per screen**, keyboard-safe layout, thumb
 ## 3. Core Daily Loop Flows (Post-Onboarding)
 
 1. **Today (Home Command Center):**
-   - Greeting (`Good morning, <Name>`) + date strip + streak pill
-   - **Action Hero Card:** Next scheduled workout (`START SESSION`) or active workout resume bar
-   - **Fuel Ring / Linear Macro Bar:** Remaining kcal + Protein / Carbs / Fat quick progress
-   - **Quick-Add Dock:** One-tap `+ Log Weight`, `+ Add Meal`, `+ Water`
+   - Avatar + **first name only** + top-right **`+ Quick Log`** pill button (Water, Meal, Body Metrics, plus opt-in Step Count & Heart Rate)
+   - Rolling 7-day circle strip + **Action Hero Card** (Active Program/Routine + `START` / `Log Manually` / `Something Else`)
+   - **Consistency Heatmap** (interactive tooltip) + **Last 7 Days** minutes bar chart
+   - Compact **Week / Weight / Water** tiles + **Daily Fuel** progress bars + optional **Steps** & **Last Heart Rate** cards (when enabled in **`Utilities`**)
 2. **Active Gym Session Flow:**
    - Pick template or start empty session -> add exercises -> log sets with previous-session ghost values -> swipe to complete set -> haptic pop + automatic non-intrusive rest timer bar -> PR detection confetti-free kinetic flash -> finish summary card (volume, duration, PRs).
 3. **Nutrition Logging Flow:**

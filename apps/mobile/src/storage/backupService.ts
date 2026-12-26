@@ -24,7 +24,7 @@ export interface BackupSummaryCounts {
 export interface BackupPayload {
   format: 'gritlog-backup';
   schemaVersion: 1;
-  dbVersion: 8;
+  dbVersion: 8 | 9;
   exportedAtUtc: string;
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
@@ -44,6 +44,8 @@ export interface BackupPayload {
     reminders?: Record<string, unknown>[];
     hydrationLogs?: Record<string, unknown>[];
     bodyMetricsLogs?: Record<string, unknown>[];
+    stepLogs?: Record<string, unknown>[];
+    heartRateLogs?: Record<string, unknown>[];
   };
 }
 
@@ -72,7 +74,7 @@ export async function exportFullBackup(): Promise<{
   counts: BackupSummaryCounts & { logs: number };
 }> {
   const db = await getDatabase();
-  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, programs, programPhases, foods, meals, mealItems, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, totalExRow] =
+  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, programs, programPhases, foods, meals, mealItems, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, stepLogs, heartRateLogs, totalExRow] =
     await Promise.all([
       loadProfile(),
       AsyncStorage.getItem(THEME_STORAGE_KEY),
@@ -92,6 +94,8 @@ export async function exportFullBackup(): Promise<{
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM reminders'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM hydration_logs'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM body_metrics_logs'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM step_logs'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM heart_rate_logs'),
       db.getFirstAsync<{ cnt: number }>(
         'SELECT COUNT(*) as cnt FROM exercises WHERE deleted_at IS NULL',
       ),
@@ -121,7 +125,7 @@ export async function exportFullBackup(): Promise<{
   const payload: BackupPayload = {
     format: 'gritlog-backup',
     schemaVersion: 1,
-    dbVersion: 8,
+    dbVersion: 9,
     exportedAtUtc: new Date().toISOString(),
     counts,
     profile,
@@ -141,6 +145,8 @@ export async function exportFullBackup(): Promise<{
       reminders,
       hydrationLogs,
       bodyMetricsLogs,
+      stepLogs,
+      heartRateLogs,
     },
   };
 
@@ -223,6 +229,8 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
       DELETE FROM reminders;
       DELETE FROM hydration_logs;
       DELETE FROM body_metrics_logs;
+      DELETE FROM step_logs;
+      DELETE FROM heart_rate_logs;
       DELETE FROM exercises WHERE source = 'custom';
     `);
 
@@ -606,6 +614,37 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
         ],
       );
     }
+
+    for (const st of data.stepLogs ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO step_logs (id, local_date, steps, source, created_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          String(st.id),
+          String(st.local_date ?? ''),
+          Number(st.steps ?? 0),
+          String(st.source ?? 'manual'),
+          String(st.created_at ?? new Date().toISOString()),
+          (st.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
+
+    for (const hr of data.heartRateLogs ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO heart_rate_logs (id, local_date, bpm, context, notes, recorded_at_utc, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(hr.id),
+          String(hr.local_date ?? ''),
+          Number(hr.bpm ?? 0),
+          String(hr.context ?? 'resting'),
+          (hr.notes as string | null) ?? null,
+          String(hr.recorded_at_utc ?? new Date().toISOString()),
+          (hr.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
   });
 
   if (payload.profile) {
@@ -643,6 +682,8 @@ export async function resetAllUserData(): Promise<void> {
       DELETE FROM reminders;
       DELETE FROM hydration_logs;
       DELETE FROM body_metrics_logs;
+      DELETE FROM step_logs;
+      DELETE FROM heart_rate_logs;
       DELETE FROM exercises WHERE source = 'custom';
     `);
   });

@@ -69,6 +69,7 @@ import {
   type LiveZenSession,
 } from '../workouts/ZenWorkoutModal';
 import { ProfileSettingsView } from '../settings/ProfileSettingsView';
+import { QuickLogSheet } from './QuickLogSheet';
 import { TodayTab } from './TodayTab';
 
 type TabKey = 'today' | 'workouts' | 'programs' | 'routines';
@@ -106,6 +107,7 @@ export function MainShell({
 
   // Mode picker sheet (Live Zen Mode vs Log Past Workout)
   const [modeSheetOpen, setModeSheetOpen] = useState(false);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
   const [pendingRoutine, setPendingRoutine] = useState<Routine | null>(null);
   const [pendingDay, setPendingDay] = useState<RoutineDay | null>(null);
 
@@ -353,6 +355,7 @@ export function MainShell({
             onStartZen={launchZen}
             onLogManual={launchManual}
             onOpenModePicker={() => openModePicker(null, null)}
+            onOpenQuickLog={() => setQuickLogOpen(true)}
             onNavigateTab={(tab) => {
               if (tab === 'exercises') openOverlay('exercises');
               else handleSwitch(tab);
@@ -457,7 +460,20 @@ export function MainShell({
         </View>
       </View>
 
-      {/* Workout Mode Chooser (Live Zen Mode vs Log Past Workout) */}
+      {/* Non-Workout Quick Log Sheet (Water, Meal, Body Metrics, Steps, Heart Rate) */}
+      <QuickLogSheet
+        visible={quickLogOpen}
+        profile={profile}
+        onClose={() => setQuickLogOpen(false)}
+        onOpenFuel={() => openOverlay('fuel')}
+        onProfileUpdated={(next) => {
+          onProfileUpdated(next);
+          bumpRefresh();
+        }}
+        onDataChanged={bumpRefresh}
+      />
+
+      {/* Workout Mode Chooser (Live Workout vs Log Past Workout) */}
       <WorkoutModeSheet
         visible={modeSheetOpen}
         subtitle={pendingDay ? pendingDay.title : 'Freestyle session'}
@@ -535,7 +551,7 @@ export function MainShell({
               <MenuRow
                 icon={Bell}
                 title="Utilities"
-                subtitle="Drink water & custom reminders"
+                subtitle="Water, steps, heart rate & reminders"
                 onPress={() => openOverlay('utilities')}
               />
               <MenuRow
@@ -570,7 +586,7 @@ export function MainShell({
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.8.0 · Offline SQLite v8 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.8.0 · Offline SQLite v9 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>

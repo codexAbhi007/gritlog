@@ -357,4 +357,34 @@ export const MIGRATIONS: Migration[] = [
         ON meal_items (meal_id);
     `,
   },
+  {
+    version: 9,
+    name: '0009_create_daily_vitals_tables',
+    sql: `
+      CREATE TABLE IF NOT EXISTS step_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        local_date TEXT NOT NULL,
+        steps INTEGER NOT NULL,
+        source TEXT NOT NULL DEFAULT 'manual',
+        created_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_step_logs_local_date
+        ON step_logs (local_date DESC);
+
+      CREATE TABLE IF NOT EXISTS heart_rate_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        local_date TEXT NOT NULL,
+        bpm INTEGER NOT NULL,
+        context TEXT NOT NULL DEFAULT 'resting',
+        notes TEXT,
+        recorded_at_utc TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_heart_rate_logs_recorded
+        ON heart_rate_logs (recorded_at_utc DESC);
+    `,
+  },
 ];

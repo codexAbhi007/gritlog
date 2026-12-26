@@ -15,10 +15,11 @@
     "android": {
       "package": "com.gritlog.app",
       "permissions": [
-        "POST_NOTIFICATIONS",
-        "VIBRATE",
-        "RECEIVE_BOOT_COMPLETED",
-        "SCHEDULE_EXACT_ALARM"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#0B0C0B",
@@ -49,6 +50,11 @@
         }
       ],
       "@react-native-community/datetimepicker"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "bb6b1c02-a5f9-418f-8551-6825635aa9b6"
+      }
+    }
   }
 }

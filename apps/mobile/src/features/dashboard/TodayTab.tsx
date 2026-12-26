@@ -6,7 +6,10 @@ import {
   Clock,
   Droplets,
   Dumbbell,
+  Footprints,
+  HeartPulse,
   Play,
+  Plus,
   Utensils,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
@@ -37,6 +40,17 @@ import {
   getWeeklyWorkoutStats,
   type DailyHeatmapStats,
 } from '../../storage/routineRepository';
+import {
+  getLatestHeartRateLog,
+  getStepsForDate,
+  HR_CONTEXT_LABELS,
+  type HeartRateLogEntry,
+} from '../../storage/vitalsRepository';
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  loadTrackingSettings,
+  type TrackingSettings,
+} from '../../storage/vitalsStore';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import { ConsistencyHeatmap } from './ConsistencyHeatmap';
@@ -48,6 +62,7 @@ interface TodayTabProps {
   onStartZen: (routine: Routine | null, day: RoutineDay | null) => void;
   onLogManual: (routine: Routine | null, day: RoutineDay | null) => void;
   onOpenModePicker: () => void;
+  onOpenQuickLog: () => void;
   onNavigateTab: (tab: 'workouts' | 'routines' | 'exercises') => void;
   onOpenFuel: () => void;
   onOpenPrograms: () => void;
@@ -68,6 +83,7 @@ export function TodayTab({
   onStartZen,
   onLogManual,
   onOpenModePicker,
+  onOpenQuickLog,
   onNavigateTab,
   onOpenFuel,
   onOpenPrograms,
@@ -91,19 +107,25 @@ export function TodayTab({
     carbsG: 0,
     fatG: 0,
   });
+  const [tracking, setTracking] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS);
+  const [todaySteps, setTodaySteps] = useState(0);
+  const [latestHr, setLatestHr] = useState<HeartRateLogEntry | null>(null);
 
   const { targets } = profile;
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const [sched, wk, hyd, rems, hmap, nut] = await Promise.all([
+      const [sched, wk, hyd, rems, hmap, nut, tr, st, hr] = await Promise.all([
         getTodayProgramOrRoutine(),
         getWeeklyWorkoutStats(profile.weekStartsOn),
         getHydrationForDate(),
         listReminders(),
         getDailyWorkoutHeatmap(98),
         getDailyNutrition(),
+        loadTrackingSettings(),
+        getStepsForDate(),
+        getLatestHeartRateLog(),
       ]);
       if (!active) return;
       setScheduled(sched);
@@ -111,6 +133,9 @@ export function TodayTab({
       setWaterMl(hyd.totalMl);
       setHeatmap(hmap);
       setTodayMacros(nut.totals);
+      setTracking(tr);
+      setTodaySteps(st.totalSteps);
+      setLatestHr(hr);
       const waterRem = rems.find((r) => r.templateKey === 'water');
       setWaterGoalOverrideMl(waterRem?.targetValue ?? null);
     }
@@ -146,6 +171,7 @@ export function TodayTab({
 
   const last7TotalMin = rollingDays.reduce((a, d) => a + d.minutes, 0);
   const waterGoalMl = waterGoalOverrideMl ?? targets.hydrationMl;
+  const displayFirstName = (profile.firstName || 'Athlete').trim().split(/\s+/)[0] || 'Athlete';
 
   return (
     <ScrollView
@@ -153,16 +179,32 @@ export function TodayTab({
       contentContainerStyle={styles.scroll}
       showsVerticalScrollIndicator={false}
     >
-      {/* Clean Greeting (date is shown directly in the 7-day strip below) */}
+      {/* Clean Header: Avatar + First Name + Quick Log button */}
       <Animated.View entering={FadeInDown.duration(260)} style={styles.headerBlock}>
-        {profile.avatarUri ? (
-          <Image
-            source={{ uri: profile.avatarUri }}
-            style={styles.greetingAvatar}
-            accessibilityLabel="Profile avatar"
-          />
-        ) : null}
-        <Text style={styles.greetingHeadline}>{profile.firstName}</Text>
+        <View style={styles.headerIdentity}>
+          {profile.avatarUri ? (
+            <Image
+              source={{ uri: profile.avatarUri }}
+              style={styles.greetingAvatar}
+              accessibilityLabel="Profile avatar"
+            />
+          ) : null}
+          <Text style={styles.greetingHeadline} numberOfLines={1}>
+            {displayFirstName}
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            onOpenQuickLog();
+          }}
+          style={styles.quickLogBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Quick log daily metrics"
+        >
+          <Plus size={14} color={palette.accentInk} strokeWidth={2.8} />
+          <Text style={styles.quickLogText}>Quick Log</Text>
+        </Pressable>
       </Animated.View>
 
       {/* Rolling 7-Day Calendar Circle Strip */}
@@ -434,6 +476,49 @@ export function TodayTab({
           <MacroBar label="Fat" value={todayMacros.fatG} target={targets.fatGrams} color={withAlpha(palette.accent, 0.32)} />
         </View>
       </Animated.View>
+
+      {/* Optional Daily Vitals Cards (only shown when enabled in Utilities) */}
+      {(tracking.stepsEnabled || tracking.heartRateEnabled) && (
+        <Animated.View entering={FadeInDown.delay(275).duration(300)} style={styles.metricsRow}>
+          {tracking.stepsEnabled && (
+            <Pressable onPress={onOpenQuickLog} style={styles.metricTile}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <Footprints size={12} color={palette.accent} strokeWidth={2.3} />
+                <Text style={styles.metricLbl}>STEPS</Text>
+              </View>
+              <Text style={styles.metricVal}>{todaySteps.toLocaleString()}</Text>
+              <View style={styles.macroTrack}>
+                <View
+                  style={[
+                    styles.macroFill,
+                    {
+                      width: `${Math.min(100, Math.round((todaySteps / Math.max(1, tracking.dailyStepGoal)) * 100))}%`,
+                      backgroundColor: palette.accent,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.metricSub}>Goal {tracking.dailyStepGoal.toLocaleString()}</Text>
+            </Pressable>
+          )}
+          {tracking.heartRateEnabled && (
+            <Pressable onPress={onOpenQuickLog} style={styles.metricTile}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <HeartPulse size={12} color={palette.accent} strokeWidth={2.3} />
+                <Text style={styles.metricLbl}>HEART RATE</Text>
+              </View>
+              <Text style={styles.metricVal}>
+                {latestHr ? `${latestHr.bpm} bpm` : '—'}
+              </Text>
+              <Text style={styles.metricSub}>
+                {latestHr
+                  ? `${HR_CONTEXT_LABELS[latestHr.context]} · ${latestHr.localDate}`
+                  : 'Tap Quick Log to add'}
+              </Text>
+            </Pressable>
+          )}
+        </Animated.View>
+      )}
     </ScrollView>
   );
 }
@@ -477,7 +562,15 @@ const makeStyles = (colors: ThemePalette) =>
     headerBlock: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    headerIdentity: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
       gap: 11,
+      minWidth: 0,
     },
     greetingAvatar: {
       width: 36,
@@ -487,10 +580,30 @@ const makeStyles = (colors: ThemePalette) =>
       borderColor: withAlpha(colors.accent, 0.55),
     },
     greetingHeadline: {
+      flexShrink: 1,
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
       fontSize: 26,
+      lineHeight: 32,
       letterSpacing: -0.5,
+      includeFontPadding: false,
+    },
+    quickLogBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+      backgroundColor: colors.accent,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
+      borderRadius: radius.pill,
+    },
+    quickLogText: {
+      color: colors.accentInk,
+      fontFamily: fonts.displayBold,
+      fontSize: 12.5,
+      lineHeight: 16,
+      includeFontPadding: false,
     },
     heroTitleRow: {
       flexDirection: 'row',

@@ -1,6 +1,6 @@
-import { ArrowRight, CheckCircle2, Droplets, Flame, Layers, Target } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ArrowRight, CheckCircle2, Droplets, Flame, Layers, SlidersHorizontal, Target, Wrench } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -36,13 +36,16 @@ const CALIBRATION_STEPS = [
 export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScreenProps) {
   const { palette: colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const [planStep, setPlanStep] = useState<'choice' | 'generating' | 'ready'>('choice');
+  const [choseOwnPlan, setChoseOwnPlan] = useState(false);
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [stageMessage, setStageMessage] = useState<string>(CALIBRATION_STEPS[0]);
-  const [ready, setReady] = useState(false);
   const [generatedProgramId, setGeneratedProgramId] = useState<string | null>(null);
   const [activateProgram, setActivateProgram] = useState(false);
   const [entering, setEntering] = useState(false);
   const hasRunRef = useRef(false);
+
+  const displayFirstName = (profile.firstName || 'Athlete').trim().split(/\s+/)[0] || 'Athlete';
 
   const blueprint = buildProgramBlueprint({
     goal: profile.goal,
@@ -54,67 +57,113 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
     healthLimitations: (profile.healthLimitations ?? []).filter((l) => l !== 'none'),
   });
 
-  useEffect(() => {
+  const startAutoGeneration = async () => {
     if (hasRunRef.current) return;
     hasRunRef.current = true;
-    let active = true;
-    async function runEngine() {
-      await new Promise((r) => setTimeout(r, 550));
-      if (!active) return;
-      setPhaseIndex(1);
-      setStageMessage(CALIBRATION_STEPS[1]);
+    setChoseOwnPlan(false);
+    setPlanStep('generating');
+    setPhaseIndex(1);
+    setStageMessage(CALIBRATION_STEPS[1]);
 
-      try {
-        const createdId = await generateAndSaveProgram(
-          {
-            goal: profile.goal,
-            experience: profile.experienceLevel ?? 'beginner',
-            equipment: profile.equipmentAccess ?? 'full_gym',
-            daysPerWeek: profile.trainingDaysPerWeek,
-            gender: profile.gender,
-            focusAreas: profile.focusAreas ?? [],
-            healthLimitations: (profile.healthLimitations ?? []).filter((l) => l !== 'none'),
+    try {
+      const createdId = await generateAndSaveProgram(
+        {
+          goal: profile.goal,
+          experience: profile.experienceLevel ?? 'beginner',
+          equipment: profile.equipmentAccess ?? 'full_gym',
+          daysPerWeek: profile.trainingDaysPerWeek,
+          gender: profile.gender,
+          focusAreas: profile.focusAreas ?? [],
+          healthLimitations: (profile.healthLimitations ?? []).filter((l) => l !== 'none'),
+        },
+        {
+          activate: false,
+          onStage: (msg) => {
+            setStageMessage(msg);
+            if (msg.toLowerCase().includes('split')) setPhaseIndex(2);
+            else if (msg.toLowerCase().includes('phase')) setPhaseIndex(3);
+            else if (msg.toLowerCase().includes('activat')) setPhaseIndex(4);
           },
-          {
-            activate: false,
-            onStage: (msg) => {
-              if (!active) return;
-              setStageMessage(msg);
-              if (msg.toLowerCase().includes('split')) setPhaseIndex(2);
-              else if (msg.toLowerCase().includes('phase')) setPhaseIndex(3);
-              else if (msg.toLowerCase().includes('activat')) setPhaseIndex(4);
-            },
-          },
-        );
-        if (active) setGeneratedProgramId(createdId);
-      } catch {
-        // Non-fatal: dashboard still loads even if program seed is skipped
-      }
-
-      await new Promise((r) => setTimeout(r, 600));
-      if (!active) return;
-      setPhaseIndex(2);
-      setStageMessage(CALIBRATION_STEPS[2]);
-      await new Promise((r) => setTimeout(r, 480));
-      if (!active) return;
-      setPhaseIndex(3);
-      setStageMessage(CALIBRATION_STEPS[3]);
-      await new Promise((r) => setTimeout(r, 480));
-      if (!active) return;
-      setPhaseIndex(4);
-      setStageMessage(CALIBRATION_STEPS[4]);
-      await new Promise((r) => setTimeout(r, 420));
-      if (!active) return;
-      setReady(true);
+        },
+      );
+      setGeneratedProgramId(createdId);
+    } catch {
+      // Non-fatal: dashboard still loads even if program seed is skipped
     }
 
-    void runEngine();
-    return () => {
-      active = false;
-    };
-  }, [profile]);
+    await new Promise((r) => setTimeout(r, 500));
+    setPhaseIndex(2);
+    setStageMessage(CALIBRATION_STEPS[2]);
+    await new Promise((r) => setTimeout(r, 420));
+    setPhaseIndex(3);
+    setStageMessage(CALIBRATION_STEPS[3]);
+    await new Promise((r) => setTimeout(r, 420));
+    setPhaseIndex(4);
+    setStageMessage(CALIBRATION_STEPS[4]);
+    await new Promise((r) => setTimeout(r, 380));
+    setPlanStep('ready');
+  };
 
-  if (!ready) {
+  if (planStep === 'choice') {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView contentContainerStyle={styles.choiceScroll} showsVerticalScrollIndicator={false}>
+          <View style={styles.headerBlock}>
+            <View style={styles.badge}>
+              <View style={styles.badgeDot} />
+              <Text style={styles.badgeText}>SETUP COMPLETE</Text>
+            </View>
+            <Text style={styles.title}>
+              How would you like to start,{'\n'}
+              <Text style={styles.titleAccent}>{displayFirstName}?</Text>
+            </Text>
+            <Text style={styles.subtitle}>
+              Choose a tailored starter program or build everything your own way.
+            </Text>
+          </View>
+
+          <View style={styles.choiceList}>
+            <Pressable
+              onPress={() => void startAutoGeneration()}
+              style={[styles.choiceCard, styles.choiceCardPrimary]}
+            >
+              <View style={[styles.choiceIcon, { backgroundColor: colors.accentSoft }]}>
+                <SlidersHorizontal size={20} color={colors.accent} strokeWidth={2.3} />
+              </View>
+              <View style={styles.choiceCopy}>
+                <Text style={styles.choiceTitle}>Generate Plan for Me</Text>
+                <Text style={styles.choiceSub}>
+                  Builds a multi-phase program from your goal, schedule, focus areas &amp; joint notes.
+                </Text>
+              </View>
+              <ArrowRight size={18} color={colors.accent} strokeWidth={2.4} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setChoseOwnPlan(true);
+                setPlanStep('ready');
+              }}
+              style={styles.choiceCard}
+            >
+              <View style={styles.choiceIcon}>
+                <Wrench size={20} color={colors.inkPrimary} strokeWidth={2.2} />
+              </View>
+              <View style={styles.choiceCopy}>
+                <Text style={styles.choiceTitle}>Make My Own Plan</Text>
+                <Text style={styles.choiceSub}>
+                  Start clean with your calorie &amp; macro targets, then build custom routines or programs.
+                </Text>
+              </View>
+              <ArrowRight size={18} color={colors.inkSecondary} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  if (planStep === 'generating') {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingWrap}>
@@ -165,7 +214,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
           </View>
           <Text style={styles.title}>
             You&apos;re locked in,{'\n'}
-            <Text style={styles.titleAccent}>{profile.firstName}.</Text>
+            <Text style={styles.titleAccent}>{displayFirstName}.</Text>
           </Text>
           <Text style={styles.subtitle}>
             {GOAL_LABELS[profile.goal]} · {profile.trainingDaysPerWeek} days / week
@@ -220,6 +269,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
           </View>
         </Animated.View>
 
+        {!choseOwnPlan && (
         <Animated.View
           entering={FadeInUp.delay(220).springify().mass(0.85).damping(16)}
           style={styles.milestoneCard}
@@ -275,6 +325,7 @@ export function CalibrationScreen({ profile, onEnterDashboard }: CalibrationScre
             </View>
           )}
         </Animated.View>
+        )}
 
         {profile.milestoneNote ? (
           <Animated.View
@@ -359,6 +410,55 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   checkTextActive: {
     color: colors.inkPrimary,
   },
+  choiceScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
+    gap: 24,
+  },
+  choiceList: {
+    gap: 12,
+  },
+  choiceCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.lg,
+    padding: 18,
+  },
+  choiceCardPrimary: {
+    borderColor: withAlpha(colors.accent, 0.65),
+  },
+  choiceIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choiceCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  choiceTitle: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.displayBold,
+    fontSize: 16.5,
+    lineHeight: 22,
+    includeFontPadding: false,
+  },
+  choiceSub: {
+    color: colors.inkSecondary,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    includeFontPadding: false,
+  },
   summaryScroll: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xl,
@@ -373,7 +473,7 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.pill,
     backgroundColor: colors.accentVoltSoft,
@@ -390,22 +490,28 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     color: colors.accentVolt,
     fontFamily: fonts.monoBold,
     fontSize: 10,
+    lineHeight: 14,
     letterSpacing: 1,
+    includeFontPadding: false,
   },
   title: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 36,
-    lineHeight: 40,
-    letterSpacing: -1.2,
+    fontSize: 32,
+    lineHeight: 42,
+    letterSpacing: -0.9,
+    includeFontPadding: false,
   },
   titleAccent: {
     color: colors.accentVolt,
+    includeFontPadding: false,
   },
   subtitle: {
     color: colors.inkSecondary,
     fontFamily: fonts.bodyMedium,
     fontSize: 14.5,
+    lineHeight: 20,
+    includeFontPadding: false,
   },
   heroCard: {
     backgroundColor: colors.bgSurface,
@@ -429,14 +535,18 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   heroValue: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 44,
-    letterSpacing: -1.5,
+    fontSize: 42,
+    lineHeight: 50,
+    letterSpacing: -1.2,
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   heroUnit: {
     color: colors.inkSecondary,
-    fontSize: 20,
+    fontSize: 19,
+    lineHeight: 24,
     fontFamily: fonts.monoBold,
+    includeFontPadding: false,
   },
   macroGrid: {
     flexDirection: 'row',
@@ -492,8 +602,10 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   metaVal: {
     color: colors.inkPrimary,
     fontFamily: fonts.displayBold,
-    fontSize: 24,
+    fontSize: 23,
+    lineHeight: 29,
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   milestoneCard: {
     backgroundColor: colors.bgSurface,
@@ -526,15 +638,19 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     marginTop: 6,
   },
   phasePreviewPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radius.pill,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   phasePreviewText: {
     color: colors.accent,
     fontFamily: fonts.monoMedium,
     fontSize: 10.5,
+    lineHeight: 14,
+    includeFontPadding: false,
   },
   activateRow: {
     flexDirection: 'row',

@@ -1,9 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import {
+  ArrowLeft,
   Bell,
   BellRing,
+  ChevronRight,
   Clock,
   Droplets,
+  Footprints,
+  HeartPulse,
   Minus,
   Plus,
   RotateCcw,
@@ -59,7 +63,24 @@ import {
   toggleReminderEnabled,
   undoLastHydrationLog,
 } from '../../storage/reminderRepository';
-import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import {
+  addHeartRateLog,
+  addStepLog,
+  deleteHeartRateLog,
+  getStepsForDate,
+  HR_CONTEXT_LABELS,
+  listHeartRateLogs,
+  undoLastStepLog,
+  type HeartRateContext,
+  type HeartRateLogEntry,
+} from '../../storage/vitalsRepository';
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  loadTrackingSettings,
+  saveTrackingSettings,
+  type TrackingSettings,
+} from '../../storage/vitalsStore';
+import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 
 interface UtilitiesScreenProps {
@@ -72,10 +93,22 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
   const styles = useThemedStyles(makeStyles);
 
   const [loading, setLoading] = useState(true);
+  const [section, setSection] = useState<'hub' | 'water' | 'steps' | 'hr' | 'reminders'>('hub');
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [todayMl, setTodayMl] = useState(0);
   const [todayLogsCount, setTodayLogsCount] = useState(0);
   const [notifPerm, setNotifPerm] = useState<PermissionCheckResult | null>(null);
+
+  // Daily vitals (Step Count & Heart Rate)
+  const [tracking, setTracking] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS);
+  const [todaySteps, setTodaySteps] = useState(0);
+  const [stepLogsCount, setStepLogsCount] = useState(0);
+  const [stepInput, setStepInput] = useState('');
+  const [editingStepGoal, setEditingStepGoal] = useState(false);
+  const [stepGoalInput, setStepGoalInput] = useState('');
+  const [hrLogs, setHrLogs] = useState<HeartRateLogEntry[]>([]);
+  const [bpmInput, setBpmInput] = useState('');
+  const [hrContext, setHrContext] = useState<HeartRateContext>('resting');
 
   // Water goal inline override
   const [editingGoal, setEditingGoal] = useState(false);
@@ -98,15 +131,22 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
   const [saving, setSaving] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [list, hyd, perm] = await Promise.all([
+    const [list, hyd, perm, tr, st, hrs] = await Promise.all([
       listReminders(),
       getHydrationForDate(),
       checkNotificationPermissionStatus(),
+      loadTrackingSettings(),
+      getStepsForDate(),
+      listHeartRateLogs(12),
     ]);
     setReminders(list);
     setTodayMl(hyd.totalMl);
     setTodayLogsCount(hyd.logs.length);
     setNotifPerm(perm);
+    setTracking(tr);
+    setTodaySteps(st.totalSteps);
+    setStepLogsCount(st.logs.length);
+    setHrLogs(hrs);
     setLoading(false);
   }, []);
 
@@ -315,6 +355,54 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     });
   };
 
+  const updateTracking = async (patch: Partial<TrackingSettings>) => {
+    const next: TrackingSettings = { ...tracking, ...patch };
+    setTracking(next);
+    await saveTrackingSettings(next);
+    onHydrationChanged?.();
+  };
+
+  const handleAddSteps = async (amount: number) => {
+    if (!Number.isFinite(amount) || amount < 1) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await addStepLog(amount);
+    const st = await getStepsForDate();
+    setTodaySteps(st.totalSteps);
+    setStepLogsCount(st.logs.length);
+    setStepInput('');
+    onHydrationChanged?.();
+  };
+
+  const handleUndoStep = async () => {
+    void Haptics.selectionAsync();
+    const ok = await undoLastStepLog();
+    if (!ok) return;
+    const st = await getStepsForDate();
+    setTodaySteps(st.totalSteps);
+    setStepLogsCount(st.logs.length);
+    onHydrationChanged?.();
+  };
+
+  const handleAddHr = async () => {
+    const bpm = parseInt(bpmInput, 10);
+    if (!Number.isFinite(bpm) || bpm < 30 || bpm > 250) {
+      gritAlert('Invalid Heart Rate', 'Enter a value between 30 and 250 bpm.');
+      return;
+    }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    await addHeartRateLog({ bpm, context: hrContext });
+    setBpmInput('');
+    setHrLogs(await listHeartRateLogs(12));
+    onHydrationChanged?.();
+  };
+
+  const handleDeleteHr = async (id: string) => {
+    void Haptics.selectionAsync();
+    await deleteHeartRateLog(id);
+    setHrLogs(await listHeartRateLogs(12));
+    onHydrationChanged?.();
+  };
+
   if (loading) {
     return (
       <View style={styles.loaderWrap}>
@@ -323,11 +411,116 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
     );
   }
 
+  const sectionTitleMap: Record<typeof section, string> = {
+    hub: 'Utilities',
+    water: 'Drink Water',
+    steps: 'Step Count',
+    hr: 'Heart Rate',
+    reminders: 'Custom Reminders',
+  };
+  const stepPct = Math.min(100, Math.round((todaySteps / Math.max(1, tracking.dailyStepGoal)) * 100));
+  const latestHr = hrLogs[0] ?? null;
+  const activeCustomCount = customReminders.filter((r) => r.enabled).length;
+
   return (
     <View style={styles.root}>
+      {section !== 'hub' && (
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setSection('hub');
+          }}
+          style={styles.subHeader}
+        >
+          <ArrowLeft size={17} color={palette.inkPrimary} strokeWidth={2.3} />
+          <Text style={styles.subHeaderTitle}>{sectionTitleMap[section]}</Text>
+        </Pressable>
+      )}
+
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* System Permission & Background Reliability Status Strip */}
-        {notifPerm && (
+        {section === 'hub' && (
+          <View style={styles.hubList}>
+            <Pressable onPress={() => setSection('water')} style={styles.hubCard}>
+              <View style={styles.hubIcon}>
+                <Droplets size={19} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.hubTitle}>Drink Water</Text>
+                <Text style={styles.hubSub}>
+                  {todayMl.toLocaleString()} / {waterGoalMl.toLocaleString()} ml
+                  {waterReminder?.enabled ? ' · Reminder ON' : ''}
+                </Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+
+            <Pressable onPress={() => setSection('steps')} style={styles.hubCard}>
+              <View style={styles.hubIcon}>
+                <Footprints size={19} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.hubTitle}>Step Count</Text>
+                <Text style={styles.hubSub}>
+                  {tracking.stepsEnabled
+                    ? `${todaySteps.toLocaleString()} / ${tracking.dailyStepGoal.toLocaleString()} steps`
+                    : 'Off · Tap to configure'}
+                </Text>
+              </View>
+              <Switch
+                value={tracking.stepsEnabled}
+                onValueChange={(next) => {
+                  void Haptics.selectionAsync();
+                  void updateTracking({ stepsEnabled: next });
+                }}
+                trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                thumbColor={palette.inkPrimary}
+              />
+            </Pressable>
+
+            <Pressable onPress={() => setSection('hr')} style={styles.hubCard}>
+              <View style={styles.hubIcon}>
+                <HeartPulse size={19} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.hubTitle}>Heart Rate</Text>
+                <Text style={styles.hubSub}>
+                  {tracking.heartRateEnabled
+                    ? latestHr
+                      ? `Last: ${latestHr.bpm} bpm · ${HR_CONTEXT_LABELS[latestHr.context]}`
+                      : 'On · No readings yet'
+                    : 'Off · Tap to configure'}
+                </Text>
+              </View>
+              <Switch
+                value={tracking.heartRateEnabled}
+                onValueChange={(next) => {
+                  void Haptics.selectionAsync();
+                  void updateTracking({ heartRateEnabled: next });
+                }}
+                trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                thumbColor={palette.inkPrimary}
+              />
+            </Pressable>
+
+            <Pressable onPress={() => setSection('reminders')} style={styles.hubCard}>
+              <View style={styles.hubIcon}>
+                <Bell size={19} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.hubTitle}>Custom Reminders</Text>
+                <Text style={styles.hubSub}>
+                  {customReminders.length === 0
+                    ? 'Supplements, mobility & sleep alerts'
+                    : `${activeCustomCount} active · ${customReminders.length} total`}
+                </Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+          </View>
+        )}
+
+        {/* System Permission & Background Reliability Status Strip (inside Reminders & Water) */}
+        {(section === 'reminders' || section === 'water') && notifPerm && (
           <View style={styles.permStrip}>
             <Bell
               size={15}
@@ -378,8 +571,8 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
           </View>
         )}
 
-        {/* Template #1: Drink Water Reminder */}
-        {waterReminder && (
+        {/* Section: Drink Water */}
+        {section === 'water' && waterReminder && (
           <Animated.View
             entering={FadeInDown.duration(260)}
             style={[styles.card, waterReminder.enabled && styles.cardActiveWater]}
@@ -521,7 +714,222 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
           </Animated.View>
         )}
 
-        {/* Custom Reminders List */}
+        {/* Section: Step Count */}
+        {section === 'steps' && (
+          <Animated.View entering={FadeInDown.duration(220)} style={styles.card}>
+            <View style={styles.waterHead}>
+              <View style={styles.waterIconWrap}>
+                <Footprints size={20} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.cardTitle}>Show on Today &amp; Quick Log</Text>
+                <Text style={styles.cardMeta}>
+                  Track daily walking volume offline
+                </Text>
+              </View>
+              <Switch
+                value={tracking.stepsEnabled}
+                onValueChange={(next) => {
+                  void Haptics.selectionAsync();
+                  void updateTracking({ stepsEnabled: next });
+                }}
+                trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                thumbColor={palette.inkPrimary}
+              />
+            </View>
+
+            <View style={styles.hydrationBox}>
+              <View style={styles.hydTopRow}>
+                <Text style={styles.hydValue}>
+                  {todaySteps.toLocaleString()}{' '}
+                  <Text style={styles.hydGoal}>/ {tracking.dailyStepGoal.toLocaleString()} steps</Text>
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setStepGoalInput(String(tracking.dailyStepGoal));
+                    setEditingStepGoal((e) => !e);
+                  }}
+                >
+                  <Text style={styles.editGoalLink}>
+                    {editingStepGoal ? 'Cancel' : 'Edit Goal'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${stepPct}%`, backgroundColor: palette.accent },
+                  ]}
+                />
+              </View>
+
+              {editingStepGoal && (
+                <View style={styles.goalEditRow}>
+                  <TextInput
+                    value={stepGoalInput}
+                    onChangeText={(v) => setStepGoalInput(v.replace(/[^0-9]/g, ''))}
+                    placeholder="8000"
+                    placeholderTextColor={palette.inkMuted}
+                    keyboardType="number-pad"
+                    style={styles.goalInput}
+                    maxLength={6}
+                  />
+                  <Pressable
+                    onPress={() => {
+                      const val = parseInt(stepGoalInput, 10);
+                      if (!Number.isFinite(val) || val < 500) {
+                        gritAlert('Invalid Goal', 'Enter at least 500 steps.');
+                        return;
+                      }
+                      void updateTracking({ dailyStepGoal: val });
+                      setEditingStepGoal(false);
+                      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    }}
+                    style={styles.goalSaveBtn}
+                  >
+                    <Text style={styles.goalSaveText}>Save</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              <View style={styles.quickLogRow}>
+                {[1000, 2500, 5000].map((amt) => (
+                  <Pressable
+                    key={amt}
+                    onPress={() => void handleAddSteps(amt)}
+                    style={styles.quickWaterBtn}
+                  >
+                    <Text style={styles.quickWaterText}>+{amt.toLocaleString()}</Text>
+                  </Pressable>
+                ))}
+                {stepLogsCount > 0 && (
+                  <Pressable
+                    onPress={() => void handleUndoStep()}
+                    style={styles.undoBtn}
+                    accessibilityLabel="Undo last step log"
+                  >
+                    <RotateCcw size={13} color={palette.inkSecondary} strokeWidth={2.4} />
+                  </Pressable>
+                )}
+              </View>
+
+              <View style={styles.goalEditRow}>
+                <TextInput
+                  value={stepInput}
+                  onChangeText={(v) => setStepInput(v.replace(/[^0-9]/g, ''))}
+                  placeholder="Custom steps"
+                  placeholderTextColor={palette.inkMuted}
+                  keyboardType="number-pad"
+                  style={styles.goalInput}
+                  maxLength={6}
+                />
+                <Pressable
+                  onPress={() => void handleAddSteps(parseInt(stepInput, 10))}
+                  style={styles.goalSaveBtn}
+                >
+                  <Text style={styles.goalSaveText}>Add</Text>
+                </Pressable>
+              </View>
+            </View>
+          </Animated.View>
+        )}
+
+        {/* Section: Heart Rate */}
+        {section === 'hr' && (
+          <View style={styles.sectionBlock}>
+            <Animated.View entering={FadeInDown.duration(220)} style={styles.card}>
+              <View style={styles.waterHead}>
+                <View style={styles.waterIconWrap}>
+                  <HeartPulse size={20} color={palette.accent} strokeWidth={2.2} />
+                </View>
+                <View style={{ flex: 1, gap: 1 }}>
+                  <Text style={styles.cardTitle}>Show on Today &amp; Quick Log</Text>
+                  <Text style={styles.cardMeta}>
+                    Log resting or post-workout BPM
+                  </Text>
+                </View>
+                <Switch
+                  value={tracking.heartRateEnabled}
+                  onValueChange={(next) => {
+                    void Haptics.selectionAsync();
+                    void updateTracking({ heartRateEnabled: next });
+                  }}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </View>
+
+              <View style={styles.hydrationBox}>
+                <View style={styles.goalEditRow}>
+                  <TextInput
+                    value={bpmInput}
+                    onChangeText={(v) => setBpmInput(v.replace(/[^0-9]/g, ''))}
+                    placeholder="BPM (e.g. 64)"
+                    placeholderTextColor={palette.inkMuted}
+                    keyboardType="number-pad"
+                    style={styles.goalInput}
+                    maxLength={3}
+                  />
+                  <Pressable onPress={() => void handleAddHr()} style={styles.goalSaveBtn}>
+                    <Text style={styles.goalSaveText}>Log</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.quickLogRow}>
+                  {(['resting', 'general', 'post_workout'] as const).map((ctx) => {
+                    const active = hrContext === ctx;
+                    return (
+                      <Pressable
+                        key={ctx}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setHrContext(ctx);
+                        }}
+                        style={[
+                          styles.quickWaterBtn,
+                          active && { backgroundColor: palette.accent, borderColor: palette.accent },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.quickWaterText,
+                            active && { color: palette.accentInk },
+                          ]}
+                        >
+                          {HR_CONTEXT_LABELS[ctx]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </Animated.View>
+
+            {hrLogs.length > 0 && (
+              <View style={styles.sectionBlock}>
+                <Text style={styles.sectionTag}>RECENT READINGS</Text>
+                {hrLogs.map((h) => (
+                  <View key={h.id} style={styles.remCard}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.remTitle}>{h.bpm} bpm</Text>
+                      <Text style={styles.remMeta}>
+                        {HR_CONTEXT_LABELS[h.context]} · {h.localDate}
+                      </Text>
+                    </View>
+                    <Pressable onPress={() => void handleDeleteHr(h.id)} hitSlop={8}>
+                      <Trash2 size={14} color={palette.inkMuted} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* Section: Custom Reminders */}
+        {section === 'reminders' && (
         <View style={styles.sectionBlock}>
           <Text style={styles.sectionTag}>CUSTOM REMINDERS</Text>
 
@@ -588,6 +996,7 @@ export function UtilitiesScreen({ profile, onHydrationChanged }: UtilitiesScreen
             leftIcon={<Plus size={17} color={palette.accentInk} strokeWidth={2.8} />}
           />
         </View>
+        )}
       </ScrollView>
 
       {/* Reminder Schedule & Content Editor Modal */}
@@ -1333,6 +1742,58 @@ const makeStyles = (colors: ThemePalette) =>
       paddingVertical: 14,
       borderTopWidth: 1,
       borderTopColor: colors.borderSubtle,
+    },
+    subHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    subHeaderTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 18,
+      lineHeight: 24,
+      includeFontPadding: false,
+    },
+    hubList: {
+      gap: 10,
+    },
+    hubCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.4,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+    },
+    hubIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.md,
+      backgroundColor: withAlpha(colors.accent, 0.14),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    hubTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyBold,
+      fontSize: 15,
+      lineHeight: 20,
+      includeFontPadding: false,
+    },
+    hubSub: {
+      color: colors.inkMuted,
+      fontFamily: fonts.bodyRegular,
+      fontSize: 12,
+      lineHeight: 16,
+      includeFontPadding: false,
     },
     permStrip: {
       flexDirection: 'row',

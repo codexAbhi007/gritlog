@@ -263,17 +263,20 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     paddingVertical: 8,
   },
   chipsBar: {
-    maxHeight: 48,
+    flexGrow: 0,
     marginTop: 10,
+    marginBottom: 4,
   },
   chipsScroll: {
     paddingHorizontal: spacing.lg,
-    gap: 7,
+    gap: 8,
     alignItems: 'center',
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: radius.pill,
     backgroundColor: colors.bgSurface,
     borderWidth: 1.5,
@@ -282,7 +285,9 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
   chipText: {
     color: colors.inkSecondary,
     fontFamily: fonts.bodyBold,
-    fontSize: 11.5,
+    fontSize: 12,
+    lineHeight: 16,
+    includeFontPadding: false,
   },
   list: {
     paddingHorizontal: spacing.lg,

@@ -8,6 +8,7 @@ const KEYS = {
   theme: '@gritlog/v0/theme',
   workoutSettings: '@gritlog/v0/workout_settings',
   liveSession: '@gritlog/v0/live_session',
+  trackingSettings: '@gritlog/v0/tracking_settings',
 } as const;
 
 export async function loadProfile(): Promise<UserProfile | null> {
@@ -50,5 +51,6 @@ export async function clearAllLocalData(): Promise<void> {
     KEYS.theme,
     KEYS.workoutSettings,
     KEYS.liveSession,
+    KEYS.trackingSettings,
   ]);
 }

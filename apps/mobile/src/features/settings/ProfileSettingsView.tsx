@@ -804,7 +804,7 @@ export function ProfileSettingsView({
               <SettingsRow
                 icon={Info}
                 label="About gritlog"
-                subtitle="Offline SQLite v8"
+                subtitle="Offline SQLite v9"
                 value="v0.8.0"
                 onPress={() => openSection('about')}
                 last
