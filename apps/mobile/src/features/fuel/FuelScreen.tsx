@@ -312,8 +312,51 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
                 mode="date"
                 display="default"
                 maximumDate={new Date()}
+                themeVariant={palette.isDark ? 'dark' : 'light'}
+                positiveButton={{ label: 'OK', textColor: palette.accent }}
+                negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
                 onChange={handleDatePick}
               />
+            )}
+
+            {datePickerOpen && Platform.OS === 'ios' && (
+              <View
+                style={{
+                  backgroundColor: palette.bgSurface,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: palette.borderSubtle,
+                  overflow: 'hidden',
+                }}
+              >
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display="spinner"
+                  maximumDate={new Date()}
+                  themeVariant={palette.isDark ? 'dark' : 'light'}
+                  onChange={handleDatePick}
+                />
+                <Pressable
+                  onPress={() => setDatePickerOpen(false)}
+                  style={{
+                    paddingVertical: 10,
+                    alignItems: 'center',
+                    borderTopWidth: 1,
+                    borderTopColor: palette.borderSubtle,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: palette.accent,
+                      fontFamily: fonts.displayBold,
+                      fontSize: 14,
+                    }}
+                  >
+                    Done
+                  </Text>
+                </Pressable>
+              </View>
             )}
 
             {/* 2x2 Daily Nutrition Summary */}

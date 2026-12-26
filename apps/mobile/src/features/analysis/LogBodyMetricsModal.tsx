@@ -1,5 +1,8 @@
+import DateTimePicker, {
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
-import { ChevronDown, X } from 'lucide-react-native';
+import { Calendar, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -19,9 +22,7 @@ import { getLocalDateString } from '../../domain/exercise';
 import { cmToIn, inToCm, kgToLb, lbToKg, round1, type UserProfile } from '../../domain/profile';
 import {
   addBodyMetricsLog,
-  BODY_FAT_TYPE_LABELS,
   derivePhysiology,
-  type BodyFatType,
 } from '../../storage/analysisRepository';
 import { saveProfile } from '../../storage/localProfileStore';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
@@ -46,12 +47,13 @@ export function LogBodyMetricsModal({
   const wUnit = isImp ? 'lb' : 'kg';
   const hUnit = isImp ? 'in' : 'cm';
 
-  const [dateStr, setDateStr] = useState(getLocalDateString());
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [weightStr, setWeightStr] = useState('');
   const [heightStr, setHeightStr] = useState('');
+  const [bfMode, setBfMode] = useState<'average' | 'split'>('average');
   const [bfStr, setBfStr] = useState('');
-  const [bfType, setBfType] = useState<BodyFatType>('average');
-  const [bfMenuOpen, setBfMenuOpen] = useState(false);
+  const [visceralStr, setVisceralStr] = useState('');
   const [muscleStr, setMuscleStr] = useState('');
   const [waterStr, setWaterStr] = useState('');
   const [boneStr, setBoneStr] = useState('');
@@ -60,12 +62,13 @@ export function LogBodyMetricsModal({
 
   useEffect(() => {
     if (!visible) return;
-    setDateStr(getLocalDateString());
+    setSelectedDate(new Date());
+    setDatePickerOpen(false);
     setWeightStr(String(round1(isImp ? kgToLb(profile.weightKg) : profile.weightKg)));
     setHeightStr(String(isImp ? round1(cmToIn(profile.heightCm)) : Math.round(profile.heightCm)));
+    setBfMode('average');
     setBfStr('');
-    setBfType('average');
-    setBfMenuOpen(false);
+    setVisceralStr('');
     setMuscleStr('');
     setWaterStr('');
     setBoneStr('');
@@ -88,6 +91,7 @@ export function LogBodyMetricsModal({
     const wKg = toKg(weightStr) ?? profile.weightKg;
     const hCm = toCm(heightStr) ?? profile.heightCm;
     const bf = parseFloat(bfStr);
+    const visc = parseFloat(visceralStr);
     const mus = parseFloat(muscleStr);
     const wat = parseFloat(waterStr);
     const boneKg = toKg(boneStr);
@@ -95,15 +99,16 @@ export function LogBodyMetricsModal({
       {
         weightKg: wKg,
         heightCm: hCm,
-        bodyFatPct: bfType !== 'visceral' && !Number.isNaN(bf) && bf > 0 ? bf : null,
-        visceralFat: bfType === 'visceral' && !Number.isNaN(bf) && bf > 0 ? bf : null,
+        bodyFatPct: !Number.isNaN(bf) && bf > 0 ? bf : null,
+        visceralFat:
+          bfMode === 'split' && !Number.isNaN(visc) && visc > 0 ? visc : null,
         muscleRatePct: !Number.isNaN(mus) && mus > 0 ? mus : null,
         bodyWaterPct: !Number.isNaN(wat) && wat > 0 ? wat : null,
         boneMassKg: boneKg,
       },
       profile,
     );
-  }, [weightStr, heightStr, bfStr, bfType, muscleStr, waterStr, boneStr, profile, isImp]);
+  }, [weightStr, heightStr, bfMode, bfStr, visceralStr, muscleStr, waterStr, boneStr, profile, isImp]);
 
   const handleSave = async () => {
     const wKg = toKg(weightStr);
@@ -113,9 +118,7 @@ export function LogBodyMetricsModal({
       return;
     }
 
-    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())
-      ? dateStr.trim()
-      : getLocalDateString();
+    const validDate = getLocalDateString(selectedDate);
     const parseOpt = (s: string) => {
       const v = parseFloat(s);
       return s.trim() && !Number.isNaN(v) && v > 0 ? v : null;
@@ -124,13 +127,21 @@ export function LogBodyMetricsModal({
     setSaving(true);
     try {
       const bfNum = parseOpt(bfStr);
+      const viscNum = parseOpt(visceralStr);
+      const isSplit = bfMode === 'split';
       await addBodyMetricsLog({
         localDate: validDate,
         weightKg: wKg,
         heightCm: hCm,
-        bodyFatPct: bfType === 'visceral' ? null : bfNum,
-        bodyFatType: bfType,
-        visceralFat: bfType === 'visceral' ? bfNum : null,
+        bodyFatPct: bfNum,
+        bodyFatType: isSplit
+          ? bfNum !== null
+            ? 'subcutaneous'
+            : viscNum !== null
+              ? 'visceral'
+              : 'subcutaneous'
+          : 'average',
+        visceralFat: isSplit ? viscNum : null,
         muscleRatePct: parseOpt(muscleStr),
         bodyWaterPct: parseOpt(waterStr),
         boneMassKg: boneStr.trim() ? toKg(boneStr) : null,
@@ -172,7 +183,23 @@ export function LogBodyMetricsModal({
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.row3}>
-              <Field label="DATE" value={dateStr} onChange={setDateStr} maxLength={10} />
+              <View style={styles.fieldWrap}>
+                <Text style={styles.fieldLabel}>DATE</Text>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setDatePickerOpen(true);
+                  }}
+                  style={styles.dateBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pick date"
+                >
+                  <Calendar size={13} color={palette.accent} strokeWidth={2.2} />
+                  <Text style={styles.dateBtnText} numberOfLines={1}>
+                    {getLocalDateString(selectedDate)}
+                  </Text>
+                </Pressable>
+              </View>
               <Field
                 label={`WEIGHT (${wUnit})`}
                 value={weightStr}
@@ -187,76 +214,107 @@ export function LogBodyMetricsModal({
               />
             </View>
 
+            {datePickerOpen && Platform.OS === 'android' && (
+              <DateTimePicker
+                value={selectedDate}
+                mode="date"
+                display="default"
+                maximumDate={new Date()}
+                themeVariant={palette.isDark ? 'dark' : 'light'}
+                positiveButton={{ label: 'OK', textColor: palette.accent }}
+                negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
+                onChange={(event: DateTimePickerEvent, d?: Date) => {
+                  setDatePickerOpen(false);
+                  if (event.type === 'set' && d) setSelectedDate(d);
+                }}
+              />
+            )}
+
+            {datePickerOpen && Platform.OS === 'ios' && (
+              <View style={styles.iosPickerWrap}>
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display="spinner"
+                  maximumDate={new Date()}
+                  themeVariant={palette.isDark ? 'dark' : 'light'}
+                  onChange={(_e: DateTimePickerEvent, d?: Date) => {
+                    if (d) setSelectedDate(d);
+                  }}
+                />
+                <Pressable
+                  onPress={() => setDatePickerOpen(false)}
+                  style={styles.iosDoneBtn}
+                >
+                  <Text style={styles.iosDoneText}>Done</Text>
+                </Pressable>
+              </View>
+            )}
+
             <View style={styles.sectionBox}>
               <View style={styles.sectionHead}>
                 <Text style={styles.sectionTag}>OPTIONAL SMART SCALE</Text>
                 <Text style={styles.autoNote}>Auto-estimated if blank</Text>
               </View>
-              <View style={styles.row2}>
-                <View style={styles.fieldWrap}>
-                  <Text style={styles.fieldLabel}>FAT TYPE</Text>
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setBfMenuOpen((o) => !o);
-                    }}
-                    style={styles.dropdownBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Select body fat type"
-                  >
-                    <Text style={styles.dropdownText} numberOfLines={1}>
-                      {BODY_FAT_TYPE_LABELS[bfType]}
-                    </Text>
-                    <ChevronDown size={15} color={palette.inkSecondary} strokeWidth={2.2} />
-                  </Pressable>
-                </View>
+              {/* Constant-height segmented switch: Average OR Subcutaneous + Visceral */}
+              <View style={styles.segRow}>
+                {(
+                  [
+                    { key: 'average', label: 'Average' },
+                    { key: 'split', label: 'Subcutaneous + Visceral' },
+                  ] as const
+                ).map((opt) => {
+                  const active = bfMode === opt.key;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setBfMode(opt.key);
+                      }}
+                      style={[
+                        styles.segBtn,
+                        active && { backgroundColor: palette.accent },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segText,
+                          active && { color: palette.accentInk },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {bfMode === 'average' ? (
                 <Field
-                  label={bfType === 'visceral' ? 'VISCERAL LEVEL' : 'BODY FAT (%)'}
+                  label="BODY FAT (%)"
                   value={bfStr}
                   onChange={(v) => setBfStr(v.replace(/[^0-9.]/g, ''))}
-                  placeholder={
-                    bfType === 'visceral'
-                      ? `Est ${preview.visceralFat}`
-                      : `Est ${preview.bodyFatPct}%`
-                  }
+                  placeholder={`Est ${preview.bodyFatPct}%`}
                   keyboardType="decimal-pad"
                 />
-              </View>
-              {bfMenuOpen && (
-                <View style={styles.dropdownMenu}>
-                  {(['average', 'subcutaneous', 'visceral'] as BodyFatType[]).map((opt) => {
-                    const active = bfType === opt;
-                    return (
-                      <Pressable
-                        key={opt}
-                        onPress={() => {
-                          void Haptics.selectionAsync();
-                          setBfType(opt);
-                          setBfMenuOpen(false);
-                        }}
-                        style={[
-                          styles.dropdownOption,
-                          active && { backgroundColor: palette.accentSoft },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.dropdownOptText,
-                            active && { color: palette.accent },
-                          ]}
-                        >
-                          {BODY_FAT_TYPE_LABELS[opt]}
-                        </Text>
-                        <Text style={styles.dropdownOptHint}>
-                          {opt === 'average'
-                            ? 'Overall %'
-                            : opt === 'subcutaneous'
-                              ? 'Under-skin %'
-                              : 'Scale level'}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+              ) : (
+                <View style={styles.row2}>
+                  <Field
+                    label="SUBCUTANEOUS (%)"
+                    value={bfStr}
+                    onChange={(v) => setBfStr(v.replace(/[^0-9.]/g, ''))}
+                    placeholder={`Est ${preview.bodyFatPct}%`}
+                    keyboardType="decimal-pad"
+                  />
+                  <Field
+                    label="VISCERAL LEVEL"
+                    value={visceralStr}
+                    onChange={(v) => setVisceralStr(v.replace(/[^0-9.]/g, ''))}
+                    placeholder={`Est ${preview.visceralFat}`}
+                    keyboardType="decimal-pad"
+                  />
                 </View>
               )}
               <View style={styles.row3}>
@@ -463,48 +521,28 @@ const makeStyles = (colors: ThemePalette) =>
       fontSize: 10,
       letterSpacing: 0.7,
     },
-    dropdownBtn: {
-      minHeight: 42,
+    segRow: {
+      flexDirection: 'row',
       backgroundColor: colors.bgElevated,
       borderWidth: 1,
       borderColor: colors.borderSubtle,
       borderRadius: radius.sm,
-      paddingHorizontal: 10,
-      flexDirection: 'row',
+      padding: 3,
+      gap: 3,
+    },
+    segBtn: {
+      flex: 1,
+      minHeight: 34,
+      borderRadius: 6,
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 6,
+      justifyContent: 'center',
+      paddingHorizontal: 8,
     },
-    dropdownText: {
-      color: colors.inkPrimary,
+    segText: {
+      color: colors.inkSecondary,
       fontFamily: fonts.bodyMedium,
-      fontSize: 13.5,
-    },
-    dropdownMenu: {
-      backgroundColor: colors.bgElevated,
-      borderWidth: 1,
-      borderColor: colors.borderStrong,
-      borderRadius: radius.sm,
-      overflow: 'hidden',
-    },
-    dropdownOption: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderSubtle,
-    },
-    dropdownOptText: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodyMedium,
-      fontSize: 13,
-    },
-    dropdownOptHint: {
-      color: colors.inkMuted,
-      fontFamily: fonts.monoMedium,
-      fontSize: 10.5,
+      fontSize: 11.5,
+      includeFontPadding: false,
     },
     autoNote: {
       color: colors.inkMuted,
@@ -557,6 +595,41 @@ const makeStyles = (colors: ThemePalette) =>
     cancelText: {
       color: colors.inkSecondary,
       fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+    },
+    dateBtn: {
+      minHeight: 42,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    dateBtnText: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 11.5,
+      fontVariant: ['tabular-nums'],
+    },
+    iosPickerWrap: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      overflow: 'hidden',
+    },
+    iosDoneBtn: {
+      paddingVertical: 10,
+      alignItems: 'center',
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+    },
+    iosDoneText: {
+      color: colors.accent,
+      fontFamily: fonts.displayBold,
       fontSize: 14,
     },
   });

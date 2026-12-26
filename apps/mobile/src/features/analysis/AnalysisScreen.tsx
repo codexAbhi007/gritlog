@@ -386,13 +386,17 @@ export function AnalysisScreen({
                       <Text style={styles.logDate}>{e.localDate}</Text>
                       <Text style={styles.logMain}>
                         {dispW(e.weightKg)} {wUnit}
-                        {e.bodyFatType === 'visceral' && e.visceralFat !== null
-                          ? ` · Visceral ${e.visceralFat}`
-                          : e.bodyFatPct !== null
-                            ? ` · ${e.bodyFatPct}% BF${
-                                e.bodyFatType === 'subcutaneous' ? ' (Subcut.)' : ''
-                              }`
-                            : ''}
+                        {e.bodyFatType === 'average'
+                          ? e.bodyFatPct !== null
+                            ? ` · ${e.bodyFatPct}% BF`
+                            : ''
+                          : [
+                              e.bodyFatPct !== null ? `${e.bodyFatPct}% Sub` : null,
+                              e.visceralFat !== null ? `Visc ${e.visceralFat}` : null,
+                            ]
+                              .filter(Boolean)
+                              .map((s) => ` · ${s}`)
+                              .join('')}
                       </Text>
                       {e.notes ? <Text style={styles.logNote}>{e.notes}</Text> : null}
                     </View>

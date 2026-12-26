@@ -569,6 +569,9 @@ export function ActiveWorkoutModal({
                   mode={activePicker === 'date' ? 'date' : 'time'}
                   display="default"
                   maximumDate={activePicker === 'date' ? new Date() : undefined}
+                  themeVariant={palette.isDark ? 'dark' : 'light'}
+                  positiveButton={{ label: 'OK', textColor: palette.accent }}
+                  negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
                   onChange={handlePickerChange}
                 />
               )}

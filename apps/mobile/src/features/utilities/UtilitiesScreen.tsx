@@ -1,3 +1,6 @@
+import DateTimePicker, {
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import {
   ArrowLeft,
@@ -9,7 +12,6 @@ import {
   ExternalLink,
   Footprints,
   HeartPulse,
-  Minus,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -159,7 +161,39 @@ export function UtilitiesScreen({
   const [draftEndHour, setDraftEndHour] = useState(22);
   const [draftEndMin, setDraftEndMin] = useState(0);
   const [draftDays, setDraftDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
+  const [timePickerTarget, setTimePickerTarget] = useState<'start' | 'end' | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const timeDateFromHM = (hour: number, minute: number) => {
+    const d = new Date();
+    d.setHours(hour, minute, 0, 0);
+    return d;
+  };
+
+  const handleReminderTimePicked = (event: DateTimePickerEvent, picked?: Date) => {
+    if (Platform.OS === 'android') {
+      const target = timePickerTarget;
+      setTimePickerTarget(null);
+      if (event.type !== 'set' || !picked || !target) return;
+      if (target === 'start') {
+        setDraftStartHour(picked.getHours());
+        setDraftStartMin(picked.getMinutes());
+      } else {
+        setDraftEndHour(picked.getHours());
+        setDraftEndMin(picked.getMinutes());
+      }
+      return;
+    }
+    if (picked && timePickerTarget) {
+      if (timePickerTarget === 'start') {
+        setDraftStartHour(picked.getHours());
+        setDraftStartMin(picked.getMinutes());
+      } else {
+        setDraftEndHour(picked.getHours());
+        setDraftEndMin(picked.getMinutes());
+      }
+    }
+  };
 
   const refresh = useCallback(async () => {
     const [list, hyd, perm, tr, st, hrs, hcs, hca] = await Promise.all([
@@ -1423,15 +1457,23 @@ export function UtilitiesScreen({
                   </View>
 
                   <View style={styles.row2}>
-                    <HourStepper
-                      label="START HOUR"
+                    <TimePickerButton
+                      label="START TIME"
                       hour={draftStartHour}
-                      onChange={(h) => setDraftStartHour(h)}
+                      minute={draftStartMin}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setTimePickerTarget('start');
+                      }}
                     />
-                    <HourStepper
-                      label="END HOUR"
+                    <TimePickerButton
+                      label="END TIME"
                       hour={draftEndHour}
-                      onChange={(h) => setDraftEndHour(h)}
+                      minute={draftEndMin}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setTimePickerTarget('end');
+                      }}
                     />
                   </View>
                   <Text style={styles.previewNote}>
@@ -1449,18 +1491,15 @@ export function UtilitiesScreen({
                 </>
               ) : (
                 <>
-                  <View style={styles.row2}>
-                    <HourStepper
-                      label="HOUR (24H)"
-                      hour={draftStartHour}
-                      onChange={(h) => setDraftStartHour(h)}
-                    />
-                    <MinuteStepper
-                      label="MINUTE"
-                      minute={draftStartMin}
-                      onChange={(m) => setDraftStartMin(m)}
-                    />
-                  </View>
+                  <TimePickerButton
+                    label="REMINDER TIME"
+                    hour={draftStartHour}
+                    minute={draftStartMin}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setTimePickerTarget('start');
+                    }}
+                  />
 
                   <Text style={styles.fieldLabel}>REPEAT DAYS</Text>
                   <View style={styles.daysRow}>
@@ -1480,6 +1519,42 @@ export function UtilitiesScreen({
                     })}
                   </View>
                 </>
+              )}
+              {timePickerTarget && Platform.OS === 'android' && (
+                <DateTimePicker
+                  value={
+                    timePickerTarget === 'start'
+                      ? timeDateFromHM(draftStartHour, draftStartMin)
+                      : timeDateFromHM(draftEndHour, draftEndMin)
+                  }
+                  mode="time"
+                  display="default"
+                  themeVariant={palette.isDark ? 'dark' : 'light'}
+                  positiveButton={{ label: 'OK', textColor: palette.accent }}
+                  negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
+                  onChange={handleReminderTimePicked}
+                />
+              )}
+              {timePickerTarget && Platform.OS === 'ios' && (
+                <View style={styles.iosPickerWrap}>
+                  <DateTimePicker
+                    value={
+                      timePickerTarget === 'start'
+                        ? timeDateFromHM(draftStartHour, draftStartMin)
+                        : timeDateFromHM(draftEndHour, draftEndMin)
+                    }
+                    mode="time"
+                    display="spinner"
+                    themeVariant={palette.isDark ? 'dark' : 'light'}
+                    onChange={handleReminderTimePicked}
+                  />
+                  <Pressable
+                    onPress={() => setTimePickerTarget(null)}
+                    style={styles.iosDoneBtn}
+                  >
+                    <Text style={styles.iosDoneText}>Done</Text>
+                  </Pressable>
+                </View>
               )}
             </ScrollView>
 
@@ -1511,80 +1586,26 @@ export function UtilitiesScreen({
   );
 }
 
-function HourStepper({
+function TimePickerButton({
   label,
   hour,
-  onChange,
+  minute,
+  onPress,
 }: {
   label: string;
   hour: number;
-  onChange: (h: number) => void;
-}) {
-  const { palette } = useTheme();
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.stepperBox}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <View style={styles.stepperRow}>
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            onChange((hour + 23) % 24);
-          }}
-          style={styles.stepBtn}
-        >
-          <Minus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
-        </Pressable>
-        <Text style={styles.stepVal}>{formatClockTime(hour, 0)}</Text>
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            onChange((hour + 1) % 24);
-          }}
-          style={styles.stepBtn}
-        >
-          <Plus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
-function MinuteStepper({
-  label,
-  minute,
-  onChange,
-}: {
-  label: string;
   minute: number;
-  onChange: (m: number) => void;
+  onPress: () => void;
 }) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.stepperBox}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <View style={styles.stepperRow}>
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            onChange((minute + 55) % 60);
-          }}
-          style={styles.stepBtn}
-        >
-          <Minus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
-        </Pressable>
-        <Text style={styles.stepVal}>:{String(minute).padStart(2, '0')}</Text>
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            onChange((minute + 5) % 60);
-          }}
-          style={styles.stepBtn}
-        >
-          <Plus size={15} color={palette.inkPrimary} strokeWidth={2.5} />
-        </Pressable>
-      </View>
+      <Pressable onPress={onPress} style={styles.timePickerBtn} accessibilityRole="button">
+        <Clock size={14} color={palette.accent} strokeWidth={2.2} />
+        <Text style={styles.stepVal}>{formatClockTime(hour, minute)}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -1989,6 +2010,36 @@ const makeStyles = (colors: ThemePalette) =>
       borderColor: colors.borderSubtle,
       borderRadius: radius.sm,
       padding: 5,
+    },
+    timePickerBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      minHeight: 44,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.sm,
+      paddingHorizontal: 12,
+    },
+    iosPickerWrap: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      overflow: 'hidden',
+    },
+    iosDoneBtn: {
+      paddingVertical: 10,
+      alignItems: 'center',
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+    },
+    iosDoneText: {
+      color: colors.accent,
+      fontFamily: fonts.displayBold,
+      fontSize: 14,
     },
     stepBtn: {
       width: 34,

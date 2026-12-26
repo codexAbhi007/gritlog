@@ -183,6 +183,9 @@ export function LogMealModal({
                 value={timeDate}
                 mode="time"
                 display="default"
+                themeVariant={palette.isDark ? 'dark' : 'light'}
+                positiveButton={{ label: 'OK', textColor: palette.accent }}
+                negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
                 onChange={handleTimeChange}
               />
             )}

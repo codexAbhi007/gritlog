@@ -34,11 +34,7 @@ import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
 import { getLocalDateString } from '../../domain/exercise';
 import { kgToLb, lbToKg, type UserProfile } from '../../domain/profile';
-import {
-  addBodyMetricsLog,
-  BODY_FAT_TYPE_LABELS,
-  type BodyFatType,
-} from '../../storage/analysisRepository';
+import { addBodyMetricsLog } from '../../storage/analysisRepository';
 import { saveProfile } from '../../storage/localProfileStore';
 import { addHydrationLog } from '../../storage/reminderRepository';
 import {
@@ -89,8 +85,9 @@ export function QuickLogSheet({
   // Body metrics (synced with Analysis tab)
   const isImp = profile.unitSystem === 'imperial';
   const [weightStr, setWeightStr] = useState('');
+  const [bodyFatMode, setBodyFatMode] = useState<'average' | 'split'>('average');
   const [bodyFatStr, setBodyFatStr] = useState('');
-  const [bodyFatType, setBodyFatType] = useState<BodyFatType>('average');
+  const [visceralStr, setVisceralStr] = useState('');
   const [waistStr, setWaistStr] = useState('');
 
   // Steps
@@ -214,14 +211,24 @@ export function QuickLogSheet({
 
     setSaving(true);
     try {
-      const bfVal = bf !== null && Number.isFinite(bf) ? bf : null;
+      const bfVal = bodyFatStr.trim() ? parseFloat(bodyFatStr) : null;
+      const cleanBf = bfVal !== null && Number.isFinite(bfVal) && bfVal > 0 ? bfVal : null;
+      const viscVal = visceralStr.trim() ? parseFloat(visceralStr) : null;
+      const cleanVisc = viscVal !== null && Number.isFinite(viscVal) && viscVal > 0 ? viscVal : null;
+      const isSplit = bodyFatMode === 'split';
       await addBodyMetricsLog({
         localDate: getLocalDateString(),
         weightKg,
         heightCm: profile.heightCm,
-        bodyFatPct: bodyFatType === 'visceral' ? null : bfVal,
-        bodyFatType,
-        visceralFat: bodyFatType === 'visceral' ? bfVal : null,
+        bodyFatPct: cleanBf,
+        bodyFatType: isSplit
+          ? cleanBf !== null
+            ? 'subcutaneous'
+            : cleanVisc !== null
+              ? 'visceral'
+              : 'subcutaneous'
+          : 'average',
+        visceralFat: isSplit ? cleanVisc : null,
         waistCm,
       });
       const updatedProfile: UserProfile = {
@@ -382,16 +389,21 @@ export function QuickLogSheet({
                   keyboardType="decimal-pad"
                   style={styles.input}
                 />
-                <Text style={styles.label}>BODY FAT TYPE</Text>
+                <Text style={styles.label}>BODY FAT MODE</Text>
                 <View style={styles.presetRow}>
-                  {(['average', 'subcutaneous', 'visceral'] as BodyFatType[]).map((opt) => {
-                    const active = bodyFatType === opt;
+                  {(
+                    [
+                      { key: 'average', label: 'Average' },
+                      { key: 'split', label: 'Sub + Visc' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = bodyFatMode === opt.key;
                     return (
                       <Pressable
-                        key={opt}
+                        key={opt.key}
                         onPress={() => {
                           void Haptics.selectionAsync();
-                          setBodyFatType(opt);
+                          setBodyFatMode(opt.key);
                         }}
                         style={[
                           styles.presetBtn,
@@ -404,27 +416,63 @@ export function QuickLogSheet({
                             active && { color: palette.accentInk },
                           ]}
                         >
-                          {BODY_FAT_TYPE_LABELS[opt]}
+                          {opt.label}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
-                <View style={styles.row2}>
-                  <View style={{ flex: 1, gap: 6 }}>
-                    <Text style={styles.label}>
-                      {bodyFatType === 'visceral' ? 'VISCERAL LVL (OPT)' : 'BODY FAT % (OPT)'}
-                    </Text>
-                    <TextInput
-                      value={bodyFatStr}
-                      onChangeText={(v) => setBodyFatStr(v.replace(/[^0-9.]/g, ''))}
-                      keyboardType="decimal-pad"
-                      placeholder={bodyFatType === 'visceral' ? 'e.g. 6' : 'e.g. 16.5'}
-                      placeholderTextColor={palette.inkMuted}
-                      style={styles.input}
-                    />
+                {bodyFatMode === 'average' ? (
+                  <View style={styles.row2}>
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Text style={styles.label}>BODY FAT % (OPT)</Text>
+                      <TextInput
+                        value={bodyFatStr}
+                        onChangeText={(v) => setBodyFatStr(v.replace(/[^0-9.]/g, ''))}
+                        keyboardType="decimal-pad"
+                        placeholder="e.g. 16.5"
+                        placeholderTextColor={palette.inkMuted}
+                        style={styles.input}
+                      />
+                    </View>
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Text style={styles.label}>WAIST ({isImp ? 'IN' : 'CM'}) (OPT)</Text>
+                      <TextInput
+                        value={waistStr}
+                        onChangeText={(v) => setWaistStr(v.replace(/[^0-9.]/g, ''))}
+                        keyboardType="decimal-pad"
+                        placeholder={isImp ? '32' : '81'}
+                        placeholderTextColor={palette.inkMuted}
+                        style={styles.input}
+                      />
+                    </View>
                   </View>
-                  <View style={{ flex: 1, gap: 6 }}>
+                ) : (
+                  <>
+                    <View style={styles.row2}>
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <Text style={styles.label}>SUBCUT. % (OPT)</Text>
+                        <TextInput
+                          value={bodyFatStr}
+                          onChangeText={(v) => setBodyFatStr(v.replace(/[^0-9.]/g, ''))}
+                          keyboardType="decimal-pad"
+                          placeholder="e.g. 14.5"
+                          placeholderTextColor={palette.inkMuted}
+                          style={styles.input}
+                        />
+                      </View>
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <Text style={styles.label}>VISCERAL LVL (OPT)</Text>
+                        <TextInput
+                          value={visceralStr}
+                          onChangeText={(v) => setVisceralStr(v.replace(/[^0-9.]/g, ''))}
+                          keyboardType="decimal-pad"
+                          placeholder="e.g. 6"
+                          placeholderTextColor={palette.inkMuted}
+                          style={styles.input}
+                        />
+                      </View>
+                    </View>
                     <Text style={styles.label}>WAIST ({isImp ? 'IN' : 'CM'}) (OPT)</Text>
                     <TextInput
                       value={waistStr}
@@ -434,8 +482,8 @@ export function QuickLogSheet({
                       placeholderTextColor={palette.inkMuted}
                       style={styles.input}
                     />
-                  </View>
-                </View>
+                  </>
+                )}
                 <Button3D
                   label="Save Metrics"
                   loading={saving}

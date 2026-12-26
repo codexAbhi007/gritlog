@@ -81,19 +81,18 @@ export async function exportBrandedAnalysisReport(params: {
         <td>${esc(e.localDate)}</td>
         <td>${esc(fmtW(e.weightKg))}</td>
         <td>${
-          e.bodyFatType === 'visceral' && e.visceralFat !== null
-            ? `Lvl ${esc(e.visceralFat)}`
-            : e.bodyFatPct !== null
+          e.bodyFatType === 'average'
+            ? e.bodyFatPct !== null
               ? `${esc(e.bodyFatPct)}%`
               : 'Est.'
+            : [
+                e.bodyFatPct !== null ? `${esc(e.bodyFatPct)}% Sub` : null,
+                e.visceralFat !== null ? `Visc ${esc(e.visceralFat)}` : null,
+              ]
+                .filter(Boolean)
+                .join(' / ') || 'Est.'
         }</td>
-        <td>${esc(
-          e.bodyFatType === 'subcutaneous'
-            ? 'Subcutaneous'
-            : e.bodyFatType === 'visceral'
-              ? 'Visceral'
-              : 'Average',
-        )}</td>
+        <td>${esc(e.bodyFatType === 'average' ? 'Average' : 'Sub + Visc')}</td>
         <td>${esc(e.notes ?? '')}</td>
       </tr>`,
     )
