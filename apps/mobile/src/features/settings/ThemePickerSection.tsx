@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Moon, Sun, SunMoon } from 'lucide-react-native';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   ACCENT_SWATCHES,
@@ -8,9 +8,6 @@ import {
   type AppearanceMode,
 } from '../../theme/ThemeContext';
 import { fonts, radius } from '../../theme/tokens';
-
-const ROW_1 = ACCENT_SWATCHES.slice(0, 10);
-const ROW_2 = ACCENT_SWATCHES.slice(10, 20);
 
 const APPEARANCE_OPTIONS: { id: AppearanceMode; label: string; icon: typeof Moon }[] = [
   { id: 'system', label: 'System', icon: SunMoon },
@@ -41,60 +38,30 @@ export function ThemePickerSection() {
 
       <View style={styles.section}>
         <Text style={[styles.subLabel, { color: palette.inkSecondary }]}>Color</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.swatchesScroll}
-        >
-          <View style={styles.twoRows}>
-            <View style={styles.swatchRow}>
-              {ROW_1.map((sw) => {
-                const selected = sw.id === accentId;
-                return (
-                  <Pressable
-                    key={sw.id}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setAccentId(sw.id);
-                    }}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={sw.name}
-                    style={[
-                      styles.swatchOuter,
-                      selected && { borderColor: palette.inkPrimary },
-                    ]}
-                  >
-                    <View style={[styles.swatchCircle, { backgroundColor: sw.accent }]} />
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={styles.swatchRow}>
-              {ROW_2.map((sw) => {
-                const selected = sw.id === accentId;
-                return (
-                  <Pressable
-                    key={sw.id}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setAccentId(sw.id);
-                    }}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={sw.name}
-                    style={[
-                      styles.swatchOuter,
-                      selected && { borderColor: palette.inkPrimary },
-                    ]}
-                  >
-                    <View style={[styles.swatchCircle, { backgroundColor: sw.accent }]} />
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </ScrollView>
+        <View style={styles.swatchGrid}>
+          {ACCENT_SWATCHES.map((sw) => {
+            const selected = sw.id === accentId;
+            return (
+              <View key={sw.id} style={styles.swatchCell}>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setAccentId(sw.id);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={sw.name}
+                  style={[
+                    styles.swatchOuter,
+                    selected && { borderColor: palette.inkPrimary },
+                  ]}
+                >
+                  <View style={[styles.swatchCircle, { backgroundColor: sw.accent }]} />
+                </Pressable>
+              </View>
+            );
+          })}
+        </View>
       </View>
 
       <View style={styles.section}>
@@ -166,29 +133,30 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     paddingHorizontal: 16,
   },
-  swatchesScroll: {
-    paddingHorizontal: 16,
-  },
-  twoRows: {
-    gap: 10,
-  },
-  swatchRow: {
+  swatchGrid: {
     flexDirection: 'row',
-    gap: 10,
+    flexWrap: 'wrap',
+    paddingHorizontal: 10,
+    rowGap: 12,
+  },
+  swatchCell: {
+    width: '20%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   swatchOuter: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 2,
     borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   swatchCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
   },
   appearanceRow: {
     flexDirection: 'row',
