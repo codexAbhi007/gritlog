@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import {
   ChevronRight,
+  HelpCircle,
   Layers,
   Plus,
   Search,
@@ -40,6 +41,7 @@ import {
 import { listRoutines } from '../../storage/routineRepository';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
+import { ProgramHelpView } from '../settings/HelpGuidesViews';
 import { ProgramBuilderModal } from './ProgramBuilderModal';
 
 interface ProgramsScreenProps {
@@ -58,6 +60,7 @@ export function ProgramsScreen({
 
   const [programs, setPrograms] = useState<Program[]>([]);
   const [query, setQuery] = useState('');
+  const [guideOpen, setGuideOpen] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [builderMode, setBuilderMode] = useState<'engine' | 'custom'>('engine');
@@ -144,16 +147,28 @@ export function ProgramsScreen({
       {/* Header matching Routines */}
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Programs</Text>
-        <Pressable
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setNewMenuOpen(true);
-          }}
-          style={styles.addIconBtn}
-          accessibilityLabel="Add program"
-        >
-          <Plus size={19} color={palette.accentInk} strokeWidth={2.6} />
-        </Pressable>
+        <View style={styles.headerRight}>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setGuideOpen(true);
+            }}
+            style={styles.infoBtn}
+            accessibilityLabel="Program help guide"
+          >
+            <HelpCircle size={19} color={palette.accent} strokeWidth={2.3} />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setNewMenuOpen(true);
+            }}
+            style={styles.addIconBtn}
+            accessibilityLabel="Add program"
+          >
+            <Plus size={19} color={palette.accentInk} strokeWidth={2.6} />
+          </Pressable>
+        </View>
       </View>
 
       {/* Search bar matching Workouts */}
@@ -397,6 +412,35 @@ export function ProgramsScreen({
         </Pressable>
       </Modal>
 
+      {/* Program Help Modal (reuses Settings ProgramHelpView) */}
+      <Modal
+        visible={guideOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setGuideOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.detailSheet}>
+            <View style={styles.detailHeader}>
+              <Text style={styles.detailTitle}>Program Help</Text>
+              <Pressable
+                onPress={() => setGuideOpen(false)}
+                style={styles.detailCloseBtn}
+                accessibilityLabel="Close program help"
+              >
+                <X size={18} color={palette.inkSecondary} strokeWidth={2.4} />
+              </Pressable>
+            </View>
+            <ScrollView
+              contentContainerStyle={styles.detailScroll}
+              showsVerticalScrollIndicator={false}
+            >
+              <ProgramHelpView />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       <ProgramBuilderModal
         visible={builderOpen}
         initialMode={builderMode}
@@ -503,6 +547,21 @@ const makeStyles = (colors: ThemePalette) =>
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
       paddingBottom: 10,
+    },
+    headerRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 9,
+    },
+    infoBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: radius.md,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     pageTitle: {
       color: colors.inkPrimary,

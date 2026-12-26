@@ -6,11 +6,12 @@ import {
   HelpCircle,
   Layers,
   Plus,
+  Search,
   Timer,
   Trash2,
   X,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -18,6 +19,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -83,6 +85,7 @@ export function RoutinesScreen({
   const [editing, setEditing] = useState<Routine | null>(null);
 
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [tplPickerOpen, setTplPickerOpen] = useState(false);
   const [tplSelected, setTplSelected] = useState<Record<string, boolean>>({});
   const [loadingTpls, setLoadingTpls] = useState(false);
@@ -112,6 +115,17 @@ export function RoutinesScreen({
     // Hide auto-generated engine phase routines; keep only base & custom routines
     return !link || link.programSource === 'custom';
   });
+
+  const filteredRoutines = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return visibleRoutines;
+    return visibleRoutines.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        (r.description ?? '').toLowerCase().includes(q) ||
+        r.days.some((d) => d.title.toLowerCase().includes(q)),
+    );
+  }, [visibleRoutines, query]);
 
   const existingNames = new Set(visibleRoutines.map((r) => r.name.toLowerCase()));
 
@@ -269,17 +283,44 @@ export function RoutinesScreen({
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {visibleRoutines.length === 0 ? (
+      {/* Search bar matching Workouts & Programs */}
+      <View style={styles.searchWrap}>
+        <View style={styles.searchBar}>
+          <Search size={16} color={colors.inkMuted} strokeWidth={2.2} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search routines..."
+            placeholderTextColor={colors.inkMuted}
+            style={styles.searchInput}
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery('')} hitSlop={8}>
+              <X size={15} color={colors.inkMuted} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {filteredRoutines.length === 0 ? (
           <View style={styles.emptyCard}>
             <Calendar size={28} color={colors.accentVolt} strokeWidth={2.2} />
-            <Text style={styles.emptyTitle}>No routines yet</Text>
+            <Text style={styles.emptyTitle}>
+              {visibleRoutines.length === 0 ? 'No routines yet' : 'No matching routines'}
+            </Text>
             <Text style={styles.emptySub}>
-              Tap + to load starter splits or build your own.
+              {visibleRoutines.length === 0
+                ? 'Tap + to load starter splits or build your own.'
+                : 'Try a different search term.'}
             </Text>
           </View>
         ) : (
-          visibleRoutines.map((routine, idx) => {
+          filteredRoutines.map((routine, idx) => {
             const progLink = programLinks[routine.id];
             return (
               <Animated.View
@@ -693,6 +734,28 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     borderBottomColor: colors.accentVoltLip,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  searchWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 10,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.md,
+    paddingHorizontal: 13,
+    minHeight: 44,
+  },
+  searchInput: {
+    flex: 1,
+    color: colors.inkPrimary,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 14,
+    paddingVertical: 0,
   },
   scroll: {
     paddingHorizontal: spacing.lg,
