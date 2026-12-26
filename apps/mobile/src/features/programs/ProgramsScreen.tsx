@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import {
-  Calendar,
   ChevronRight,
   Layers,
   Plus,
@@ -196,73 +195,127 @@ export function ProgramsScreen({
                   entering={FadeInDown.delay(idx * 40).duration(240)}
                   style={[styles.progCard, prog.isActive && styles.progCardActive]}
                 >
+                  {/* Row 1: Title + Top-Right Controls (Trash + Active Switch) */}
                   <View style={styles.progHead}>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <View style={styles.titleRow}>
-                        <Text style={styles.progTitle} numberOfLines={1}>
-                          {prog.name}
-                        </Text>
-                        {prog.isActive && (
-                          <View style={styles.activeBadge}>
-                            <Text style={styles.activeBadgeText}>ACTIVE</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={styles.progMeta}>
-                        {GOAL_LABELS[prog.goal]} · {EXPERIENCE_LABELS[prog.experienceLevel].split(' ')[0]} ·{' '}
-                        {prog.daysPerWeek}d/wk · {totalWeeks} wks
+                    <View style={styles.titleRow}>
+                      <Text style={styles.progTitle} numberOfLines={1}>
+                        {prog.name}
                       </Text>
-                      {pos && pos.currentPhase && (
-                        <Text style={styles.activePhaseNote}>
-                          Week {pos.currentWeek}/{pos.totalWeeks} · Phase {pos.phaseIndex + 1}: {pos.currentPhase.phaseName}
-                        </Text>
+                      {prog.isActive && (
+                        <View style={styles.activeBadge}>
+                          <Text style={styles.activeBadgeText}>ACTIVE</Text>
+                        </View>
                       )}
                     </View>
-                    <Switch
-                      value={prog.isActive}
-                      onValueChange={(v) => void handleToggleActive(prog, v)}
-                      trackColor={{
-                        false: palette.bgElevated,
-                        true: withAlpha(palette.accent, 0.45),
-                      }}
-                      thumbColor={prog.isActive ? palette.accent : palette.inkMuted}
-                    />
-                  </View>
 
-                  <View style={styles.phaseChips}>
-                    {prog.phases.map((ph, pIdx) => (
+                    <View style={styles.headActions}>
                       <Pressable
-                        key={ph.id || `${prog.id}-${pIdx}`}
-                        onPress={() => {
-                          void Haptics.selectionAsync();
-                          setViewingPhase({
-                            programName: prog.name,
-                            phase: ph,
-                            phaseNumber: pIdx + 1,
-                          });
-                        }}
-                        style={styles.phaseChip}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${ph.phaseName} routine details`}
+                        onPress={() => handleDelete(prog)}
+                        hitSlop={8}
+                        style={styles.iconDelBtn}
+                        accessibilityLabel="Delete program"
                       >
-                        <Calendar size={10} color={palette.inkMuted} />
-                        <Text style={styles.phaseChipText} numberOfLines={1}>
-                          {ph.phaseName} ({ph.durationWeeks}w) · {ph.repRangeHint} · {ph.targetRir}
-                        </Text>
-                        <ChevronRight size={13} color={palette.inkMuted} />
+                        <Trash2 size={15} color={palette.inkMuted} strokeWidth={2} />
                       </Pressable>
-                    ))}
+                      <Switch
+                        value={prog.isActive}
+                        onValueChange={(v) => void handleToggleActive(prog, v)}
+                        trackColor={{
+                          false: palette.bgElevated,
+                          true: withAlpha(palette.accent, 0.45),
+                        }}
+                        thumbColor={prog.isActive ? palette.accent : palette.inkMuted}
+                      />
+                    </View>
                   </View>
 
-                  <View style={styles.progFoot}>
-                    <Pressable
-                      onPress={() => handleDelete(prog)}
-                      hitSlop={8}
-                      style={styles.delBtn}
-                      accessibilityLabel="Delete program"
-                    >
-                      <Trash2 size={14} color={palette.inkMuted} />
-                    </Pressable>
+                  {/* Row 2: Full-width compact metadata */}
+                  <Text style={styles.progMeta}>
+                    {GOAL_LABELS[prog.goal]} · {EXPERIENCE_LABELS[prog.experienceLevel].split(' ')[0]} ·{' '}
+                    {prog.daysPerWeek}d/wk · {totalWeeks} wks
+                  </Text>
+
+                  {/* Row 3: Active Phase Progress Rail */}
+                  {pos && pos.currentPhase && (
+                    <View style={styles.progProgressWrap}>
+                      <View style={styles.progProgressHead}>
+                        <Text style={styles.activePhaseNote}>
+                          Week {pos.currentWeek}/{pos.totalWeeks} · {pos.currentPhase.phaseName}
+                        </Text>
+                        <Text style={styles.progPct}>{pos.progressPct}%</Text>
+                      </View>
+                      <View style={styles.progTrack}>
+                        <View
+                          style={[
+                            styles.progFill,
+                            { width: `${Math.max(5, pos.progressPct)}%` },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Row 4: Unified Phase Stack */}
+                  <View style={styles.phaseGroup}>
+                    {prog.phases.map((ph, pIdx) => {
+                      const isCurrentPhase = Boolean(pos && pos.phaseIndex === pIdx);
+                      const isLast = pIdx === prog.phases.length - 1;
+                      return (
+                        <Pressable
+                          key={ph.id || `${prog.id}-${pIdx}`}
+                          onPress={() => {
+                            void Haptics.selectionAsync();
+                            setViewingPhase({
+                              programName: prog.name,
+                              phase: ph,
+                              phaseNumber: pIdx + 1,
+                            });
+                          }}
+                          style={[
+                            styles.phaseRow,
+                            !isLast && styles.phaseRowBorder,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`View ${ph.phaseName} routine details`}
+                        >
+                          <View
+                            style={[
+                              styles.phaseNumBadge,
+                              isCurrentPhase && styles.phaseNumBadgeActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.phaseNumText,
+                                isCurrentPhase && styles.phaseNumTextActive,
+                              ]}
+                            >
+                              {pIdx + 1}
+                            </Text>
+                          </View>
+
+                          <View style={{ flex: 1, gap: 1 }}>
+                            <Text
+                              style={[
+                                styles.phaseName,
+                                isCurrentPhase && { color: palette.accent },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {ph.phaseName}
+                            </Text>
+                            <Text style={styles.phaseSub} numberOfLines={1}>
+                              {ph.repRangeHint} · {ph.targetRir}
+                            </Text>
+                          </View>
+
+                          <View style={styles.phaseRight}>
+                            <Text style={styles.phaseWeeks}>{ph.durationWeeks}w</Text>
+                            <ChevronRight size={14} color={palette.inkMuted} strokeWidth={2.2} />
+                          </View>
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 </Animated.View>
               );
@@ -460,8 +513,8 @@ const makeStyles = (colors: ThemePalette) =>
       borderWidth: 1.5,
       borderColor: colors.borderSubtle,
       borderRadius: radius.lg,
-      padding: 14,
-      gap: 10,
+      padding: 16,
+      gap: 12,
     },
     progCardActive: {
       borderColor: withAlpha(colors.accent, 0.55),
@@ -469,18 +522,33 @@ const makeStyles = (colors: ThemePalette) =>
     progHead: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      justifyContent: 'space-between',
+      gap: 8,
     },
     titleRow: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
+    },
+    headActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    iconDelBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     progTitle: {
       flexShrink: 1,
       color: colors.inkPrimary,
       fontFamily: fonts.displayBold,
-      fontSize: 16,
+      fontSize: 17.5,
+      letterSpacing: -0.3,
     },
     activeBadge: {
       paddingHorizontal: 7,
@@ -499,38 +567,100 @@ const makeStyles = (colors: ThemePalette) =>
     progMeta: {
       color: colors.inkSecondary,
       fontFamily: fonts.bodyRegular,
-      fontSize: 12,
+      fontSize: 12.5,
+      marginTop: -6,
+    },
+    progProgressWrap: {
+      gap: 6,
+    },
+    progProgressHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
     },
     activePhaseNote: {
       color: colors.accent,
       fontFamily: fonts.monoMedium,
       fontSize: 11,
     },
-    phaseChips: {
-      gap: 5,
+    progPct: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
     },
-    phaseChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 9,
-      paddingVertical: 5,
-      borderRadius: radius.sm,
+    progTrack: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.bgElevated,
+      overflow: 'hidden',
+    },
+    progFill: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.accent,
+    },
+    phaseGroup: {
       backgroundColor: colors.bgElevated,
       borderWidth: 1,
       borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      overflow: 'hidden',
     },
-    phaseChipText: {
-      flex: 1,
+    phaseRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 11,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+    },
+    phaseRowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    phaseNumBadge: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    phaseNumBadgeActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    phaseNumText: {
       color: colors.inkSecondary,
+      fontFamily: fonts.monoBold,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
+    },
+    phaseNumTextActive: {
+      color: colors.accentInk,
+    },
+    phaseName: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 13.5,
+    },
+    phaseSub: {
+      color: colors.inkMuted,
       fontFamily: fonts.monoMedium,
       fontSize: 10.5,
     },
-    progFoot: {
+    phaseRight: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'flex-end',
-      paddingTop: 4,
+      gap: 4,
+    },
+    phaseWeeks: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
     },
     progSource: {
       color: colors.inkMuted,
