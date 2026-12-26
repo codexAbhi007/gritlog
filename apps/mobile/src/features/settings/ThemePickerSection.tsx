@@ -36,14 +36,14 @@ export function ThemePickerSection() {
         <Text style={[styles.heading, { color: palette.inkPrimary }]}>Theme</Text>
       </View>
 
-      <View style={styles.section}>
-        <Text style={[styles.subLabel, { color: palette.inkSecondary }]}>Color</Text>
-        <View style={styles.swatchGrid}>
-          {ACCENT_SWATCHES.map((sw) => {
-            const selected = sw.id === accentId;
-            return (
-              <View key={sw.id} style={styles.swatchCell}>
+      <View style={styles.swatchRows}>
+        {[0, 5, 10, 15].map((startIdx) => (
+          <View key={startIdx} style={styles.swatchRow}>
+            {ACCENT_SWATCHES.slice(startIdx, startIdx + 5).map((sw) => {
+              const selected = sw.id === accentId;
+              return (
                 <Pressable
+                  key={sw.id}
                   onPress={() => {
                     void Haptics.selectionAsync();
                     setAccentId(sw.id);
@@ -58,10 +58,10 @@ export function ThemePickerSection() {
                 >
                   <View style={[styles.swatchCircle, { backgroundColor: sw.accent }]} />
                 </Pressable>
-              </View>
-            );
-          })}
-        </View>
+              );
+            })}
+          </View>
+        ))}
       </View>
 
       <View style={styles.section}>
@@ -133,16 +133,14 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     paddingHorizontal: 16,
   },
-  swatchGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 10,
-    rowGap: 12,
+  swatchRows: {
+    paddingHorizontal: 16,
+    gap: 12,
   },
-  swatchCell: {
-    width: '20%',
+  swatchRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
   },
   swatchOuter: {
     width: 44,
