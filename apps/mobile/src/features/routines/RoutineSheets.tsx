@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   HelpCircle,
+  Info,
   Link2,
   RefreshCw,
   Timer,
@@ -165,6 +166,7 @@ interface ExerciseOptionsSheetProps {
   canMoveDown: boolean;
   isSupersetted: boolean;
   canAddSuperset: boolean;
+  onViewDetails?: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onReplace: () => void;
@@ -180,6 +182,7 @@ export function ExerciseOptionsSheet({
   canMoveDown,
   isSupersetted,
   canAddSuperset,
+  onViewDetails,
   onMoveUp,
   onMoveDown,
   onReplace,
@@ -200,6 +203,20 @@ export function ExerciseOptionsSheet({
           </Text>
 
           <View style={styles.list}>
+            {onViewDetails && (
+              <Pressable
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  onClose();
+                  onViewDetails();
+                }}
+                style={styles.rowBtn}
+              >
+                <Info size={18} color={colors.accent} strokeWidth={2.3} />
+                <Text style={styles.rowTitle}>Exercise Details</Text>
+              </Pressable>
+            )}
+
             <Pressable
               disabled={!canMoveUp}
               onPress={() => {

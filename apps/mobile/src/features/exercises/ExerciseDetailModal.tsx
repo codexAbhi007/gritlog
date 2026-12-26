@@ -34,8 +34,8 @@ import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeC
 interface ExerciseDetailModalProps {
   exercise: Exercise | null;
   onClose: () => void;
-  onEdit: (exercise: Exercise) => void;
-  onDelete: (exercise: Exercise) => void;
+  onEdit?: (exercise: Exercise) => void;
+  onDelete?: (exercise: Exercise) => void;
 }
 
 export function ExerciseDetailModal({
@@ -51,6 +51,7 @@ export function ExerciseDetailModal({
   const trackingLabel = TRACKING_META_MAP[exercise.trackingType]?.label ?? exercise.trackingType;
 
   const confirmDelete = () => {
+    if (!onDelete) return;
     gritAlert(
       'Delete Exercise',
       `Remove "${exercise.name}" from your library?`,
@@ -72,11 +73,13 @@ export function ExerciseDetailModal({
           {/* Top Bar */}
           <View style={styles.topBar}>
             <View style={styles.topActions}>
-              <Pressable onPress={() => onEdit(exercise)} style={styles.iconBtn}>
-                <Edit3 size={16} color={colors.inkPrimary} strokeWidth={2.3} />
-                <Text style={styles.iconBtnText}>Edit</Text>
-              </Pressable>
-              {exercise.source === 'custom' && (
+              {onEdit && (
+                <Pressable onPress={() => onEdit(exercise)} style={styles.iconBtn}>
+                  <Edit3 size={16} color={colors.inkPrimary} strokeWidth={2.3} />
+                  <Text style={styles.iconBtnText}>Edit</Text>
+                </Pressable>
+              )}
+              {onDelete && exercise.source === 'custom' && (
                 <Pressable onPress={confirmDelete} style={styles.deleteBtn}>
                   <Trash2 size={16} color={colors.error} strokeWidth={2.3} />
                 </Pressable>

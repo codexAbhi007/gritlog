@@ -63,6 +63,7 @@ import {
 } from '../../storage/routineRepository';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing, springConfigs } from '../../theme/tokens';
+import { ExerciseDetailModal } from '../exercises/ExerciseDetailModal';
 import { ExercisePickerModal } from '../routines/ExercisePickerModal';
 import { ExerciseOptionsSheet, SetTypeSheet } from '../routines/RoutineSheets';
 
@@ -186,6 +187,7 @@ export function ZenWorkoutModal({
   const [listSheetOpen, setListSheetOpen] = useState(false);
   const [setTypeTarget, setSetTypeTarget] = useState<{ bIdx: number; sIdx: number } | null>(null);
   const [exOptionsIdx, setExOptionsIdx] = useState<number | null>(null);
+  const [detailExercise, setDetailExercise] = useState<Exercise | null>(null);
 
   const [restRemaining, setRestRemaining] = useState(0);
   const [restTotal, setRestTotal] = useState(0);
@@ -695,7 +697,17 @@ export function ZenWorkoutModal({
                     </View>
                   </View>
 
-                  <Text style={styles.exName}>{activeBlock.exercise.name}</Text>
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setDetailExercise(activeBlock.exercise);
+                    }}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View details for ${activeBlock.exercise.name}`}
+                  >
+                    <Text style={styles.exName}>{activeBlock.exercise.name}</Text>
+                  </Pressable>
 
                   {activeBlock.notes ? (
                     <Text style={styles.exNote}>{activeBlock.notes}</Text>
@@ -1029,6 +1041,7 @@ export function ZenWorkoutModal({
             }
             isSupersetted={Boolean(activeOptionsBlock.supersetGroup)}
             canAddSuperset={session.blocks.length >= 2}
+            onViewDetails={() => setDetailExercise(activeOptionsBlock.exercise)}
             onMoveUp={() => moveBlock(exOptionsIdx, -1)}
             onMoveDown={() => moveBlock(exOptionsIdx, 1)}
             onReplace={() => {
@@ -1040,6 +1053,11 @@ export function ZenWorkoutModal({
             onClose={() => setExOptionsIdx(null)}
           />
         )}
+        {/* Read-only Exercise Library Detail Sheet */}
+        <ExerciseDetailModal
+          exercise={detailExercise}
+          onClose={() => setDetailExercise(null)}
+        />
       </SafeAreaView>
     </Modal>
   );

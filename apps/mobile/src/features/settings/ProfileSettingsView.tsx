@@ -781,26 +781,6 @@ export function ProfileSettingsView({
               />
             </View>
 
-            {/* 3-Column Guides Strip */}
-            <Text style={styles.miniHeading}>GUIDES</Text>
-            <View style={styles.guidesRow}>
-              <GuideTile
-                icon={Info}
-                label="Start"
-                onPress={() => openSection('getting_started')}
-              />
-              <GuideTile
-                icon={BookOpen}
-                label="Routines"
-                onPress={() => openSection('routine_help')}
-              />
-              <GuideTile
-                icon={Layers}
-                label="Programs"
-                onPress={() => openSection('program_help')}
-              />
-            </View>
-
             {/* Help & Info Inset Card */}
             <View style={styles.insetCard}>
               <SettingsRow
