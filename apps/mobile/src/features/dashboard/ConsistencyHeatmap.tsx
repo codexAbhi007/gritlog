@@ -84,7 +84,7 @@ export function ConsistencyHeatmap({
       {/* Header */}
       <View style={styles.header}>
         <View style={{ gap: 2 }}>
-          <Text style={styles.title}>Consistency</Text>
+          <Text style={styles.title}>Activity Grid</Text>
           <Text style={styles.sub}>
             {activeDaysCount} active {activeDaysCount === 1 ? 'day' : 'days'} · last {weeks} wks
           </Text>

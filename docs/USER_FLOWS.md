@@ -1,6 +1,6 @@
 # Gritlog — User Flows & Interaction Architecture
 
-> **Status:** v0.8.0 / DB v9 Implemented Flow (Fade-In Splash → Intro → 7-Step Setup → Generate vs. Make Own Plan → Today + Workouts + Programs + Routines + More)
+> **Status:** v0.8.0 / DB v10 Implemented Flow (Fade-In Splash → Intro → 7-Step Setup → Generate vs. Make Own Plan → Today + Workouts + Programs + Routines + More)
 > **Note:** Active live workouts run inside **`ZenWorkoutModal`** with explicit minimize chevron (`ChevronDown`, no drag glitches), in-place **Pause/Resume**, auto-resume on set check, rest guards on uncompleted sets, circular SVG between-exercise rest timer with slide animations, previous-session `Last:` hints, real-time PR detection, wired `WorkoutSettings` toggles (`expo-keep-awake`, optional RPE, smart superset scroll, auto-rest), and crash-safe `AsyncStorage` recovery + ongoing Android notifications. Non-workout daily logs live in the **`+ Quick Log`** sheet on **`Today`**.
 
 ---

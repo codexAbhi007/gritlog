@@ -11,6 +11,16 @@ import {
 } from '../services/notificationService';
 import { clearAllLocalData, loadProfile, saveProfile } from './localProfileStore';
 import { listReminders } from './reminderRepository';
+import {
+  loadTrackingSettings,
+  saveTrackingSettings,
+  type TrackingSettings,
+} from './vitalsStore';
+import {
+  loadWorkoutSettings,
+  saveWorkoutSettings,
+  type WorkoutSettings,
+} from './workoutSettingsStore';
 
 const THEME_STORAGE_KEY = '@gritlog/v0/theme';
 
@@ -29,6 +39,8 @@ export interface BackupPayload {
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
   theme?: { accentId: string; mode: string } | null;
+  trackingSettings?: TrackingSettings | null;
+  workoutSettings?: WorkoutSettings | null;
   data: {
     customExercises: Record<string, unknown>[];
     routines: Record<string, unknown>[];
@@ -74,10 +86,12 @@ export async function exportFullBackup(): Promise<{
   counts: BackupSummaryCounts & { logs: number };
 }> {
   const db = await getDatabase();
-  const [profile, themeRaw, customExercises, routines, routineDays, routineExercises, programs, programPhases, foods, meals, mealItems, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, stepLogs, heartRateLogs, totalExRow] =
+  const [profile, themeRaw, trackingSettings, workoutSettings, customExercises, routines, routineDays, routineExercises, programs, programPhases, foods, meals, mealItems, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, stepLogs, heartRateLogs, totalExRow] =
     await Promise.all([
       loadProfile(),
       AsyncStorage.getItem(THEME_STORAGE_KEY),
+      loadTrackingSettings(),
+      loadWorkoutSettings(),
       db.getAllAsync<Record<string, unknown>>(
         "SELECT * FROM exercises WHERE source = 'custom' OR version > 1",
       ),
@@ -130,6 +144,8 @@ export async function exportFullBackup(): Promise<{
     counts,
     profile,
     theme: parsedTheme,
+    trackingSettings,
+    workoutSettings,
     data: {
       customExercises,
       routines,
@@ -655,6 +671,12 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
   }
   if (payload.theme?.accentId && payload.theme?.mode) {
     await AsyncStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(payload.theme));
+  }
+  if (payload.trackingSettings) {
+    await saveTrackingSettings(payload.trackingSettings);
+  }
+  if (payload.workoutSettings) {
+    await saveWorkoutSettings(payload.workoutSettings);
   }
 
   // Re-schedule any enabled reminders restored from backup

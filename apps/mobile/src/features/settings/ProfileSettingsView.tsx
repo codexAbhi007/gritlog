@@ -40,6 +40,15 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  loadTrackingSettings,
+  mlToOz,
+  ozToMl,
+  saveTrackingSettings,
+  type TrackingSettings,
+  type WaterUnit,
+} from '../../storage/vitalsStore';
 import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
 import {
@@ -143,6 +152,8 @@ export function ProfileSettingsView({
   const [age, setAge] = useState(String(profile.age));
   const [gender, setGender] = useState<Gender>(profile.gender);
   const [unitSystem, setUnitSystem] = useState<UnitSystem>(profile.unitSystem);
+  const [waterUnit, setWaterUnit] = useState<WaterUnit>('ml');
+  const [trackingRef, setTrackingRef] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS);
   const [weekStartsOn, setWeekStartsOn] = useState<WeekStart>(profile.weekStartsOn);
   const [dailyStepsGoal, setDailyStepsGoal] = useState(String(profile.dailyStepsGoal ?? 10000));
 
@@ -303,6 +314,28 @@ export function ProfileSettingsView({
     const updated: UserProfile = { ...profile, unitSystem: next };
     await saveProfile(updated);
     onProfileUpdated(updated);
+  };
+
+  useEffect(() => {
+    let active = true;
+    void loadTrackingSettings().then((tr) => {
+      if (!active) return;
+      setTrackingRef(tr);
+      setWaterUnit(tr.waterUnit);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleInstantWaterUnit = async (next: WaterUnit) => {
+    if (next === waterUnit) return;
+    void Haptics.selectionAsync();
+    const updatedTr: TrackingSettings = { ...trackingRef, waterUnit: next };
+    setTrackingRef(updatedTr);
+    setWaterUnit(next);
+    await saveTrackingSettings(updatedTr);
+    onProfileUpdated({ ...profile });
   };
 
   const handleInstantWeekStart = async (next: WeekStart) => {
@@ -751,7 +784,7 @@ export function ProfileSettingsView({
                 <BentoTile
                   icon={Ruler}
                   title="Units"
-                  value={unitSystem === 'metric' ? 'kg / cm' : 'lb / in'}
+                  value={`${unitSystem === 'metric' ? 'kg / cm' : 'lb / in'} · ${waterUnit}`}
                   onPress={() => openSection('units')}
                 />
               </View>
@@ -925,9 +958,25 @@ export function ProfileSettingsView({
                   keyboardType="number-pad"
                 />
                 <Field
-                  label="Hydration (ml)"
-                  value={hydration}
-                  onChange={(v) => setHydration(v.replace(/[^0-9]/g, ''))}
+                  label={`Hydration (${waterUnit})`}
+                  value={
+                    waterUnit === 'oz'
+                      ? hydration
+                        ? String(mlToOz(parseInt(hydration, 10) || 0))
+                        : ''
+                      : hydration
+                  }
+                  onChange={(v) => {
+                    const clean = v.replace(/[^0-9]/g, '');
+                    if (!clean) {
+                      setHydration('');
+                      return;
+                    }
+                    const n = parseInt(clean, 10);
+                    setHydration(
+                      String(waterUnit === 'oz' ? ozToMl(n) : n),
+                    );
+                  }}
                   keyboardType="number-pad"
                 />
               </View>
@@ -1089,6 +1138,24 @@ export function ProfileSettingsView({
               })}
             </View>
 
+            <Text style={styles.fieldLabel}>Water Unit</Text>
+            <View style={styles.segRow}>
+              {(['ml', 'oz'] as WaterUnit[]).map((wu) => {
+                const active = waterUnit === wu;
+                return (
+                  <Pressable
+                    key={wu}
+                    onPress={() => void handleInstantWaterUnit(wu)}
+                    style={[styles.segBtn, active && styles.segBtnActive]}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {wu === 'ml' ? 'Milliliters (ml / L)' : 'Ounces (fl oz)'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
             <Text style={styles.fieldLabel}>Week Starts On</Text>
             <View style={styles.segRow}>
               {(['monday', 'sunday'] as WeekStart[]).map((w) => {
@@ -1162,7 +1229,7 @@ export function ProfileSettingsView({
           <View style={styles.card}>
             <Text style={styles.cardTitle}>gritlog</Text>
             <Text style={styles.cardSub}>
-              Local-first fitness operating system — offline SQLite schema v7 with 897 bundled exercises, periodized programs, analytics, and zero required accounts.
+              Local-first fitness operating system — offline SQLite schema v10 with 897 bundled exercises, periodized programs, analytics, Health Connect sync, and zero required accounts.
             </Text>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Version</Text>
@@ -1170,7 +1237,7 @@ export function ProfileSettingsView({
             </View>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Database</Text>
-              <Text style={styles.aboutVal}>SQLite v8 (Offline)</Text>
+              <Text style={styles.aboutVal}>SQLite v10 (Offline)</Text>
             </View>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Exercises</Text>

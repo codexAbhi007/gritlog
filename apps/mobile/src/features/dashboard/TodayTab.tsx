@@ -25,10 +25,9 @@ import {
   type WeekdayKey,
 } from '../../domain/routine';
 import {
-  addHydrationLog,
+  adjustHydrationAmount,
   getHydrationForDate,
   listReminders,
-  undoLastHydrationLog,
 } from '../../storage/reminderRepository';
 import type { MacroTotals } from '../../domain/nutrition';
 import type { ActiveProgramPosition } from '../../domain/programEngine';
@@ -40,16 +39,16 @@ import {
   type DailyHeatmapStats,
 } from '../../storage/routineRepository';
 import {
-  addStepLog,
+  adjustStepAmount,
   getLatestHeartRateLog,
   getStepsForDate,
   HR_CONTEXT_LABELS,
-  undoLastStepLog,
   type HeartRateLogEntry,
 } from '../../storage/vitalsRepository';
 import {
   DEFAULT_TRACKING_SETTINGS,
   loadTrackingSettings,
+  saveTrackingSettings,
   type TrackingSettings,
 } from '../../storage/vitalsStore';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
@@ -268,27 +267,28 @@ export function TodayTab({
             <Text style={styles.heroTag} numberOfLines={1}>
               {scheduled.programPos
                 ? `${scheduled.programPos.program.name.toUpperCase()} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
-                : scheduled.routine!.name.toUpperCase()}
+                : `${scheduled.routine!.name.toUpperCase()} · ROUTINE`}
             </Text>
             <Pressable
               onPress={() => {
                 void Haptics.selectionAsync();
-                onOpenPrograms();
+                if (scheduled.programPos) onOpenPrograms();
+                else onNavigateTab('routines');
               }}
               style={styles.heroArrowBtn}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Open Programs"
+              accessibilityLabel={scheduled.programPos ? 'Open Programs' : 'Open Routines'}
             >
               <ArrowRight size={16} color={palette.inkSecondary} strokeWidth={2.2} />
             </Pressable>
           </View>
         )}
 
-        {scheduled.programPos && scheduled.programPos.currentPhase && (
+        {scheduled.programPos && scheduled.programPos.currentPhase ? (
           <View style={styles.progRailWrap}>
             <View style={styles.progRailHead}>
-              <Text style={styles.progRailLabel}>
+              <Text style={styles.progRailLabel} numberOfLines={1}>
                 Phase {scheduled.programPos.phaseIndex + 1}: {scheduled.programPos.currentPhase.phaseName}
               </Text>
               <Text style={styles.progRailMeta}>
@@ -304,7 +304,39 @@ export function TodayTab({
               />
             </View>
           </View>
-        )}
+        ) : scheduled.routine ? (
+          (() => {
+            const schedDaysCount = Math.max(
+              1,
+              Object.values(scheduled.routine.weeklySchedule).filter(Boolean).length ||
+                scheduled.routine.days.length,
+            );
+            const weekPct = Math.min(100, Math.round((stats.thisWeek / schedDaysCount) * 100));
+            return (
+              <View style={styles.progRailWrap}>
+                <View style={styles.progRailHead}>
+                  <Text style={styles.progRailLabel} numberOfLines={1}>
+                    Weekly Split: {stats.thisWeek}/{schedDaysCount} days done
+                  </Text>
+                  <Text style={styles.progRailMeta}>
+                    {scheduled.routine.days.length} day{scheduled.routine.days.length === 1 ? '' : 's'} ·{' '}
+                    {scheduled.routine.restEnabled
+                      ? `${scheduled.routine.restBetweenSetsSec}s rest`
+                      : 'No rest'}
+                  </Text>
+                </View>
+                <View style={styles.progRailTrack}>
+                  <View
+                    style={[
+                      styles.progRailFill,
+                      { width: `${Math.max(weekPct > 0 ? 4 : 0, weekPct)}%` },
+                    ]}
+                  />
+                </View>
+              </View>
+            );
+          })()
+        ) : null}
 
         {scheduled.routine && scheduled.day ? (
           <>
@@ -438,9 +470,9 @@ export function TodayTab({
       {/* Compact 3-Metric Row */}
       <Animated.View entering={FadeInDown.delay(210).duration(300)} style={styles.metricsRow}>
         <Pressable onPress={() => onNavigateTab('workouts')} style={styles.metricTile}>
-          <Text style={styles.metricLbl}>WEEK</Text>
-          <Text style={styles.metricVal}>{stats.thisWeek}</Text>
-          <Text style={styles.metricSub}>{stats.allTime} total</Text>
+          <Text style={styles.metricLbl}>WORKOUTS</Text>
+          <Text style={styles.metricVal}>{stats.allTime}</Text>
+          <Text style={styles.metricSub}>{stats.thisWeek} this week</Text>
         </Pressable>
 
         <View style={styles.metricTile}>
@@ -486,34 +518,39 @@ export function TodayTab({
             waterEnabled={waterEnabled}
             waterMl={waterMl}
             waterGoalMl={waterGoalMl}
+            waterUnit={tracking.waterUnit}
+            waterStepMl={tracking.waterStepMl}
             stepsEnabled={tracking.stepsEnabled}
             todaySteps={todaySteps}
             stepGoal={tracking.dailyStepGoal}
-            onAddWater={async () => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              await addHydrationLog(250);
-              const hyd = await getHydrationForDate();
-              setWaterMl(hyd.totalMl);
+            stepIncrement={tracking.stepIncrement}
+            onAdjustWater={async (deltaMl) => {
+              void Haptics.impactAsync(
+                deltaMl > 0 ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Soft,
+              );
+              const nextTotal = await adjustHydrationAmount(deltaMl);
+              setWaterMl(nextTotal);
             }}
-            onSubtractWater={async () => {
-              void Haptics.selectionAsync();
-              const ok = await undoLastHydrationLog();
-              if (!ok) return;
-              const hyd = await getHydrationForDate();
-              setWaterMl(hyd.totalMl);
+            onAdjustSteps={async (deltaSteps) => {
+              void Haptics.impactAsync(
+                deltaSteps > 0 ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Soft,
+              );
+              const nextTotal = await adjustStepAmount(deltaSteps);
+              setTodaySteps(nextTotal);
             }}
-            onAddSteps={async () => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              await addStepLog(500);
-              const st = await getStepsForDate();
-              setTodaySteps(st.totalSteps);
+            onChangeWaterStepMl={(nextMl) => {
+              setTracking((prev) => {
+                const next = { ...prev, waterStepMl: nextMl };
+                void saveTrackingSettings(next);
+                return next;
+              });
             }}
-            onSubtractSteps={async () => {
-              void Haptics.selectionAsync();
-              const ok = await undoLastStepLog();
-              if (!ok) return;
-              const st = await getStepsForDate();
-              setTodaySteps(st.totalSteps);
+            onChangeStepIncrement={(nextSteps) => {
+              setTracking((prev) => {
+                const next = { ...prev, stepIncrement: nextSteps };
+                void saveTrackingSettings(next);
+                return next;
+              });
             }}
           />
         </Animated.View>

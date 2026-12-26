@@ -1,6 +1,6 @@
 # Gritlog — Universal Database Schema & Migrations
 
-> **Version:** `v9` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics, Periodized Programs, Fuel/Nutrition & Daily Vitals)
+> **Version:** `v10` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics & Fat Type, Periodized Programs, Fuel/Nutrition & Daily Vitals)
 > **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
 > **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
 > **Offline Seed:** `yuhonas/free-exercise-db` catalog (897 exercises) bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero API calls for catalog data**)
@@ -59,7 +59,7 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 
 ---
 
-## 4. Tables (Migrations `v1` → `v9`)
+## 4. Tables (Migrations `v1` → `v10`)
 
 1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
 2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
@@ -73,7 +73,7 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 7. **`exercise_logs`** — Append-only individual logged sets linked via `exercise_id` **and `session_id`** *(added in `v3` along with `set_type`, `set_order`, `completed`)*, storing `tracking_type` snapshot, `load_mode`, `weight_grams`, `pin_number`, `reps`, `duration_seconds`, `distance_meters`, `rpe`, `notes`, `performed_at_utc`, `local_date`, `deleted_at`, `sync_status`.
 8. **`reminders`** *(added in `v5` — `0005_create_reminders_and_hydration`)* — Customizable local notification reminders (`template_key`: `'water' | 'creatine' | 'protein' | 'stretch' | 'sleep' | 'custom'`, `schedule_type`: `'interval' | 'daily_time'`, `interval_minutes`, `start_hour/minute`, `end_hour/minute`, `days_json`, optional `target_value` e.g. custom daily water ml override).
 9. **`hydration_logs`** *(added in `v5`)* — Daily water intake entries (`amount_ml`, `logged_at_utc`, `local_date`, `deleted_at`, `sync_status`) synced across **`Today`** and **`Utilities`**.
-10. **`body_metrics_logs`** *(added in `v6` — `0006_create_body_metrics_logs`)* — Historical body composition & smart-scale entries (`local_date`, `weight_grams`, `height_cm`, `waist_cm`, optional `body_fat_pct`, `muscle_rate_pct`, `body_water_pct`, `bone_mass_grams`, `visceral_fat`, `steps`, `notes`, `deleted_at`, `sync_status`) powering **`Analysis`** and syncing latest values to **`UserProfile`**.
+10. **`body_metrics_logs`** *(added in `v6` — `0006_create_body_metrics_logs`, extended in `v10` — `0010_add_body_fat_type`)* — Historical body composition & smart-scale entries (`local_date`, `weight_grams`, `height_cm`, `waist_cm`, optional `body_fat_pct`, **`body_fat_type`: `'average' | 'subcutaneous' | 'visceral'`** *(default `'average'`)*, `muscle_rate_pct`, `body_water_pct`, `bone_mass_grams`, `visceral_fat`, legacy nullable `steps`, `notes`, `deleted_at`, `sync_status`) powering **`Analysis`** and syncing latest values to **`UserProfile`**. Steps live in dedicated **`step_logs`**.
 11. **`programs`** *(added in `v7` — `0007_create_programs_and_phases`)* — Multi-routine periodized training programs (`id`, `name`, `description`, `is_active`, `source`: `'engine' | 'custom'`, `goal`, `experience_level`, `equipment_access`, `days_per_week`, `start_local_date`, `total_weeks`, `version`, `sync_status`, `created_at`, `updated_at`, `deleted_at`). Only **1 program** may have `is_active = 1` at once; when active, it drives **`Today`**.
 12. **`program_phases`** *(added in `v7`)* — Ordered training phases linking a `program_id` to any real editable `routine_id` (`phase_name`, `phase_order`, `duration_weeks`, `target_rir`, `volume_multiplier`, `rep_range_hint`, `deleted_at`). Works seamlessly for both rule-generated plans and custom user-built phase chains.
 13. **`foods`** *(added in `v8` — `0008_create_nutrition_tables`)* — Reusable offline food library seeded with 30 common everyday/gym/Indian staples (`source = 'seed'`) plus unlimited custom user foods (`source = 'custom'`).

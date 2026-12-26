@@ -217,7 +217,7 @@ export async function getHydrationForDate(localDate = getLocalDateString()): Pro
     loggedAtUtc: r.logged_at_utc,
     localDate: r.local_date,
   }));
-  const totalMl = logs.reduce((acc, l) => acc + l.amountMl, 0);
+  const totalMl = Math.max(0, logs.reduce((acc, l) => acc + l.amountMl, 0));
   return { totalMl, logs };
 }
 
@@ -235,6 +235,27 @@ export async function addHydrationLog(
     [id, safeAmount, now, localDate],
   );
   return { id, amountMl: safeAmount, loggedAtUtc: now, localDate };
+}
+
+export async function adjustHydrationAmount(
+  deltaMl: number,
+  localDate = getLocalDateString(),
+): Promise<number> {
+  const current = await getHydrationForDate(localDate);
+  const rounded = Math.round(deltaMl);
+  if (rounded === 0) return current.totalMl;
+  const clampedDelta =
+    rounded < 0 ? -Math.min(current.totalMl, Math.abs(rounded)) : Math.min(5000, rounded);
+  if (clampedDelta === 0) return current.totalMl;
+  const db = await getDatabase();
+  const id = createClientId('hyd');
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `INSERT INTO hydration_logs (id, amount_ml, logged_at_utc, local_date, version, sync_status, deleted_at)
+     VALUES (?, ?, ?, ?, 1, 'local_only', NULL)`,
+    [id, clampedDelta, now, localDate],
+  );
+  return Math.max(0, current.totalMl + clampedDelta);
 }
 
 export async function undoLastHydrationLog(localDate = getLocalDateString()): Promise<boolean> {

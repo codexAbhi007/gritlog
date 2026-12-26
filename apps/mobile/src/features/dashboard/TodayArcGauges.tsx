@@ -8,7 +8,7 @@ import {
   Plus,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedProps,
@@ -17,6 +17,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
+import {
+  formatWaterGoal,
+  formatWaterTotal,
+  mlToOz,
+  ozToMl,
+  type WaterUnit,
+} from '../../storage/vitalsStore';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius } from '../../theme/tokens';
 
@@ -26,13 +33,16 @@ interface TodayArcGaugesProps {
   waterEnabled: boolean;
   waterMl: number;
   waterGoalMl: number;
+  waterUnit: WaterUnit;
+  waterStepMl: number;
   stepsEnabled: boolean;
   todaySteps: number;
   stepGoal: number;
-  onAddWater: () => void;
-  onSubtractWater: () => void;
-  onAddSteps: () => void;
-  onSubtractSteps: () => void;
+  stepIncrement: number;
+  onAdjustWater: (deltaMl: number) => void;
+  onAdjustSteps: (deltaSteps: number) => void;
+  onChangeWaterStepMl: (nextMl: number) => void;
+  onChangeStepIncrement: (nextSteps: number) => void;
 }
 
 // 220° concentric horseshoe arc so the center symbol shares the exact same geometric center (CX, CY)
@@ -59,19 +69,35 @@ export function TodayArcGauges({
   waterEnabled,
   waterMl,
   waterGoalMl,
+  waterUnit,
+  waterStepMl,
   stepsEnabled,
   todaySteps,
   stepGoal,
-  onAddWater,
-  onSubtractWater,
-  onAddSteps,
-  onSubtractSteps,
+  stepIncrement,
+  onAdjustWater,
+  onAdjustSteps,
+  onChangeWaterStepMl,
+  onChangeStepIncrement,
 }: TodayArcGaugesProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
   const showBoth = waterEnabled && stepsEnabled;
   const [mode, setMode] = useState<'steps' | 'water'>(stepsEnabled ? 'steps' : 'water');
+
+  const [waterInput, setWaterInput] = useState(() =>
+    String(waterUnit === 'oz' ? Math.max(1, mlToOz(waterStepMl)) : waterStepMl),
+  );
+  const [stepInput, setStepInput] = useState(() => String(stepIncrement));
+
+  useEffect(() => {
+    setWaterInput(String(waterUnit === 'oz' ? Math.max(1, mlToOz(waterStepMl)) : waterStepMl));
+  }, [waterUnit, waterStepMl]);
+
+  useEffect(() => {
+    setStepInput(String(stepIncrement));
+  }, [stepIncrement]);
 
   useEffect(() => {
     if (stepsEnabled && !waterEnabled) setMode('steps');
@@ -110,6 +136,37 @@ export function TodayArcGauges({
   const flipMode = () => {
     void Haptics.selectionAsync();
     setMode((prev) => (prev === 'steps' ? 'water' : 'steps'));
+  };
+
+  const getEffectiveWaterMl = (): number => {
+    const num = parseInt(waterInput, 10);
+    if (!Number.isFinite(num) || num <= 0) return waterStepMl;
+    return waterUnit === 'oz' ? ozToMl(num) : num;
+  };
+
+  const getEffectiveSteps = (): number => {
+    const num = parseInt(stepInput, 10);
+    if (!Number.isFinite(num) || num <= 0) return stepIncrement;
+    return num;
+  };
+
+  const commitWaterStep = () => {
+    const num = parseInt(waterInput, 10);
+    if (!Number.isFinite(num) || num <= 0) {
+      setWaterInput(String(waterUnit === 'oz' ? Math.max(1, mlToOz(waterStepMl)) : waterStepMl));
+      return;
+    }
+    const nextMl = waterUnit === 'oz' ? Math.max(10, ozToMl(num)) : Math.max(10, num);
+    onChangeWaterStepMl(nextMl);
+  };
+
+  const commitStepIncrement = () => {
+    const num = parseInt(stepInput, 10);
+    if (!Number.isFinite(num) || num < 10) {
+      setStepInput(String(stepIncrement));
+      return;
+    }
+    onChangeStepIncrement(num);
   };
 
   return (
@@ -161,7 +218,10 @@ export function TodayArcGauges({
       <View style={styles.dialRow}>
         <Pressable
           disabled={!canSubtract}
-          onPress={isSteps ? onSubtractSteps : onSubtractWater}
+          onPress={() => {
+            if (isSteps) onAdjustSteps(-getEffectiveSteps());
+            else onAdjustWater(-getEffectiveWaterMl());
+          }}
           style={({ pressed }) => [
             styles.ctrlBtn,
             styles.minusBtn,
@@ -169,7 +229,7 @@ export function TodayArcGauges({
             pressed && canSubtract && styles.ctrlBtnPressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel={isSteps ? 'Undo last step log' : 'Undo last water log'}
+          accessibilityLabel={isSteps ? 'Subtract steps' : 'Subtract water'}
           hitSlop={8}
         >
           <Minus size={20} color={palette.inkPrimary} strokeWidth={2.4} />
@@ -212,14 +272,17 @@ export function TodayArcGauges({
         </View>
 
         <Pressable
-          onPress={isSteps ? onAddSteps : onAddWater}
+          onPress={() => {
+            if (isSteps) onAdjustSteps(getEffectiveSteps());
+            else onAdjustWater(getEffectiveWaterMl());
+          }}
           style={({ pressed }) => [
             styles.ctrlBtn,
             { backgroundColor: palette.accent, borderColor: palette.accent },
             pressed && styles.ctrlBtnPressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel={isSteps ? 'Add 500 steps' : 'Add 250 ml water'}
+          accessibilityLabel={isSteps ? 'Add steps' : 'Add water'}
           hitSlop={8}
         >
           <Plus size={20} color={palette.accentInk} strokeWidth={2.6} />
@@ -229,14 +292,43 @@ export function TodayArcGauges({
       {/* Center Amount + Percentage */}
       <View style={styles.readout}>
         <Text style={styles.amount}>
-          {isSteps ? todaySteps.toLocaleString() : `${(waterMl / 1000).toFixed(2)}L`}
+          {isSteps ? todaySteps.toLocaleString() : formatWaterTotal(waterMl, waterUnit)}
         </Text>
         <Text style={styles.meta}>
           {pctInt}% ·{' '}
           {isSteps
             ? `of ${safeStepGoal.toLocaleString()}`
-            : `of ${(safeWaterGoal / 1000).toFixed(1)}L`}
+            : `of ${formatWaterGoal(safeWaterGoal, waterUnit)}`}
         </Text>
+      </View>
+
+      {/* Editable Increment / Decrement Step Amount Box */}
+      <View style={styles.stepRow}>
+        <View style={styles.stepInputWrap}>
+          <TextInput
+            value={isSteps ? stepInput : waterInput}
+            onChangeText={(v) => {
+              const clean = v.replace(/[^0-9]/g, '');
+              if (isSteps) setStepInput(clean);
+              else setWaterInput(clean);
+            }}
+            onBlur={() => {
+              if (isSteps) commitStepIncrement();
+              else commitWaterStep();
+            }}
+            onSubmitEditing={() => {
+              if (isSteps) commitStepIncrement();
+              else commitWaterStep();
+            }}
+            keyboardType="number-pad"
+            maxLength={5}
+            style={styles.stepInput}
+            accessibilityLabel={
+              isSteps ? 'Step increment amount' : `Water step amount in ${waterUnit}`
+            }
+          />
+          <Text style={styles.stepUnit}>{isSteps ? 'steps' : waterUnit}</Text>
+        </View>
       </View>
     </View>
   );
@@ -251,7 +343,7 @@ const makeStyles = (colors: ThemePalette) =>
       borderRadius: radius.lg,
       paddingHorizontal: 14,
       paddingTop: 12,
-      paddingBottom: 15,
+      paddingBottom: 14,
       gap: 2,
     },
     navRow: {
@@ -344,6 +436,47 @@ const makeStyles = (colors: ThemePalette) =>
       fontSize: 12,
       fontVariant: ['tabular-nums'],
       lineHeight: 16,
+      includeFontPadding: false,
+    },
+    stepRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      marginTop: 10,
+    },
+    stepLabel: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+      letterSpacing: 0.8,
+    },
+    stepInputWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      minHeight: 34,
+      gap: 5,
+    },
+    stepInput: {
+      minWidth: 38,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 13,
+      fontVariant: ['tabular-nums'],
+      paddingVertical: 0,
+      includeFontPadding: false,
+    },
+    stepUnit: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11.5,
       includeFontPadding: false,
     },
   });

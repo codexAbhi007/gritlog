@@ -91,7 +91,11 @@ import {
 } from '../../storage/vitalsRepository';
 import {
   DEFAULT_TRACKING_SETTINGS,
+  formatWaterAmount,
+  getWaterPresets,
   loadTrackingSettings,
+  mlToOz,
+  ozToMl,
   saveTrackingSettings,
   type TrackingSettings,
 } from '../../storage/vitalsStore';
@@ -522,7 +526,12 @@ export function UtilitiesScreen({
   };
 
   const handleHcTogglePref = async (
-    key: 'syncSteps' | 'syncHeartRate' | 'syncBodyMetrics',
+    key:
+      | 'syncSteps'
+      | 'syncHeartRate'
+      | 'syncBodyMetrics'
+      | 'syncNutrition'
+      | 'syncRecovery',
     value: boolean,
   ) => {
     void Haptics.selectionAsync();
@@ -587,7 +596,8 @@ export function UtilitiesScreen({
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.hubTitle}>Drink Water</Text>
                 <Text style={styles.hubSub}>
-                  {todayMl.toLocaleString()} / {waterGoalMl.toLocaleString()} ml
+                  {formatWaterAmount(todayMl, tracking.waterUnit)} /{' '}
+                  {formatWaterAmount(waterGoalMl, tracking.waterUnit)}
                   {waterReminder?.enabled ? ' · Reminder ON' : ''}
                 </Text>
               </View>
@@ -666,9 +676,7 @@ export function UtilitiesScreen({
                 <Text style={styles.hubSub}>
                   {hcState.connected
                     ? `Connected · ${formatLastSync(hcState.lastSyncUtc)}`
-                    : hcAvail === 'expo_go_or_unlinked'
-                      ? 'Available in standalone APK'
-                      : 'Sync steps, heart rate & weight'}
+                    : 'Sync steps, heart rate & weight'}
                 </Text>
               </View>
               <ChevronRight size={16} color={palette.inkMuted} />
@@ -706,12 +714,20 @@ export function UtilitiesScreen({
             <View style={styles.hydrationBox}>
               <View style={styles.hydTopRow}>
                 <Text style={styles.hydValue}>
-                  {todayMl.toLocaleString()}{' '}
-                  <Text style={styles.hydGoal}>/ {waterGoalMl.toLocaleString()} ml</Text>
+                  {tracking.waterUnit === 'oz'
+                    ? mlToOz(todayMl).toLocaleString()
+                    : todayMl.toLocaleString()}{' '}
+                  <Text style={styles.hydGoal}>
+                    / {formatWaterAmount(waterGoalMl, tracking.waterUnit)}
+                  </Text>
                 </Text>
                 <Pressable
                   onPress={() => {
-                    setGoalInput(String(waterGoalMl));
+                    setGoalInput(
+                      String(
+                        tracking.waterUnit === 'oz' ? mlToOz(waterGoalMl) : waterGoalMl,
+                      ),
+                    );
                     setEditingGoal((e) => !e);
                   }}
                 >
@@ -741,7 +757,13 @@ export function UtilitiesScreen({
                   <TextInput
                     value={goalInput}
                     onChangeText={(v) => setGoalInput(v.replace(/[^0-9]/g, ''))}
-                    placeholder={String(autoWaterGoalMl)}
+                    placeholder={
+                      String(
+                        tracking.waterUnit === 'oz'
+                          ? mlToOz(autoWaterGoalMl)
+                          : autoWaterGoalMl,
+                      )
+                    }
                     placeholderTextColor={palette.inkMuted}
                     keyboardType="number-pad"
                     style={styles.goalInput}
@@ -749,12 +771,18 @@ export function UtilitiesScreen({
                   />
                   <Pressable
                     onPress={() => {
-                      const val = parseInt(goalInput, 10);
-                      if (!Number.isFinite(val) || val < 500) {
-                        gritAlert('Invalid Goal', 'Enter at least 500 ml.');
+                      const raw = parseInt(goalInput, 10);
+                      const mlVal = tracking.waterUnit === 'oz' ? ozToMl(raw) : raw;
+                      if (!Number.isFinite(raw) || mlVal < 500) {
+                        gritAlert(
+                          'Invalid Goal',
+                          tracking.waterUnit === 'oz'
+                            ? 'Enter at least 17 oz.'
+                            : 'Enter at least 500 ml.',
+                        );
                         return;
                       }
-                      void handleSaveWaterGoal(val);
+                      void handleSaveWaterGoal(mlVal);
                     }}
                     style={styles.goalSaveBtn}
                   >
@@ -774,13 +802,17 @@ export function UtilitiesScreen({
 
               {/* Quick-Log Buttons (Optional) */}
               <View style={styles.quickLogRow}>
-                {[250, 500, 750].map((ml) => (
+                {getWaterPresets(tracking.waterUnit).map((amt) => (
                   <Pressable
-                    key={ml}
-                    onPress={() => void handleAddWater(ml)}
+                    key={amt}
+                    onPress={() =>
+                      void handleAddWater(tracking.waterUnit === 'oz' ? ozToMl(amt) : amt)
+                    }
                     style={styles.quickWaterBtn}
                   >
-                    <Text style={styles.quickWaterText}>+{ml} ml</Text>
+                    <Text style={styles.quickWaterText}>
+                      +{amt} {tracking.waterUnit}
+                    </Text>
                   </Pressable>
                 ))}
                 {todayLogsCount > 0 && (
@@ -818,9 +850,9 @@ export function UtilitiesScreen({
                 <Footprints size={20} color={palette.accent} strokeWidth={2.2} />
               </View>
               <View style={{ flex: 1, gap: 1 }}>
-                <Text style={styles.cardTitle}>Show on Today &amp; Quick Log</Text>
+                <Text style={styles.cardTitle}>Step Count</Text>
                 <Text style={styles.cardMeta}>
-                  Track daily walking volume offline
+                  Daily walking tracker
                 </Text>
               </View>
               <Switch
@@ -941,9 +973,9 @@ export function UtilitiesScreen({
                   <HeartPulse size={20} color={palette.accent} strokeWidth={2.2} />
                 </View>
                 <View style={{ flex: 1, gap: 1 }}>
-                  <Text style={styles.cardTitle}>Show on Today &amp; Quick Log</Text>
+                  <Text style={styles.cardTitle}>Heart Rate</Text>
                   <Text style={styles.cardMeta}>
-                    Log resting or post-workout BPM
+                    Resting &amp; workout BPM
                   </Text>
                 </View>
                 <Switch
@@ -1103,32 +1135,25 @@ export function UtilitiesScreen({
                   <HealthConnectIcon size={23} color={palette.accent} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.cardTitle}>Android Health Connect</Text>
+                  <Text style={styles.cardTitle}>Health Connect</Text>
                   <Text style={styles.cardMeta}>
                     {hcState.connected
                       ? formatLastSync(hcState.lastSyncUtc)
-                      : hcAvail === 'available'
-                        ? 'Ready · On-device, no Google login needed'
-                        : hcAvail === 'provider_missing'
-                          ? 'Install Health Connect from Google Play'
-                          : hcAvail === 'expo_go_or_unlinked'
-                            ? 'Requires standalone Android APK / dev build'
-                            : 'Not supported on this device'}
+                      : hcAvail === 'provider_missing'
+                        ? 'Install Health Connect from Google Play'
+                        : 'On-device · No login required'}
                   </Text>
                 </View>
               </View>
 
-              <Text style={styles.hcDesc}>
-                Reads Steps, Heart Rate, Weight, and Body Fat directly from your phone via Android Health Connect. No account login or cloud server is required.
-              </Text>
-
-              {hcAvail === 'expo_go_or_unlinked' && (
-                <View style={styles.hcNoticeBox}>
-                  <Text style={styles.hcNoticeText}>
-                    Expo Go does not include the native Health Connect bridge. Build and install the Android APK to connect.
-                  </Text>
-                </View>
-              )}
+              <View style={styles.hcNoticeBox}>
+                <Text style={styles.hcStepsTitle}>HOW IT WORKS</Text>
+                <Text style={styles.hcNoticeText}>
+                  1. Grant read access for Steps, Heart Rate, Weight &amp; Body Fat.{'\n'}
+                  2. Ensure your fitness app or watch writes data into Health Connect.{'\n'}
+                  3. gritlog syncs locally each time you open the app — no account needed.
+                </Text>
+              </View>
 
               {hcState.connected ? (
                 <View style={styles.waterActionsRow}>
@@ -1156,7 +1181,7 @@ export function UtilitiesScreen({
                 </View>
               ) : (
                 <Button3D
-                  label={hcBusy ? 'Connecting…' : 'Connect Health Connect'}
+                  label={hcBusy ? 'Connecting…' : 'Connect'}
                   loading={hcBusy}
                   onPress={() => void handleHcConnect()}
                 />
@@ -1184,12 +1209,60 @@ export function UtilitiesScreen({
             </Animated.View>
 
             <View style={styles.sectionBlock}>
+              <Text style={styles.sectionTag}>LATEST SNAPSHOT</Text>
+              {(() => {
+                const sn = hcState.snapshot;
+                const cells: { label: string; value: string }[] = [];
+                if (sn.sleepMinutes !== null) {
+                  const hrs = Math.floor(sn.sleepMinutes / 60);
+                  const mins = sn.sleepMinutes % 60;
+                  cells.push({ label: 'SLEEP', value: `${hrs}h ${mins}m` });
+                }
+                if (sn.activeKcal !== null) cells.push({ label: 'ACTIVE BURN', value: `${sn.activeKcal} kcal` });
+                if (sn.totalKcal !== null) cells.push({ label: 'TOTAL BURN', value: `${sn.totalKcal} kcal` });
+                if (sn.distanceMeters !== null) {
+                  const val =
+                    profile.unitSystem === 'imperial'
+                      ? `${((sn.distanceMeters / 1000) * 0.621371).toFixed(2)} mi`
+                      : `${(sn.distanceMeters / 1000).toFixed(2)} km`;
+                  cells.push({ label: 'DISTANCE', value: val });
+                }
+                if (sn.floors !== null) cells.push({ label: 'FLOORS', value: `${sn.floors}` });
+                if (sn.hrvMs !== null) cells.push({ label: 'HRV', value: `${sn.hrvMs} ms` });
+                if (sn.spo2Pct !== null) cells.push({ label: 'SpO2', value: `${sn.spo2Pct}%` });
+                if (sn.respiratoryRate !== null) cells.push({ label: 'RESP RATE', value: `${sn.respiratoryRate}/m` });
+                if (sn.vo2Max !== null) cells.push({ label: 'VO2 MAX', value: `${sn.vo2Max}` });
+
+                if (cells.length === 0) {
+                  return (
+                    <View style={styles.hcNoticeBox}>
+                      <Text style={styles.hcNoticeText}>
+                        Connect and sync to view Sleep, Active Burn, Distance, HRV, SpO2, Respiratory Rate, VO2 Max, and Floors.
+                      </Text>
+                    </View>
+                  );
+                }
+
+                return (
+                  <View style={styles.hcSnapGrid}>
+                    {cells.map((c) => (
+                      <View key={c.label} style={styles.hcSnapCell}>
+                        <Text style={styles.hcSnapLbl}>{c.label}</Text>
+                        <Text style={styles.hcSnapVal}>{c.value}</Text>
+                      </View>
+                    ))}
+                  </View>
+                );
+              })()}
+            </View>
+
+            <View style={styles.sectionBlock}>
               <Text style={styles.sectionTag}>SYNCED DATA</Text>
 
               <View style={styles.remCard}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.remTitle}>Steps</Text>
-                  <Text style={styles.remMeta}>Daily aggregated total (no double-counting)</Text>
+                  <Text style={styles.remTitle}>Activity</Text>
+                  <Text style={styles.remMeta}>Steps, distance, floors &amp; calories burned</Text>
                 </View>
                 <Switch
                   value={hcState.syncSteps}
@@ -1201,8 +1274,8 @@ export function UtilitiesScreen({
 
               <View style={styles.remCard}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.remTitle}>Heart Rate</Text>
-                  <Text style={styles.remMeta}>Latest reading from the past 24 hours</Text>
+                  <Text style={styles.remTitle}>Heart &amp; Vitals</Text>
+                  <Text style={styles.remMeta}>Heart rate &amp; resting heart rate</Text>
                 </View>
                 <Switch
                   value={hcState.syncHeartRate}
@@ -1214,12 +1287,38 @@ export function UtilitiesScreen({
 
               <View style={styles.remCard}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.remTitle}>Weight &amp; Body Fat</Text>
-                  <Text style={styles.remMeta}>Syncs into Body Metrics &amp; Analysis trends</Text>
+                  <Text style={styles.remTitle}>Body Composition</Text>
+                  <Text style={styles.remMeta}>Weight, body fat, height, bone &amp; water mass</Text>
                 </View>
                 <Switch
                   value={hcState.syncBodyMetrics}
                   onValueChange={(v) => void handleHcTogglePref('syncBodyMetrics', v)}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </View>
+
+              <View style={styles.remCard}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.remTitle}>Nutrition</Text>
+                  <Text style={styles.remMeta}>Synced meals, calories &amp; macros (24h)</Text>
+                </View>
+                <Switch
+                  value={hcState.syncNutrition}
+                  onValueChange={(v) => void handleHcTogglePref('syncNutrition', v)}
+                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
+                  thumbColor={palette.inkPrimary}
+                />
+              </View>
+
+              <View style={styles.remCard}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.remTitle}>Sleep &amp; Recovery</Text>
+                  <Text style={styles.remMeta}>Sleep, HRV, SpO2, respiratory rate &amp; VO2 max</Text>
+                </View>
+                <Switch
+                  value={hcState.syncRecovery}
+                  onValueChange={(v) => void handleHcTogglePref('syncRecovery', v)}
                   trackColor={{ false: palette.borderStrong, true: palette.accent }}
                   thumbColor={palette.inkPrimary}
                 />
@@ -1382,16 +1481,6 @@ export function UtilitiesScreen({
                   </View>
                 </>
               )}
-
-              <View style={styles.enabledRow}>
-                <Text style={styles.enabledLabel}>Enable Notifications</Text>
-                <Switch
-                  value={draftEnabled}
-                  onValueChange={setDraftEnabled}
-                  trackColor={{ false: palette.borderStrong, true: palette.accent }}
-                  thumbColor={palette.inkPrimary}
-                />
-              </View>
             </ScrollView>
 
             <View style={styles.sheetFooter}>
@@ -2081,14 +2170,49 @@ const makeStyles = (colors: ThemePalette) =>
       borderWidth: 1,
       borderColor: colors.borderStrong,
       borderRadius: radius.md,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
+      paddingHorizontal: 13,
+      paddingVertical: 11,
+      gap: 5,
+    },
+    hcStepsTitle: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 9.5,
+      letterSpacing: 0.9,
     },
     hcNoticeText: {
       color: colors.inkSecondary,
       fontFamily: fonts.bodyRegular,
-      fontSize: 12,
-      lineHeight: 17,
+      fontSize: 12.2,
+      lineHeight: 19,
+    },
+    hcSnapGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    hcSnapCell: {
+      width: '31%',
+      flexGrow: 1,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.2,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      gap: 2,
+    },
+    hcSnapLbl: {
+      color: colors.accent,
+      fontFamily: fonts.monoBold,
+      fontSize: 8.5,
+      letterSpacing: 0.5,
+    },
+    hcSnapVal: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 14,
+      fontVariant: ['tabular-nums'],
     },
     hcSettingsLink: {
       flexDirection: 'row',

@@ -39,6 +39,26 @@ export async function addStepLog(steps: number, localDate?: string): Promise<str
   return id;
 }
 
+export async function adjustStepAmount(
+  deltaSteps: number,
+  localDate?: string,
+): Promise<number> {
+  const dateKey = localDate ?? getLocalDateString();
+  const current = await getStepsForDate(dateKey);
+  const rounded = Math.round(deltaSteps);
+  if (rounded === 0) return current.totalSteps;
+  const clampedDelta =
+    rounded < 0 ? -Math.min(current.totalSteps, Math.abs(rounded)) : Math.min(50000, rounded);
+  if (clampedDelta === 0) return current.totalSteps;
+  const db = await getDatabase();
+  await db.runAsync(
+    `INSERT INTO step_logs (id, local_date, steps, source, created_at, deleted_at)
+     VALUES (?, ?, ?, 'manual', ?, NULL)`,
+    [createClientId('step'), dateKey, clampedDelta, new Date().toISOString()],
+  );
+  return Math.max(0, current.totalSteps + clampedDelta);
+}
+
 export async function upsertHealthConnectSteps(
   steps: number,
   localDate?: string,
@@ -90,7 +110,7 @@ export async function getStepsForDate(localDate?: string): Promise<{
       createdAt: r.created_at,
     };
   });
-  return { totalSteps, logs };
+  return { totalSteps: Math.max(0, totalSteps), logs };
 }
 
 export async function undoLastStepLog(localDate?: string): Promise<boolean> {

@@ -49,7 +49,9 @@ import {
 } from '../../storage/vitalsRepository';
 import {
   DEFAULT_TRACKING_SETTINGS,
+  getWaterPresets,
   loadTrackingSettings,
+  ozToMl,
   type TrackingSettings,
 } from '../../storage/vitalsStore';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
@@ -327,30 +329,46 @@ export function QuickLogSheet({
             {view === 'water' && (
               <View style={styles.form}>
                 <View style={styles.presetRow}>
-                  {[250, 500, 750].map((ml) => (
+                  {getWaterPresets(tracking.waterUnit).map((amt) => (
                     <Pressable
-                      key={ml}
+                      key={amt}
                       disabled={saving}
-                      onPress={() => void handleQuickWater(ml)}
+                      onPress={() =>
+                        void handleQuickWater(tracking.waterUnit === 'oz' ? ozToMl(amt) : amt)
+                      }
                       style={styles.presetBtn}
                     >
-                      <Text style={styles.presetText}>+{ml} ml</Text>
+                      <Text style={styles.presetText}>
+                        +{amt} {tracking.waterUnit}
+                      </Text>
                     </Pressable>
                   ))}
                 </View>
-                <Text style={styles.label}>CUSTOM AMOUNT (ML)</Text>
+                <Text style={styles.label}>
+                  CUSTOM AMOUNT ({tracking.waterUnit.toUpperCase()})
+                </Text>
                 <TextInput
                   value={waterCustom}
                   onChangeText={(v) => setWaterCustom(v.replace(/[^0-9]/g, ''))}
                   keyboardType="number-pad"
-                  placeholder="e.g. 350"
+                  placeholder={tracking.waterUnit === 'oz' ? 'e.g. 12' : 'e.g. 350'}
                   placeholderTextColor={palette.inkMuted}
                   style={styles.input}
                 />
                 <Button3D
                   label="Add Water"
                   loading={saving}
-                  onPress={() => void handleQuickWater(parseInt(waterCustom, 10) || 250)}
+                  onPress={() => {
+                    const raw = parseInt(waterCustom, 10);
+                    const fallbackMl = 250;
+                    const ml =
+                      Number.isFinite(raw) && raw > 0
+                        ? tracking.waterUnit === 'oz'
+                          ? ozToMl(raw)
+                          : raw
+                        : fallbackMl;
+                    void handleQuickWater(ml);
+                  }}
                 />
               </View>
             )}
