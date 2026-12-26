@@ -72,7 +72,7 @@ import {
   type BackupSummaryCounts,
 } from '../../storage/backupService';
 import { saveProfile } from '../../storage/localProfileStore';
-import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
 import {
   FaqView,
@@ -687,8 +687,8 @@ export function ProfileSettingsView({
       >
         {section === 'hub' && (
           <>
-            {/* Top Identity Row (tap avatar to change photo) */}
-            <View style={styles.hubIdentity}>
+            {/* Signature Bento Profile Hero Card */}
+            <View style={styles.heroCard}>
               <Pressable
                 onPress={() => {
                   void Haptics.selectionAsync();
@@ -708,116 +708,121 @@ export function ProfileSettingsView({
                   <Camera size={11} color={palette.inkPrimary} strokeWidth={2.5} />
                 </View>
               </Pressable>
-              <Pressable style={{ flex: 1, gap: 2 }} onPress={() => openSection('profile')}>
+              <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.profileName} numberOfLines={1}>
                   {fullName}
                 </Text>
                 <Text style={styles.profileMeta} numberOfLines={1}>
                   {age || profile.age} yrs · {GOAL_LABELS[selectedGoals[0] ?? profile.goal]}
                 </Text>
-              </Pressable>
-              <Pressable onPress={() => openSection('profile')} hitSlop={8}>
-                <ChevronRight size={18} color={palette.inkMuted} strokeWidth={2.2} />
+              </View>
+              <Pressable
+                onPress={() => openSection('profile')}
+                style={styles.editPill}
+                accessibilityRole="button"
+                accessibilityLabel="Edit Profile"
+              >
+                <Text style={styles.editPillText}>Edit</Text>
               </Pressable>
             </View>
 
-            {/* Account Section */}
-            <Text style={styles.groupHeading}>Account</Text>
-            <View style={styles.groupList}>
-              <SettingsRow
-                icon={User}
-                label="Profile"
-                onPress={() => openSection('profile')}
-              />
-              <SettingsRow
-                icon={Dumbbell}
-                label="Training Preferences"
-                onPress={() => openSection('training')}
-              />
+            {/* 2x2 Quick Controls Bento Grid */}
+            <View style={styles.bentoGrid}>
+              <View style={styles.bentoRow}>
+                <BentoTile
+                  icon={Moon}
+                  title="Theme"
+                  value={palette.isDark ? 'Dark' : 'Light'}
+                  dotColor={palette.accent}
+                  onPress={() => openSection('theme')}
+                />
+                <BentoTile
+                  icon={Ruler}
+                  title="Units"
+                  value={unitSystem === 'metric' ? 'kg / cm' : 'lb / in'}
+                  onPress={() => openSection('units')}
+                />
+              </View>
+              <View style={styles.bentoRow}>
+                <BentoTile
+                  icon={Dumbbell}
+                  title="Training"
+                  value={`${trainingDays}d/wk · ${EXPERIENCE_LABELS[experienceLevel].split(' ')[0]}`}
+                  onPress={() => openSection('training')}
+                />
+                <BentoTile
+                  icon={SlidersHorizontal}
+                  title="Workouts"
+                  value="Rest & RPE"
+                  onPress={() => openSection('workout_settings')}
+                />
+              </View>
+            </View>
+
+            {/* System & Data Inset Card */}
+            <View style={styles.insetCard}>
               {onOpenNotifications && (
                 <SettingsRow
                   icon={Bell}
                   label="Notifications"
+                  subtitle="Hydration & custom reminders"
                   onPress={() => {
                     void Haptics.selectionAsync();
                     onOpenNotifications();
                   }}
-                  last
                 />
               )}
-            </View>
-
-            {/* Preferences Section */}
-            <Text style={styles.groupHeading}>Preferences</Text>
-            <View style={styles.groupList}>
-              <SettingsRow
-                icon={SlidersHorizontal}
-                label="Workout Settings"
-                onPress={() => openSection('workout_settings')}
-              />
-              <SettingsRow
-                icon={Ruler}
-                label="Units & Schedule"
-                value={unitSystem === 'metric' ? 'kg / cm' : 'lb / in'}
-                onPress={() => openSection('units')}
-              />
-              <SettingsRow
-                icon={Moon}
-                label="Theme"
-                onPress={() => openSection('theme')}
-              />
               <SettingsRow
                 icon={Upload}
                 label="Export & Import Data"
+                subtitle={`${counts.totalExercises} exercises · ${counts.workouts} workouts`}
                 onPress={() => openSection('data')}
                 last
               />
             </View>
 
-            {/* Guides Section */}
-            <Text style={styles.groupHeading}>Guides</Text>
-            <View style={styles.groupList}>
-              <SettingsRow
+            {/* 3-Column Guides Strip */}
+            <Text style={styles.miniHeading}>GUIDES</Text>
+            <View style={styles.guidesRow}>
+              <GuideTile
                 icon={Info}
-                label="Getting Started Guide"
+                label="Start"
                 onPress={() => openSection('getting_started')}
               />
-              <SettingsRow
+              <GuideTile
                 icon={BookOpen}
-                label="Routine Help"
+                label="Routines"
                 onPress={() => openSection('routine_help')}
               />
-              <SettingsRow
+              <GuideTile
                 icon={Layers}
-                label="Program Help"
+                label="Programs"
                 onPress={() => openSection('program_help')}
-                last
               />
             </View>
 
-            {/* Help Section */}
-            <Text style={styles.groupHeading}>Help</Text>
-            <View style={styles.groupList}>
+            {/* Help & Info Inset Card */}
+            <View style={styles.insetCard}>
               <SettingsRow
                 icon={HelpCircle}
-                label="Frequently Asked Questions"
+                label="FAQ"
+                subtitle="Search guides & answers"
                 onPress={() => openSection('faq')}
               />
               <SettingsRow
                 icon={Info}
-                label="About"
+                label="About gritlog"
+                subtitle="Offline SQLite v7"
                 value="v0.7.0"
                 onPress={() => openSection('about')}
                 last
               />
             </View>
 
-            {/* Bottom Danger Action (matching Logout slot in reference) */}
-            <View style={styles.dangerSection}>
-              <Pressable onPress={handleDangerReset} style={styles.resetRow}>
-                <Text style={styles.resetRowText}>Reset All Data</Text>
-              </Pressable>
-            </View>
+            {/* Compact Outlined Danger Action */}
+            <Pressable onPress={handleDangerReset} style={styles.resetPill}>
+              <Text style={styles.resetRowText}>Reset All Data</Text>
+            </Pressable>
           </>
         )}
 
@@ -1248,15 +1253,71 @@ export function ProfileSettingsView({
   );
 }
 
+function BentoTile({
+  icon: Icon,
+  title,
+  value,
+  dotColor,
+  onPress,
+}: {
+  icon: typeof User;
+  title: string;
+  value: string;
+  dotColor?: string;
+  onPress: () => void;
+}) {
+  const { palette } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable onPress={onPress} style={styles.bentoTile}>
+      <View style={styles.bentoTileTop}>
+        <View style={styles.bentoIconWrap}>
+          <Icon size={17} color={palette.accent} strokeWidth={2.1} />
+        </View>
+        {dotColor ? (
+          <View style={[styles.themeDot, { backgroundColor: dotColor }]} />
+        ) : null}
+      </View>
+      <View style={{ gap: 2 }}>
+        <Text style={styles.bentoTitle}>{title}</Text>
+        <Text style={styles.bentoValue} numberOfLines={1}>
+          {value}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function GuideTile({
+  icon: Icon,
+  label,
+  onPress,
+}: {
+  icon: typeof User;
+  label: string;
+  onPress: () => void;
+}) {
+  const { palette } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable onPress={onPress} style={styles.guideTile}>
+      <Icon size={18} color={palette.accent} strokeWidth={2.1} />
+      <Text style={styles.guideTileLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function SettingsRow({
   icon: Icon,
   label,
+  subtitle,
   value,
   last = false,
   onPress,
 }: {
   icon: typeof User;
   label: string;
+  subtitle?: string;
   value?: string;
   last?: boolean;
   onPress: () => void;
@@ -1268,10 +1329,19 @@ function SettingsRow({
       onPress={onPress}
       style={[styles.settingsRow, !last && styles.settingsRowBorder]}
     >
-      <Icon size={20} color={palette.inkPrimary} strokeWidth={1.9} />
-      <Text style={styles.settingsRowLabel}>{label}</Text>
+      <View style={styles.rowIconChip}>
+        <Icon size={16} color={palette.accent} strokeWidth={2.1} />
+      </View>
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={styles.settingsRowLabel}>{label}</Text>
+        {subtitle ? (
+          <Text style={styles.settingsRowSub} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
       {value ? <Text style={styles.settingsRowVal}>{value}</Text> : null}
-      <ChevronRight size={17} color={palette.inkMuted} strokeWidth={2} />
+      <ChevronRight size={16} color={palette.inkMuted} strokeWidth={2.1} />
     </Pressable>
   );
 }
@@ -1309,7 +1379,10 @@ function Field({
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
     hubScroll: {
-      paddingBottom: 48,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: 42,
+      gap: 12,
     },
     detailScroll: {
       paddingHorizontal: spacing.lg,
@@ -1338,14 +1411,109 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.displayBold,
       fontSize: 17,
     },
-    hubIdentity: {
+    heroCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: 18,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.borderSubtle,
+      gap: 13,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.xl,
+      padding: 15,
+    },
+    editPill: {
+      paddingHorizontal: 13,
+      paddingVertical: 7,
+      borderRadius: radius.pill,
+      backgroundColor: withAlpha(colors.accent, 0.14),
+      borderWidth: 1,
+      borderColor: withAlpha(colors.accent, 0.4),
+    },
+    editPillText: {
+      color: colors.accent,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12.5,
+    },
+    bentoGrid: {
+      gap: 10,
+    },
+    bentoRow: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    bentoTile: {
+      flex: 1,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      padding: 14,
+      gap: 12,
+    },
+    bentoTileTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    bentoIconWrap: {
+      width: 34,
+      height: 34,
+      borderRadius: 11,
+      backgroundColor: withAlpha(colors.accent, 0.14),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    themeDot: {
+      width: 11,
+      height: 11,
+      borderRadius: 6,
+      borderWidth: 1.5,
+      borderColor: colors.inkPrimary,
+    },
+    bentoTitle: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.displayBold,
+      fontSize: 14.5,
+    },
+    bentoValue: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+    },
+    insetCard: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+    },
+    miniHeading: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoBold,
+      fontSize: 10,
+      letterSpacing: 0.9,
+      marginTop: 4,
+      paddingHorizontal: 4,
+    },
+    guidesRow: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    guideTile: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 15,
+      borderRadius: radius.lg,
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+    },
+    guideTileLabel: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 12.5,
     },
     avatarWrap: {
       width: 58,
@@ -1391,58 +1559,54 @@ const makeStyles = (colors: ThemePalette) =>
       fontFamily: fonts.bodyRegular,
       fontSize: 12.5,
     },
-    groupHeading: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.displayBold,
-      fontSize: 13.5,
-      paddingHorizontal: spacing.lg,
-      paddingTop: 22,
-      paddingBottom: 10,
-    },
-    groupList: {
-      backgroundColor: colors.bgSurface,
-      borderTopWidth: 1,
-      borderBottomWidth: 1,
-      borderColor: colors.borderSubtle,
+    rowIconChip: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: withAlpha(colors.accent, 0.14),
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     settingsRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: 15,
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 13,
     },
     settingsRowBorder: {
       borderBottomWidth: 1,
       borderBottomColor: colors.borderSubtle,
     },
     settingsRowLabel: {
-      flex: 1,
       color: colors.inkPrimary,
+      fontFamily: fonts.bodyMedium,
+      fontSize: 14,
+    },
+    settingsRowSub: {
+      color: colors.inkMuted,
       fontFamily: fonts.bodyRegular,
-      fontSize: 15,
+      fontSize: 11.5,
     },
     settingsRowVal: {
-      color: colors.inkMuted,
+      color: colors.inkSecondary,
       fontFamily: fonts.monoMedium,
-      fontSize: 12,
+      fontSize: 11.5,
     },
-    dangerSection: {
-      marginTop: 26,
+    resetPill: {
+      marginTop: 6,
+      paddingVertical: 14,
+      borderRadius: radius.lg,
       backgroundColor: colors.bgSurface,
-      borderTopWidth: 1,
-      borderBottomWidth: 1,
-      borderColor: colors.borderSubtle,
-    },
-    resetRow: {
-      paddingVertical: 16,
+      borderWidth: 1.5,
+      borderColor: withAlpha(colors.error, 0.45),
       alignItems: 'center',
       justifyContent: 'center',
     },
     resetRowText: {
       color: colors.error,
       fontFamily: fonts.bodyMedium,
-      fontSize: 15,
+      fontSize: 14,
     },
     card: {
       backgroundColor: colors.bgSurface,
