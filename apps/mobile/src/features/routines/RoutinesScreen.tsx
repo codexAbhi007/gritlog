@@ -82,6 +82,7 @@ export function RoutinesScreen({
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Routine | null>(null);
 
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [tplPickerOpen, setTplPickerOpen] = useState(false);
   const [tplSelected, setTplSelected] = useState<Record<string, boolean>>({});
   const [loadingTpls, setLoadingTpls] = useState(false);
@@ -258,13 +259,12 @@ export function RoutinesScreen({
           <Pressable
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setEditing(null);
-              setEditorOpen(true);
+              setNewMenuOpen(true);
             }}
-            style={styles.newBtn}
+            style={styles.addIconBtn}
+            accessibilityLabel="Add routine"
           >
-            <Plus size={15} color={colors.accentVoltInk} strokeWidth={3} />
-            <Text style={styles.newText}>New</Text>
+            <Plus size={19} color={colors.accentVoltInk} strokeWidth={2.6} />
           </Pressable>
         </View>
       </View>
@@ -275,7 +275,7 @@ export function RoutinesScreen({
             <Calendar size={28} color={colors.accentVolt} strokeWidth={2.2} />
             <Text style={styles.emptyTitle}>No routines yet</Text>
             <Text style={styles.emptySub}>
-              Pick from proven starter splits or build your own.
+              Tap + to load starter splits or build your own.
             </Text>
           </View>
         ) : (
@@ -337,24 +337,58 @@ export function RoutinesScreen({
           })
         )}
 
-        {/* Always-clear primary actions: Load Base Routines + Create Custom Routine */}
-        <View style={styles.actionsBlock}>
-          <Button3D
-            label="Load Base Routines"
-            onPress={openTemplatePicker}
-            leftIcon={<Layers size={16} color={colors.accentVoltInk} strokeWidth={2.6} />}
-          />
-          <Button3D
-            label="Create Custom Routine"
-            variant="secondary"
-            onPress={() => {
-              setEditing(null);
-              setEditorOpen(true);
-            }}
-            leftIcon={<Plus size={17} color={colors.inkPrimary} strokeWidth={2.6} />}
-          />
-        </View>
       </ScrollView>
+
+      {/* Clean + New Action Sheet */}
+      <Modal
+        visible={newMenuOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setNewMenuOpen(false)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => setNewMenuOpen(false)}>
+          <Pressable style={styles.actionSheet} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.actionHandle} />
+            <Text style={styles.actionSheetTitle}>Add Routine</Text>
+
+            <Pressable
+              onPress={() => {
+                setNewMenuOpen(false);
+                openTemplatePicker();
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <Layers size={18} color={colors.accentVolt} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Load Base Routines</Text>
+                <Text style={styles.actionOptionSub}>Pick from proven starter splits</Text>
+              </View>
+              <ChevronRight size={16} color={colors.inkMuted} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setNewMenuOpen(false);
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setEditing(null);
+                setEditorOpen(true);
+              }}
+              style={styles.actionOption}
+            >
+              <View style={styles.actionIconBox}>
+                <Plus size={18} color={colors.accentVolt} strokeWidth={2.4} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.actionOptionTitle}>Create Custom Routine</Text>
+                <Text style={styles.actionOptionSub}>Build your own split from scratch</Text>
+              </View>
+              <ChevronRight size={16} color={colors.inkMuted} />
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Base Routine Template Picker Modal (with Toggles) */}
       <Modal
@@ -650,21 +684,15 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     fontSize: 30,
     letterSpacing: -0.9,
   },
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.accentVolt,
-    borderBottomWidth: 3.5,
-    borderBottomColor: colors.accentVoltLip,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+  addIconBtn: {
+    width: 38,
+    height: 38,
     borderRadius: radius.md,
-  },
-  newText: {
-    color: colors.accentVoltInk,
-    fontFamily: fonts.displayBold,
-    fontSize: 13.5,
+    backgroundColor: colors.accentVolt,
+    borderBottomWidth: 2.5,
+    borderBottomColor: colors.accentVoltLip,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     paddingHorizontal: spacing.lg,
@@ -1025,5 +1053,60 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     color: colors.inkMuted,
     fontFamily: fonts.monoMedium,
     fontSize: 11,
+  },
+  actionSheet: {
+    backgroundColor: colors.bgCanvas,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    borderTopWidth: 1.5,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 10,
+  },
+  actionHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+    marginBottom: 4,
+  },
+  actionSheetTitle: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.displayBold,
+    fontSize: 18,
+    marginBottom: 2,
+  },
+  actionOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 13,
+    borderRadius: radius.md,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.borderSubtle,
+  },
+  actionIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionOptionTitle: {
+    color: colors.inkPrimary,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14.5,
+  },
+  actionOptionSub: {
+    color: colors.inkMuted,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 12,
   },
 });
