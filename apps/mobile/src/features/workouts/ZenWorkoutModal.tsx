@@ -18,6 +18,7 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -26,19 +27,22 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
 import { gritAlert } from '../../components/GritDialog';
 import Animated, {
+  Easing,
   FadeIn,
   SlideInRight,
-  SlideOutLeft,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -216,6 +220,8 @@ export function ZenWorkoutModal({
   const [restRemaining, setRestRemaining] = useState(0);
   const [restTotal, setRestTotal] = useState(0);
   const [restTransitionTargetIdx, setRestTransitionTargetIdx] = useState<number | null>(null);
+  const [clockNowMs, setClockNowMs] = useState(() => Date.now());
+  const restCompletedForEndRef = useRef<number | null>(null);
   const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saving, setSaving] = useState(false);
   const [workoutSettings, setWorkoutSettings] = useState<WorkoutSettings>(DEFAULT_WORKOUT_SETTINGS);
@@ -285,6 +291,47 @@ export function ZenWorkoutModal({
   const progressAnim = useSharedValue(0);
   const cardPop = useSharedValue(1);
   const badgePop = useSharedValue(1);
+  const { height: screenHeight } = useWindowDimensions();
+  const sheetY = useSharedValue(screenHeight);
+  const backdropOpacity = useSharedValue(0);
+  const isClosingRef = useRef(false);
+  const initialExerciseIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (visible) {
+      isClosingRef.current = false;
+      initialExerciseIdRef.current = session.blocks[session.currentIdx]?.id ?? null;
+      sheetY.value = screenHeight;
+      backdropOpacity.value = 0;
+      sheetY.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
+      backdropOpacity.value = withTiming(1, { duration: 200 });
+    }
+  }, [visible, screenHeight, sheetY, backdropOpacity]);
+
+  const handleSmoothMinimize = () => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
+    Keyboard.dismiss();
+    void Haptics.selectionAsync();
+    backdropOpacity.value = withTiming(0, { duration: 180 });
+    sheetY.value = withTiming(
+      screenHeight,
+      { duration: 210, easing: Easing.in(Easing.cubic) },
+      (finished) => {
+        if (finished) {
+          scheduleOnRN(onPauseToApp);
+        }
+      },
+    );
+  };
+
+  const sheetSlideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.value }],
+  }));
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
 
   const totalSets = session.blocks.reduce((acc, b) => acc + b.sets.length, 0);
   const completedSets = session.blocks.reduce(
@@ -333,41 +380,62 @@ export function ZenWorkoutModal({
     });
   };
 
+  // Single master 250ms clock driving BOTH live workout elapsed timer AND rest countdown in exact lockstep
   useEffect(() => {
-    const computeRest = () => {
-      if (session.paused) {
-        if (session.restPausedLeftSec && session.restPausedLeftSec > 0) {
-          setRestRemaining(session.restPausedLeftSec);
-          setRestTotal((t) => Math.max(t, session.restTotalSec ?? session.restPausedLeftSec ?? 0));
-        }
-        return;
-      }
-      if (!session.restEndAtMs) {
+    if (!visible || session.paused) return;
+    setClockNowMs(Date.now());
+    const id = setInterval(() => {
+      setClockNowMs(Date.now());
+    }, 250);
+    return () => clearInterval(id);
+  }, [visible, session.paused]);
+
+  const displayElapsedSec = computeLiveElapsedSec(session, clockNowMs);
+
+  // Derive rest countdown synchronously from the exact same clockNowMs snapshot
+  useEffect(() => {
+    if (session.paused) {
+      if (session.restPausedLeftSec && session.restPausedLeftSec > 0) {
+        setRestRemaining(session.restPausedLeftSec);
+        setRestTotal((t) => Math.max(t, session.restTotalSec ?? session.restPausedLeftSec ?? 0));
+      } else {
         setRestRemaining(0);
-        return;
       }
-      const left = Math.max(0, Math.ceil((session.restEndAtMs - Date.now()) / 1000));
-      setRestRemaining(left);
-      setRestTotal(session.restTotalSec ?? left);
-      if (left <= 0) {
+      return;
+    }
+
+    const endAt = session.restEndAtMs;
+    if (!endAt) {
+      setRestRemaining(0);
+      restCompletedForEndRef.current = null;
+      return;
+    }
+
+    const totalSec = Math.max(1, session.restTotalSec ?? restTotal);
+    const msLeft = endAt - clockNowMs;
+    if (msLeft <= 0) {
+      setRestRemaining(0);
+      if (restCompletedForEndRef.current !== endAt) {
+        restCompletedForEndRef.current = endAt;
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        const jumpTo = restTransitionTargetIdx;
+        setRestTransitionTargetIdx(null);
         onChangeSession((prev) => {
-          const jumpTo = restTransitionTargetIdx;
           if (jumpTo !== null && jumpTo >= 0 && jumpTo < prev.blocks.length) {
             return { ...prev, restEndAtMs: null, restTotalSec: 0, currentIdx: jumpTo };
           }
           return { ...prev, restEndAtMs: null, restTotalSec: 0 };
         });
-        setRestTransitionTargetIdx(null);
       }
-    };
+      return;
+    }
 
-    computeRest();
-    if (!visible || session.paused || !session.restEndAtMs) return;
-    const id = setInterval(computeRest, 500);
-    return () => clearInterval(id);
+    // Clamp to totalSec so initial frame always shows exact 1:30 → 1:29 → 1:28 with zero skips
+    const secsLeft = Math.min(totalSec, Math.max(1, Math.ceil(msLeft / 1000)));
+    setRestRemaining(secsLeft);
+    setRestTotal(totalSec);
   }, [
-    visible,
+    clockNowMs,
     session.paused,
     session.restEndAtMs,
     session.restTotalSec,
@@ -910,8 +978,17 @@ export function ZenWorkoutModal({
   let normalSetCounter = 0;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onPauseToApp}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+    <Modal
+      visible={visible}
+      transparent
+      statusBarTranslucent
+      animationType="none"
+      onRequestClose={handleSmoothMinimize}
+    >
+      <View style={styles.sheetHost}>
+        <Animated.View style={[styles.sheetBackdropFill, backdropStyle]} />
+        <Animated.View style={[styles.sheetFrame, sheetSlideStyle]}>
+          <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         {celebration ? (
           <Animated.View entering={FadeIn.duration(240)} style={styles.celebRoot}>
             <Animated.View style={[styles.celebCircle, celebStyle]}>
@@ -962,13 +1039,10 @@ export function ZenWorkoutModal({
             style={styles.flex}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           >
-            {/* Top Bar with explicit Minimize button (keeps timer running/paused state intact) */}
+            {/* Top Bar with explicit Minimize button (smooth 60fps UI-thread slide down) */}
             <View style={styles.topHeaderZone}>
               <Pressable
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  onPauseToApp();
-                }}
+                onPress={handleSmoothMinimize}
                 hitSlop={8}
                 style={styles.minimizeBtn}
                 accessibilityRole="button"
@@ -1006,7 +1080,7 @@ export function ZenWorkoutModal({
 
                 <View style={styles.timerCenter}>
                   {workoutSettings.inlineTimer ? (
-                    <Text style={styles.timerVal}>{formatTimer(session.elapsedSec)}</Text>
+                    <Text style={styles.timerVal}>{formatTimer(displayElapsedSec)}</Text>
                   ) : (
                     <Text style={styles.timerVal}>{session.paused ? 'Paused' : 'Active'}</Text>
                   )}
@@ -1128,8 +1202,12 @@ export function ZenWorkoutModal({
               ) : (
                 <Animated.View
                   key={activeBlock.id}
-                  entering={SlideInRight.duration(260)}
-                  exiting={SlideOutLeft.duration(200)}
+                  entering={
+                    initialExerciseIdRef.current !== null &&
+                    initialExerciseIdRef.current !== activeBlock.id
+                      ? SlideInRight.duration(220)
+                      : undefined
+                  }
                   style={[styles.focusCard, cardPopStyle]}
                 >
                   <View style={styles.focusMetaRow}>
@@ -1571,6 +1649,8 @@ export function ZenWorkoutModal({
           onClose={() => setDetailExercise(null)}
         />
       </SafeAreaView>
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
@@ -1603,8 +1683,7 @@ function CircularRestCard({
 
   return (
     <Animated.View
-      entering={SlideInRight.duration(260)}
-      exiting={SlideOutLeft.duration(200)}
+      entering={SlideInRight.duration(220)}
       style={styles.circleRestCard}
     >
       <Text style={styles.circleDoneLabel} numberOfLines={1}>
@@ -1670,6 +1749,21 @@ function CircularRestCard({
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
+    sheetHost: {
+      flex: 1,
+    },
+    sheetBackdropFill: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: 'rgba(0,0,0,0.55)',
+    },
+    sheetFrame: {
+      flex: 1,
+      backgroundColor: colors.bgCanvas,
+    },
     safeArea: {
       flex: 1,
       backgroundColor: colors.bgCanvas,

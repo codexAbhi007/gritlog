@@ -258,18 +258,16 @@ export function MainShell({
     return () => sub.remove();
   }, []);
 
-  // Wall-clock accurate timer tick (never drifts when minimized or phone locked)
+  // Separate lightweight mini-bar clock — NEVER mutates zenSession or writes AsyncStorage every second!
+  const [miniBarNowMs, setMiniBarNowMs] = useState(() => Date.now());
   useEffect(() => {
-    if (!zenSession || zenSession.paused) return;
+    if (!zenSession || zenVisible || zenSession.paused) return;
+    setMiniBarNowMs(Date.now());
     const id = setInterval(() => {
-      setZenSession((prev) =>
-        prev && !prev.paused
-          ? { ...prev, elapsedSec: computeLiveElapsedSec(prev) }
-          : prev,
-      );
-    }, 1000);
+      setMiniBarNowMs(Date.now());
+    }, 500);
     return () => clearInterval(id);
-  }, [Boolean(zenSession), zenSession?.paused]);
+  }, [Boolean(zenSession), zenVisible, zenSession?.paused]);
 
   const bumpRefresh = () => setRefreshToken((n) => n + 1);
 
@@ -410,7 +408,7 @@ export function MainShell({
               {zenSession.paused ? 'SESSION PAUSED' : 'WORKOUT IN PROGRESS'}
             </Text>
             <Text style={styles.pausedTitle} numberOfLines={1}>
-              {zenSession.title} · {formatTimer(zenSession.elapsedSec)}
+              {zenSession.title} · {formatTimer(computeLiveElapsedSec(zenSession, miniBarNowMs))}
             </Text>
           </View>
           <View style={styles.resumePill}>

@@ -9,8 +9,9 @@ import {
   Utensils,
   X,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -21,6 +22,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { Button3D } from '../../components/Button3D';
 import { gritAlert } from '../../components/GritDialog';
@@ -84,6 +92,44 @@ export function QuickLogSheet({
   // Heart rate
   const [bpmStr, setBpmStr] = useState('');
   const [hrContext, setHrContext] = useState<HeartRateContext>('resting');
+
+  const sheetY = useSharedValue(480);
+  const backdropOpacity = useSharedValue(0);
+  const isClosingRef = useRef(false);
+
+  useEffect(() => {
+    if (visible) {
+      isClosingRef.current = false;
+      sheetY.value = 480;
+      backdropOpacity.value = 0;
+      backdropOpacity.value = withTiming(1, { duration: 190 });
+      sheetY.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
+    }
+  }, [visible, sheetY, backdropOpacity]);
+
+  const handleSmoothClose = () => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
+    Keyboard.dismiss();
+    backdropOpacity.value = withTiming(0, { duration: 160 });
+    sheetY.value = withTiming(
+      480,
+      { duration: 190, easing: Easing.in(Easing.cubic) },
+      (finished) => {
+        if (finished) {
+          scheduleOnRN(onClose);
+        }
+      },
+    );
+  };
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
+
+  const sheetSlideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.value }],
+  }));
 
   useEffect(() => {
     if (!visible) return;
@@ -193,15 +239,16 @@ export function QuickLogSheet({
       visible={visible}
       transparent
       statusBarTranslucent
-      animationType="slide"
-      onRequestClose={onClose}
+      animationType="none"
+      onRequestClose={handleSmoothClose}
     >
       <KeyboardAvoidingView
-        style={styles.backdrop}
+        style={styles.host}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <Pressable style={{ flex: 1 }} onPress={onClose} />
-        <View style={styles.sheet}>
+        <Animated.View style={[styles.backdropFill, backdropStyle]} />
+        <Pressable style={{ flex: 1 }} onPress={handleSmoothClose} />
+        <Animated.View style={[styles.sheet, sheetSlideStyle]}>
           <View style={styles.head}>
             {view !== 'menu' && (
               <Pressable onPress={() => setView('menu')} style={styles.iconBtn}>
@@ -212,7 +259,7 @@ export function QuickLogSheet({
             <Pressable
               onPress={() => {
                 void Haptics.selectionAsync();
-                onClose();
+                handleSmoothClose();
               }}
               style={styles.iconBtn}
               accessibilityRole="button"
@@ -411,7 +458,7 @@ export function QuickLogSheet({
               </View>
             )}
           </ScrollView>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -452,18 +499,27 @@ function QuickRow({
 
 const makeStyles = (colors: ThemePalette) =>
   StyleSheet.create({
-    backdrop: {
+    host: {
       flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.68)',
       justifyContent: 'flex-end',
+    },
+    backdropFill: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: 'rgba(0,0,0,0.6)',
     },
     sheet: {
       maxHeight: '82%',
       backgroundColor: colors.bgCanvas,
       borderTopLeftRadius: radius.xl,
       borderTopRightRadius: radius.xl,
-      borderTopWidth: 1.5,
+      borderWidth: 1.5,
+      borderBottomWidth: 0,
       borderColor: colors.borderStrong,
+      overflow: 'hidden',
     },
     head: {
       flexDirection: 'row',
