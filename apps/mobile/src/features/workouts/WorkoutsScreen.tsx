@@ -24,6 +24,7 @@ import {
 import { gritAlert } from '../../components/GritDialog';
 
 import { Button3D } from '../../components/Button3D';
+import { GritSpinner } from '../../components/Loaders';
 import { formatDuration, gramsToDisplayWeight } from '../../domain/exercise';
 import type { UnitSystem } from '../../domain/profile';
 import {
@@ -58,21 +59,30 @@ export function WorkoutsScreen({
   const { palette: colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
   const [sessions, setSessions] = useState<WorkoutSessionSummary[]>([]);
   const [detail, setDetail] = useState<WorkoutSessionDetail | null>(null);
   const [editingDetail, setEditingDetail] = useState<WorkoutSessionDetail | null>(null);
 
   const refresh = useCallback(async () => {
-    const list = await listWorkoutSessions(search);
-    setSessions(list);
+    try {
+      const list = await listWorkoutSessions(search);
+      setSessions(list);
+    } finally {
+      setLoading(false);
+    }
   }, [search]);
 
   useEffect(() => {
+    if (loading) {
+      void refresh();
+      return;
+    }
     const t = setTimeout(() => {
       void refresh();
     }, 90);
     return () => clearTimeout(t);
-  }, [refresh, refreshToken]);
+  }, [refresh, refreshToken, loading]);
 
   const openSession = async (id: string) => {
     void Haptics.selectionAsync();
@@ -137,16 +147,21 @@ export function WorkoutsScreen({
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View style={styles.emptyCard}>
-            <View style={styles.emptyIconBox}>
-              <ClipboardList size={26} color={colors.accentVolt} strokeWidth={2.2} />
+          loading ? (
+            <View style={styles.loaderWrap}>
+              <GritSpinner size={56} />
             </View>
-            <Text style={styles.emptyTitle}>No Workouts Found</Text>
-            <Text style={styles.emptySub}>
-              Start a session from Today or Routines, or log a freestyle workout.
-            </Text>
-            
-          </View>
+          ) : (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconBox}>
+                <ClipboardList size={26} color={colors.accentVolt} strokeWidth={2.2} />
+              </View>
+              <Text style={styles.emptyTitle}>No Workouts Found</Text>
+              <Text style={styles.emptySub}>
+                Start a session from Today or Routines, or log a freestyle workout.
+              </Text>
+            </View>
+          )
         }
         renderItem={({ item }) => (
           <Pressable onPress={() => void openSession(item.id)} style={styles.card}>
@@ -344,6 +359,11 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: 118,
     gap: 9,
+  },
+  loaderWrap: {
+    paddingVertical: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyCard: {
     marginTop: 12,

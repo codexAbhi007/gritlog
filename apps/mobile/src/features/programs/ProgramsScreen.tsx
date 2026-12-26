@@ -23,6 +23,7 @@ import {
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { gritAlert } from '../../components/GritDialog';
+import { GritSpinner } from '../../components/Loaders';
 import {
   EXPERIENCE_LABELS,
   GOAL_LABELS,
@@ -59,6 +60,7 @@ export function ProgramsScreen({
   const styles = useThemedStyles(makeStyles);
 
   const [programs, setPrograms] = useState<Program[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [guideOpen, setGuideOpen] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
@@ -71,8 +73,12 @@ export function ProgramsScreen({
   } | null>(null);
 
   const load = useCallback(async () => {
-    const list = await listPrograms();
-    setPrograms(list);
+    try {
+      const list = await listPrograms();
+      setPrograms(list);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -196,7 +202,11 @@ export function ProgramsScreen({
         showsVerticalScrollIndicator={false}
       >
         {/* All Programs List */}
-        {filteredPrograms.length === 0 ? (
+        {loading ? (
+          <View style={{ paddingVertical: 80, alignItems: 'center', justifyContent: 'center' }}>
+            <GritSpinner size={56} />
+          </View>
+        ) : filteredPrograms.length === 0 ? (
           <View style={styles.emptyCard}>
             <View style={styles.emptyIconBox}>
               <Layers size={24} color={palette.accent} strokeWidth={2.1} />

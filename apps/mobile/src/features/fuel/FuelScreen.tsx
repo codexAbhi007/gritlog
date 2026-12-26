@@ -35,6 +35,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { gritAlert } from '../../components/GritDialog';
+import { GritSpinner } from '../../components/Loaders';
 import { getLocalDateString } from '../../domain/exercise';
 import type {
   DailyNutritionSummary,
@@ -82,6 +83,7 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
   const styles = useThemedStyles(makeStyles);
 
   const [tab, setTab] = useState<'log' | 'trends'>('log');
+  const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [datePickerOpen, setDatePickerOpen] = useState(false);
 
@@ -110,17 +112,21 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
   const waterGoalMl = waterGoalOverride ?? targets.hydrationMl;
 
   const refresh = useCallback(async () => {
-    const [nut, hyd, rems, tr] = await Promise.all([
-      getDailyNutrition(dateKey),
-      getHydrationForDate(dateKey),
-      listReminders(),
-      getNutritionTrend(trendDays),
-    ]);
-    setSummary(nut);
-    setWaterMl(hyd.totalMl);
-    const wRem = rems.find((r) => r.templateKey === 'water');
-    setWaterGoalOverride(wRem?.targetValue ?? null);
-    setTrends(tr);
+    try {
+      const [nut, hyd, rems, tr] = await Promise.all([
+        getDailyNutrition(dateKey),
+        getHydrationForDate(dateKey),
+        listReminders(),
+        getNutritionTrend(trendDays),
+      ]);
+      setSummary(nut);
+      setWaterMl(hyd.totalMl);
+      const wRem = rems.find((r) => r.templateKey === 'water');
+      setWaterGoalOverride(wRem?.targetValue ?? null);
+      setTrends(tr);
+    } finally {
+      setLoading(false);
+    }
   }, [dateKey, trendDays]);
 
   useEffect(() => {
@@ -398,7 +404,11 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
               </View>
             </View>
 
-            {summary.meals.length === 0 ? (
+            {loading ? (
+              <View style={{ paddingVertical: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <GritSpinner size={50} />
+              </View>
+            ) : summary.meals.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Utensils size={24} color={palette.inkMuted} strokeWidth={1.9} />
                 <Text style={styles.emptyTitle}>No meals logged</Text>
