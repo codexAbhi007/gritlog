@@ -36,7 +36,7 @@ const GUIDE_SECTIONS = [
   {
     icon: Timer,
     title: 'Rest Timers (Universal & Custom)',
-    body: 'Universal rest starts OFF (0s). Flip it ON inside Edit Routine to set default rest Between Sets and Between Exercises. Need longer recovery on heavy squats or shorter rest on curls? Tap the Rest pill on any exercise to override it.',
+    body: 'Rest timers start OFF (0s). Flip them ON inside Edit Routine to set default rest Between Sets and Between Exercises. Need longer recovery on heavy squats or shorter rest on curls? Tap the Rest pill on any exercise to override it.',
   },
   {
     icon: TrendingUp,

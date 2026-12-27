@@ -86,7 +86,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'Routines',
     question: 'How do Rest Timers, Rep Ranges & Supersets work?',
     answer: [
-      'Every routine has a Universal Rest Timer toggle (defaults to OFF / 0s) with separate intervals between sets and between exercises. You can override rest per exercise via its custom rest pill.',
+      'Every routine has a Rest Timers toggle (defaults to OFF / 0s) with separate intervals between sets and between exercises. You can override rest per exercise via its custom rest pill.',
       'Pair adjacent exercises into a Superset via the ⋮ options menu on any exercise. During a Live Workout, sets stay sequentially gated so you check them off in order while still allowing edits or deletions anytime.',
     ],
   },
@@ -336,7 +336,7 @@ export function RoutineHelpView() {
 
       <Text style={styles.guideSubhead}>Rest timers, notes &amp; supersets</Text>
       <Text style={styles.guideText}>
-        Turn on the Universal Rest Timer at the top of any routine to set default rest between sets and exercises, or override rest individually on any lift. Use the ⋮ menu to reorder, replace, or pair adjacent lifts into a Superset.
+        Turn on Rest Timers at the top of any routine to set default rest between sets and exercises, or override rest individually on any lift. Use the ⋮ menu to reorder, replace, or pair adjacent lifts into a Superset.
       </Text>
 
       <View style={styles.mockFrame}>

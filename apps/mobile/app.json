@@ -76,8 +76,7 @@
           }
         }
       ],
-      "react-native-health-connect",
-      "./plugins/withDarkPickers"
+      "react-native-health-connect"
     ],
     "extra": {
       "eas": {

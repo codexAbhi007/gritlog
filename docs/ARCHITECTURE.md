@@ -1,8 +1,8 @@
 # Gritlog — System Design & Architecture
 
-> **Status:** Active Development (v0.3.0)
+> **Status:** Active Development (v0.8.0 / DB v10)
 > **Scope:** Android-first local-first mobile app (React Native + Expo SDK 58) & companion web platform (Next.js 16 App Router, future Vercel deployment)
-> **Database Schema:** Universal SQLite ↔ PostgreSQL schema & migrations (`v1`–`v3`) for exercises, routines, workout sessions, and set logs are documented in [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
+> **Database Schema:** Universal SQLite ↔ PostgreSQL schema & migrations (`v1`–`v10`) for exercises, routines, programs, workout sessions, nutrition, vitals, and body metrics are documented in [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
 
 ---
 

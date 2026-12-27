@@ -643,7 +643,7 @@ export function RoutinesScreen({
                   >
                     {viewing.restEnabled
                       ? `Rest Timer: ${formatRestLabel(viewing.restBetweenSetsSec)} sets · ${formatRestLabel(viewing.restBetweenExercisesSec)} exercises`
-                      : 'Universal Rest Timer: OFF (0s)'}
+                      : 'Rest Timers: OFF (0s)'}
                   </Text>
                 </View>
               )}

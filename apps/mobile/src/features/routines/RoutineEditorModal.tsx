@@ -546,7 +546,7 @@ export function RoutineEditorModal({
                     color={restEnabled ? colors.accentVolt : colors.inkSecondary}
                     strokeWidth={2.4}
                   />
-                  <Text style={styles.activeLabel}>Universal Rest Timer</Text>
+                  <Text style={styles.activeLabel}>Rest Timers</Text>
                 </View>
                 <Switch
                   value={restEnabled}
