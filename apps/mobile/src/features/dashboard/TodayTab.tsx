@@ -23,6 +23,7 @@ import {
   type Routine,
   type RoutineDay,
   type WeekdayKey,
+  type WorkoutSessionDetail,
 } from '../../domain/routine';
 import {
   adjustHydrationAmount,
@@ -36,6 +37,7 @@ import { getTodayProgramOrRoutine } from '../../storage/programRepository';
 import {
   getDailyWorkoutHeatmap,
   getWeeklyWorkoutStats,
+  getWorkoutSessionDetail,
   type DailyHeatmapStats,
 } from '../../storage/routineRepository';
 import {
@@ -53,6 +55,8 @@ import {
 } from '../../storage/vitalsStore';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
+import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
+import { WorkoutDetailModal } from '../workouts/WorkoutDetailModal';
 import { ConsistencyHeatmap } from './ConsistencyHeatmap';
 import { TodayArcGauges } from './TodayArcGauges';
 import { WeeklyMinutesBarGraph } from './WeeklyMinutesBarGraph';
@@ -67,6 +71,7 @@ interface TodayTabProps {
   onNavigateTab: (tab: 'workouts' | 'routines' | 'exercises') => void;
   onOpenFuel: () => void;
   onOpenPrograms: () => void;
+  onDataChanged?: () => void;
 }
 
 const WEEK_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -88,6 +93,7 @@ export function TodayTab({
   onNavigateTab,
   onOpenFuel,
   onOpenPrograms,
+  onDataChanged,
 }: TodayTabProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -112,6 +118,8 @@ export function TodayTab({
   const [tracking, setTracking] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS);
   const [todaySteps, setTodaySteps] = useState(0);
   const [latestHr, setLatestHr] = useState<HeartRateLogEntry | null>(null);
+  const [detail, setDetail] = useState<WorkoutSessionDetail | null>(null);
+  const [editingDetail, setEditingDetail] = useState<WorkoutSessionDetail | null>(null);
 
   const { targets } = profile;
 
@@ -444,7 +452,15 @@ export function TodayTab({
 
       {/* GitHub-Style Workout Consistency Commit Graph */}
       <Animated.View entering={FadeInDown.delay(130).duration(300)}>
-        <ConsistencyHeatmap heatmap={heatmap} streakDays={stats.streakDays} weeks={14} />
+        <ConsistencyHeatmap
+          heatmap={heatmap}
+          streakDays={stats.streakDays}
+          weeks={14}
+          onSelectSession={async (sessionId) => {
+            const d = await getWorkoutSessionDetail(sessionId);
+            if (d) setDetail(d);
+          }}
+        />
       </Animated.View>
 
       {/* Mini Weekly Training Minutes Bar Chart */}
@@ -577,6 +593,33 @@ export function TodayTab({
           <MacroBar label="Fat" value={todayMacros.fatG} target={targets.fatGrams} color={withAlpha(palette.accent, 0.32)} />
         </View>
       </Animated.View>
+
+      <WorkoutDetailModal
+        detail={detail}
+        units={profile.unitSystem}
+        onClose={() => setDetail(null)}
+        onEdit={(d) => {
+          setEditingDetail(d);
+          setDetail(null);
+        }}
+        onDeleted={() => {
+          setDetail(null);
+          onDataChanged?.();
+        }}
+      />
+
+      <ActiveWorkoutModal
+        visible={Boolean(editingDetail)}
+        routine={null}
+        day={null}
+        editingSession={editingDetail}
+        units={profile.unitSystem}
+        onClose={() => setEditingDetail(null)}
+        onFinished={() => {
+          setEditingDetail(null);
+          onDataChanged?.();
+        }}
+      />
     </ScrollView>
   );
 }

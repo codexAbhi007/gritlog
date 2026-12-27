@@ -14,7 +14,7 @@ export function getSetTypeStyle(
   setType: SetType,
   accent: string,
   accentSoft: string,
-): { text: string; bg: string; border: string; label: string } {
+): { text: string; bg: string; border: string; label: string; short: string } {
   switch (setType) {
     case 'warmup':
       return {
@@ -22,6 +22,7 @@ export function getSetTypeStyle(
         bg: 'rgba(247, 185, 85, 0.14)',
         border: '#F7B955',
         label: 'WARM',
+        short: 'W',
       };
     case 'drop':
       return {
@@ -29,6 +30,7 @@ export function getSetTypeStyle(
         bg: 'rgba(92, 225, 230, 0.14)',
         border: '#5CE1E6',
         label: 'DROP',
+        short: 'D',
       };
     case 'failure':
       return {
@@ -36,6 +38,7 @@ export function getSetTypeStyle(
         bg: 'rgba(255, 90, 54, 0.15)',
         border: '#FF5A36',
         label: 'FAIL',
+        short: 'F',
       };
     default:
       return {
@@ -43,6 +46,7 @@ export function getSetTypeStyle(
         bg: accentSoft,
         border: accent,
         label: 'WORK',
+        short: 'N',
       };
   }
 }

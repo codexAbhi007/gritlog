@@ -397,6 +397,7 @@ export function MainShell({
             }}
             onOpenFuel={() => openOverlay('fuel')}
             onOpenPrograms={() => handleSwitch('programs')}
+            onDataChanged={bumpRefresh}
           />
         )}
         {activeTab === 'workouts' && (

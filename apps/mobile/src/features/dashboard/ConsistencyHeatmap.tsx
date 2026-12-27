@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { Flame, X } from 'lucide-react-native';
+import { ChevronRight, Flame, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
@@ -13,7 +13,29 @@ interface ConsistencyHeatmapProps {
   heatmap: Record<string, DailyHeatmapStats>;
   streakDays: number;
   weeks?: number;
+  onSelectSession?: (sessionId: string) => void;
 }
+
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+const WEEKDAY_ROW_LABELS: Record<number, string> = {
+  1: 'Mon',
+  3: 'Wed',
+  5: 'Fri',
+};
 
 function getLevelOpacity(durationSec: number): number {
   if (durationSec <= 0) return 0;
@@ -38,29 +60,31 @@ export function ConsistencyHeatmap({
   heatmap,
   streakDays,
   weeks = 14,
+  onSelectSession,
 }: ConsistencyHeatmapProps) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [tooltipOpen, setTooltipOpen] = useState(false);
 
-  // Build grid of `weeks` columns × 7 rows ending at current week's last day
-  const { columns, activeDaysCount, todayStr } = useMemo(() => {
+  // Build grid of 7 rows (Sun..Sat) × `weeks` columns ending at current week's Saturday
+  const { rows, monthLabels, activeDaysCount, todayStr } = useMemo(() => {
     const today = new Date();
     const todayKey = getLocalDateString(today);
     const totalCells = weeks * 7;
-    // Align grid end to Saturday so rows consistently run Sun..Sat top-to-bottom
     const end = new Date(today);
     end.setDate(today.getDate() + (6 - today.getDay()));
 
     const start = new Date(end);
     start.setDate(end.getDate() - (totalCells - 1));
 
-    const cols: { dateStr: string; isFuture: boolean; stats: DailyHeatmapStats | null }[][] = [];
+    const gridRows: { dateStr: string; isFuture: boolean; stats: DailyHeatmapStats | null }[][] =
+      Array.from({ length: 7 }, () => []);
+    const rawMonthLabels: (string | null)[] = Array(weeks).fill(null);
     let activeCount = 0;
 
     for (let w = 0; w < weeks; w++) {
-      const col: { dateStr: string; isFuture: boolean; stats: DailyHeatmapStats | null }[] = [];
+      let monthInCol: number | null = null;
       for (let r = 0; r < 7; r++) {
         const d = new Date(start);
         d.setDate(start.getDate() + w * 7 + r);
@@ -68,12 +92,31 @@ export function ConsistencyHeatmap({
         const isFuture = key > todayKey;
         const stats = heatmap[key] ?? null;
         if (stats && stats.durationSeconds > 0) activeCount += 1;
-        col.push({ dateStr: key, isFuture, stats });
+        if (d.getDate() === 1) {
+          monthInCol = d.getMonth();
+        }
+        gridRows[r].push({ dateStr: key, isFuture, stats });
       }
-      cols.push(col);
+      if (monthInCol !== null) {
+        rawMonthLabels[w] = MONTH_SHORT[monthInCol];
+      }
     }
 
-    return { columns: cols, activeDaysCount: activeCount, todayStr: todayKey };
+    // Label the opening column if it doesn't collide with the next month label
+    if (!rawMonthLabels[0] && !rawMonthLabels[1]) {
+      rawMonthLabels[0] = MONTH_SHORT[start.getMonth()];
+    }
+    // Prevent right-edge clipping on the very last column
+    if (weeks > 1 && rawMonthLabels[weeks - 1]) {
+      rawMonthLabels[weeks - 1] = null;
+    }
+
+    return {
+      rows: gridRows,
+      monthLabels: rawMonthLabels,
+      activeDaysCount: activeCount,
+      todayStr: todayKey,
+    };
   }, [heatmap, weeks]);
 
   const inspectedKey = selectedDate ?? todayStr;
@@ -106,47 +149,75 @@ export function ConsistencyHeatmap({
         </View>
       </View>
 
-      {/* GitHub-style Commit Grid (Staggered wave animation!) */}
-      <View style={styles.grid}>
-        {columns.map((col, colIdx) => (
-          <Animated.View
-            key={`col-${colIdx}`}
-            entering={FadeIn.delay(colIdx * 24).duration(220)}
-            style={styles.col}
-          >
-            {col.map((cell) => {
-              const alpha = cell.stats ? getLevelOpacity(cell.stats.durationSeconds) : 0;
-              const isSelected = cell.dateStr === inspectedKey;
-              const isToday = cell.dateStr === todayStr;
+      {/* GitHub-style Commit Grid with Month & Weekday Labels */}
+      <View style={styles.gridWrap}>
+        {/* Top Month Row */}
+        <View style={styles.monthRow}>
+          <View style={styles.weekdayCol} />
+          <View style={styles.monthCells}>
+            {monthLabels.map((lbl, idx) => (
+              <View key={`mo-${idx}`} style={styles.monthSlot}>
+                {lbl ? (
+                  <Text style={styles.monthText} numberOfLines={1}>
+                    {lbl}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        </View>
 
-              return (
-                <Pressable
-                  key={cell.dateStr}
-                  disabled={cell.isFuture}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    const hasSession = Boolean(cell.stats && cell.stats.sessionItems.length > 0);
-                    if (selectedDate === cell.dateStr && tooltipOpen) {
-                      setTooltipOpen(false);
-                      setSelectedDate(null);
-                    } else {
-                      setSelectedDate(cell.dateStr);
-                      setTooltipOpen(hasSession);
-                    }
-                  }}
-                  style={[
-                    styles.cell,
-                    cell.isFuture && styles.cellFuture,
-                    alpha > 0 && { backgroundColor: withAlpha(palette.accent, alpha) },
-                    isToday && alpha === 0 && styles.cellToday,
-                    isSelected && { borderColor: palette.inkPrimary, borderWidth: 1.4 },
-                  ]}
-                  accessibilityLabel={cell.dateStr}
-                />
-              );
-            })}
-          </Animated.View>
-        ))}
+        {/* 7 Weekday Rows (Sun..Sat) — guaranteed 1:1 alignment with Mon/Wed/Fri labels */}
+        <View style={styles.rowsWrap}>
+          {rows.map((row, rowIdx) => (
+            <Animated.View
+              key={`row-${rowIdx}`}
+              entering={FadeIn.delay(rowIdx * 32).duration(220)}
+              style={styles.gridRow}
+            >
+              <View style={styles.weekdayCol}>
+                {WEEKDAY_ROW_LABELS[rowIdx] ? (
+                  <Text style={styles.weekdayText} numberOfLines={1}>
+                    {WEEKDAY_ROW_LABELS[rowIdx]}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.rowCells}>
+                {row.map((cell) => {
+                  const alpha = cell.stats ? getLevelOpacity(cell.stats.durationSeconds) : 0;
+                  const isSelected = cell.dateStr === inspectedKey;
+                  const isToday = cell.dateStr === todayStr;
+
+                  return (
+                    <Pressable
+                      key={cell.dateStr}
+                      disabled={cell.isFuture}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        const hasSession = Boolean(cell.stats && cell.stats.sessionItems.length > 0);
+                        if (selectedDate === cell.dateStr && tooltipOpen) {
+                          setTooltipOpen(false);
+                          setSelectedDate(null);
+                        } else {
+                          setSelectedDate(cell.dateStr);
+                          setTooltipOpen(hasSession);
+                        }
+                      }}
+                      style={[
+                        styles.cell,
+                        cell.isFuture && styles.cellFuture,
+                        alpha > 0 && { backgroundColor: withAlpha(palette.accent, alpha) },
+                        isToday && alpha === 0 && styles.cellToday,
+                        isSelected && { borderColor: palette.inkPrimary, borderWidth: 1.4 },
+                      ]}
+                      accessibilityLabel={cell.dateStr}
+                    />
+                  );
+                })}
+              </View>
+            </Animated.View>
+          ))}
+        </View>
       </View>
 
       {/* Interactive Workout Tooltip (opens when tapping a trained square) */}
@@ -159,14 +230,29 @@ export function ConsistencyHeatmap({
           <View style={styles.tooltipBody}>
             <View style={{ flex: 1, gap: 6 }}>
               {inspectedStats.sessionItems.map((s) => (
-                <View key={s.id} style={styles.tooltipRow}>
-                  <Text style={styles.tooltipTitle} numberOfLines={1}>
-                    {s.title}
-                  </Text>
-                  <Text style={styles.tooltipMeta}>
-                    {formatSessionTime(s.startedAtUtc)} · {Math.round(s.durationSeconds / 60)}m · {s.completedSets} sets
-                  </Text>
-                </View>
+                <Pressable
+                  key={s.id}
+                  onPress={() => {
+                    if (!onSelectSession) return;
+                    void Haptics.selectionAsync();
+                    onSelectSession(s.id);
+                  }}
+                  style={styles.tooltipRow}
+                  accessibilityRole={onSelectSession ? 'button' : undefined}
+                  accessibilityLabel={`Open workout ${s.title}`}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.tooltipTitle} numberOfLines={1}>
+                      {s.title}
+                    </Text>
+                    <Text style={styles.tooltipMeta}>
+                      {formatSessionTime(s.startedAtUtc)} · {Math.round(s.durationSeconds / 60)}m · {s.completedSets} sets
+                    </Text>
+                  </View>
+                  {onSelectSession ? (
+                    <ChevronRight size={15} color={palette.inkMuted} strokeWidth={2.2} />
+                  ) : null}
+                </Pressable>
               ))}
             </View>
             <Pressable
@@ -254,18 +340,63 @@ const makeStyles = (colors: ThemePalette) =>
       fontSize: 11,
       fontVariant: ['tabular-nums'],
     },
-    grid: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: 4,
+    gridWrap: {
+      gap: 5,
     },
-    col: {
+    monthRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    monthCells: {
       flex: 1,
-      gap: 4,
+      flexDirection: 'row',
+      gap: 3.5,
+    },
+    monthSlot: {
+      flex: 1,
+      height: 13,
+      overflow: 'visible',
+      justifyContent: 'center',
+    },
+    monthText: {
+      position: 'absolute',
+      left: 0,
+      width: 30,
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 9.5,
+      lineHeight: 12,
+      includeFontPadding: false,
+    },
+    rowsWrap: {
+      gap: 3.5,
+    },
+    gridRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    weekdayCol: {
+      width: 24,
+      justifyContent: 'center',
+    },
+    weekdayText: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 9.5,
+      lineHeight: 11,
+      includeFontPadding: false,
+    },
+    rowCells: {
+      flex: 1,
+      flexDirection: 'row',
+      gap: 3.5,
     },
     cell: {
+      flex: 1,
       aspectRatio: 1,
-      borderRadius: 4,
+      borderRadius: 3.5,
       backgroundColor: colors.bgElevated,
       borderWidth: 0.5,
       borderColor: colors.borderSubtle,
@@ -318,15 +449,19 @@ const makeStyles = (colors: ThemePalette) =>
     },
     tooltipBody: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'center',
       justifyContent: 'space-between',
       gap: 10,
     },
     tooltipClose: {
-      paddingTop: 2,
+      padding: 2,
     },
     tooltipRow: {
-      gap: 2,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      paddingVertical: 1,
     },
     tooltipTitle: {
       color: colors.accent,
