@@ -1,6 +1,3 @@
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import {
   BookOpen,
@@ -34,6 +31,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { GritDateTimePickerModal } from '../../components/GritDateTimePickerModal';
 import { gritAlert } from '../../components/GritDialog';
 import { GritSpinner } from '../../components/Loaders';
 import { getLocalDateString } from '../../domain/exercise';
@@ -140,10 +138,8 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
     setSelectedDate(next);
   };
 
-  const handleDatePick = (event: DateTimePickerEvent, d?: Date) => {
-    if (Platform.OS === 'android') setDatePickerOpen(false);
-    if (event.type === 'dismissed' || !d) return;
-    void Haptics.selectionAsync();
+  const handleDatePick = (d: Date) => {
+    setDatePickerOpen(false);
     setSelectedDate(d);
   };
 
@@ -306,58 +302,15 @@ export function FuelScreen({ profile, onDataChanged }: FuelScreenProps) {
               )}
             </View>
 
-            {datePickerOpen && Platform.OS === 'android' && (
-              <DateTimePicker
-                value={selectedDate}
-                mode="date"
-                display="default"
-                maximumDate={new Date()}
-                themeVariant={palette.isDark ? 'dark' : 'light'}
-                positiveButton={{ label: 'OK', textColor: palette.accent }}
-                negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
-                onChange={handleDatePick}
-              />
-            )}
-
-            {datePickerOpen && Platform.OS === 'ios' && (
-              <View
-                style={{
-                  backgroundColor: palette.bgSurface,
-                  borderRadius: radius.md,
-                  borderWidth: 1,
-                  borderColor: palette.borderSubtle,
-                  overflow: 'hidden',
-                }}
-              >
-                <DateTimePicker
-                  value={selectedDate}
-                  mode="date"
-                  display="spinner"
-                  maximumDate={new Date()}
-                  themeVariant={palette.isDark ? 'dark' : 'light'}
-                  onChange={handleDatePick}
-                />
-                <Pressable
-                  onPress={() => setDatePickerOpen(false)}
-                  style={{
-                    paddingVertical: 10,
-                    alignItems: 'center',
-                    borderTopWidth: 1,
-                    borderTopColor: palette.borderSubtle,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: palette.accent,
-                      fontFamily: fonts.displayBold,
-                      fontSize: 14,
-                    }}
-                  >
-                    Done
-                  </Text>
-                </Pressable>
-              </View>
-            )}
+            <GritDateTimePickerModal
+              visible={datePickerOpen}
+              mode="date"
+              title="Fuel Date"
+              value={selectedDate}
+              maximumDate={new Date()}
+              onConfirm={handleDatePick}
+              onCancel={() => setDatePickerOpen(false)}
+            />
 
             {/* 2x2 Daily Nutrition Summary */}
             <Animated.View entering={FadeInDown.duration(220)} style={styles.summaryCard}>

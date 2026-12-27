@@ -1,6 +1,3 @@
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import {
   ArrowLeft,
@@ -34,6 +31,7 @@ import {
   View,
 } from 'react-native';
 
+import { GritDateTimePickerModal } from '../../components/GritDateTimePickerModal';
 import { gritAlert } from '../../components/GritDialog';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -170,28 +168,16 @@ export function UtilitiesScreen({
     return d;
   };
 
-  const handleReminderTimePicked = (event: DateTimePickerEvent, picked?: Date) => {
-    if (Platform.OS === 'android') {
-      const target = timePickerTarget;
-      setTimePickerTarget(null);
-      if (event.type !== 'set' || !picked || !target) return;
-      if (target === 'start') {
-        setDraftStartHour(picked.getHours());
-        setDraftStartMin(picked.getMinutes());
-      } else {
-        setDraftEndHour(picked.getHours());
-        setDraftEndMin(picked.getMinutes());
-      }
-      return;
-    }
-    if (picked && timePickerTarget) {
-      if (timePickerTarget === 'start') {
-        setDraftStartHour(picked.getHours());
-        setDraftStartMin(picked.getMinutes());
-      } else {
-        setDraftEndHour(picked.getHours());
-        setDraftEndMin(picked.getMinutes());
-      }
+  const handleReminderTimeConfirm = (picked: Date) => {
+    const target = timePickerTarget;
+    setTimePickerTarget(null);
+    if (!target) return;
+    if (target === 'start') {
+      setDraftStartHour(picked.getHours());
+      setDraftStartMin(picked.getMinutes());
+    } else {
+      setDraftEndHour(picked.getHours());
+      setDraftEndMin(picked.getMinutes());
     }
   };
 
@@ -1520,42 +1506,18 @@ export function UtilitiesScreen({
                   </View>
                 </>
               )}
-              {timePickerTarget && Platform.OS === 'android' && (
-                <DateTimePicker
-                  value={
-                    timePickerTarget === 'start'
-                      ? timeDateFromHM(draftStartHour, draftStartMin)
-                      : timeDateFromHM(draftEndHour, draftEndMin)
-                  }
-                  mode="time"
-                  display="default"
-                  themeVariant={palette.isDark ? 'dark' : 'light'}
-                  positiveButton={{ label: 'OK', textColor: palette.accent }}
-                  negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
-                  onChange={handleReminderTimePicked}
-                />
-              )}
-              {timePickerTarget && Platform.OS === 'ios' && (
-                <View style={styles.iosPickerWrap}>
-                  <DateTimePicker
-                    value={
-                      timePickerTarget === 'start'
-                        ? timeDateFromHM(draftStartHour, draftStartMin)
-                        : timeDateFromHM(draftEndHour, draftEndMin)
-                    }
-                    mode="time"
-                    display="spinner"
-                    themeVariant={palette.isDark ? 'dark' : 'light'}
-                    onChange={handleReminderTimePicked}
-                  />
-                  <Pressable
-                    onPress={() => setTimePickerTarget(null)}
-                    style={styles.iosDoneBtn}
-                  >
-                    <Text style={styles.iosDoneText}>Done</Text>
-                  </Pressable>
-                </View>
-              )}
+              <GritDateTimePickerModal
+                visible={timePickerTarget !== null}
+                mode="time"
+                title={timePickerTarget === 'end' ? 'End Time' : 'Start Time'}
+                value={
+                  timePickerTarget === 'end'
+                    ? timeDateFromHM(draftEndHour, draftEndMin)
+                    : timeDateFromHM(draftStartHour, draftStartMin)
+                }
+                onConfirm={handleReminderTimeConfirm}
+                onCancel={() => setTimePickerTarget(null)}
+              />
             </ScrollView>
 
             <View style={styles.sheetFooter}>

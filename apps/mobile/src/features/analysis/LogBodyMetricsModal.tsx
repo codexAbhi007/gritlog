@@ -1,6 +1,3 @@
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import { Calendar, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,6 +14,7 @@ import {
 } from 'react-native';
 
 import { Button3D } from '../../components/Button3D';
+import { GritDateTimePickerModal } from '../../components/GritDateTimePickerModal';
 import { gritAlert } from '../../components/GritDialog';
 import { getLocalDateString } from '../../domain/exercise';
 import { cmToIn, inToCm, kgToLb, lbToKg, round1, type UserProfile } from '../../domain/profile';
@@ -214,42 +212,18 @@ export function LogBodyMetricsModal({
               />
             </View>
 
-            {datePickerOpen && Platform.OS === 'android' && (
-              <DateTimePicker
-                value={selectedDate}
-                mode="date"
-                display="default"
-                maximumDate={new Date()}
-                themeVariant={palette.isDark ? 'dark' : 'light'}
-                positiveButton={{ label: 'OK', textColor: palette.accent }}
-                negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
-                onChange={(event: DateTimePickerEvent, d?: Date) => {
-                  setDatePickerOpen(false);
-                  if (event.type === 'set' && d) setSelectedDate(d);
-                }}
-              />
-            )}
-
-            {datePickerOpen && Platform.OS === 'ios' && (
-              <View style={styles.iosPickerWrap}>
-                <DateTimePicker
-                  value={selectedDate}
-                  mode="date"
-                  display="spinner"
-                  maximumDate={new Date()}
-                  themeVariant={palette.isDark ? 'dark' : 'light'}
-                  onChange={(_e: DateTimePickerEvent, d?: Date) => {
-                    if (d) setSelectedDate(d);
-                  }}
-                />
-                <Pressable
-                  onPress={() => setDatePickerOpen(false)}
-                  style={styles.iosDoneBtn}
-                >
-                  <Text style={styles.iosDoneText}>Done</Text>
-                </Pressable>
-              </View>
-            )}
+            <GritDateTimePickerModal
+              visible={datePickerOpen}
+              mode="date"
+              title="Metrics Date"
+              value={selectedDate}
+              maximumDate={new Date()}
+              onConfirm={(d) => {
+                setSelectedDate(d);
+                setDatePickerOpen(false);
+              }}
+              onCancel={() => setDatePickerOpen(false)}
+            />
 
             <View style={styles.sectionBox}>
               <View style={styles.sectionHead}>

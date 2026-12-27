@@ -128,6 +128,7 @@ export function ConsistencyHeatmap({
                     const hasSession = Boolean(cell.stats && cell.stats.sessionItems.length > 0);
                     if (selectedDate === cell.dateStr && tooltipOpen) {
                       setTooltipOpen(false);
+                      setSelectedDate(null);
                     } else {
                       setSelectedDate(cell.dateStr);
                       setTooltipOpen(hasSession);
@@ -155,35 +156,38 @@ export function ConsistencyHeatmap({
           exiting={FadeOut.duration(120)}
           style={styles.tooltip}
         >
-          <View style={styles.tooltipHead}>
-            <Text style={styles.tooltipDate}>{inspectedKey}</Text>
+          <View style={styles.tooltipBody}>
+            <View style={{ flex: 1, gap: 6 }}>
+              {inspectedStats.sessionItems.map((s) => (
+                <View key={s.id} style={styles.tooltipRow}>
+                  <Text style={styles.tooltipTitle} numberOfLines={1}>
+                    {s.title}
+                  </Text>
+                  <Text style={styles.tooltipMeta}>
+                    {formatSessionTime(s.startedAtUtc)} · {Math.round(s.durationSeconds / 60)}m · {s.completedSets} sets
+                  </Text>
+                </View>
+              ))}
+            </View>
             <Pressable
-              onPress={() => setTooltipOpen(false)}
+              onPress={() => {
+                setTooltipOpen(false);
+                setSelectedDate(null);
+              }}
               hitSlop={8}
+              style={styles.tooltipClose}
               accessibilityLabel="Close tooltip"
             >
-              <X size={13} color={palette.inkMuted} strokeWidth={2.4} />
+              <X size={14} color={palette.inkMuted} strokeWidth={2.4} />
             </Pressable>
           </View>
-          {inspectedStats.sessionItems.map((s) => (
-            <View key={s.id} style={styles.tooltipRow}>
-              <Text style={styles.tooltipTitle} numberOfLines={1}>
-                {s.title}
-              </Text>
-              <Text style={styles.tooltipMeta}>
-                {formatSessionTime(s.startedAtUtc)} · {Math.round(s.durationSeconds / 60)}m · {s.completedSets} sets
-              </Text>
-            </View>
-          ))}
         </Animated.View>
       )}
 
-      {/* Footer: Inspected Day + Opacity Legend */}
+      {/* Footer: Inspected Date + Opacity Legend */}
       <View style={styles.footer}>
         <Text style={styles.inspectText} numberOfLines={1}>
-          {inspectedStats
-            ? `${inspectedKey} · ${Math.round(inspectedStats.durationSeconds / 60)}m · ${inspectedStats.completedSets} sets`
-            : inspectedKey}
+          {inspectedKey}
         </Text>
 
         <View style={styles.legend}>
@@ -312,24 +316,22 @@ const makeStyles = (colors: ThemePalette) =>
       paddingVertical: 9,
       gap: 6,
     },
-    tooltipHead: {
+    tooltipBody: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       justifyContent: 'space-between',
+      gap: 10,
     },
-    tooltipDate: {
-      color: colors.accent,
-      fontFamily: fonts.monoBold,
-      fontSize: 10,
-      fontVariant: ['tabular-nums'],
+    tooltipClose: {
+      paddingTop: 2,
     },
     tooltipRow: {
-      gap: 1,
+      gap: 2,
     },
     tooltipTitle: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodyMedium,
-      fontSize: 12.5,
+      color: colors.accent,
+      fontFamily: fonts.bodyBold,
+      fontSize: 13,
     },
     tooltipMeta: {
       color: colors.inkSecondary,

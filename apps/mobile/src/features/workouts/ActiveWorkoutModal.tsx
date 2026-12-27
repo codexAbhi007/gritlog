@@ -1,6 +1,3 @@
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import {
   Calendar,
@@ -28,6 +25,7 @@ import {
   View,
 } from 'react-native';
 
+import { GritDateTimePickerModal } from '../../components/GritDateTimePickerModal';
 import { gritAlert } from '../../components/GritDialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -276,15 +274,11 @@ export function ActiveWorkoutModal({
     };
   }, [visible, day, editingSession, units]);
 
-  // Handle native DateTimePicker selection & auto-recalculate duration
-  const handlePickerChange = (event: DateTimePickerEvent, selected?: Date) => {
+  // Handle themed date/time picker selection & auto-recalculate duration
+  const handlePickerConfirm = (selected: Date) => {
     const mode = activePicker;
-    if (Platform.OS === 'android') {
-      setActivePicker(null);
-    }
-    if (event.type === 'dismissed' || !selected || !mode) return;
-
-    void Haptics.selectionAsync();
+    setActivePicker(null);
+    if (!mode) return;
     if (mode === 'date') {
       setSessionDate(selected);
     } else if (mode === 'start') {
@@ -557,49 +551,27 @@ export function ActiveWorkoutModal({
                 </View>
               </View>
 
-              {activePicker && Platform.OS === 'android' && (
-                <DateTimePicker
-                  value={
-                    activePicker === 'date'
-                      ? sessionDate
-                      : activePicker === 'start'
-                        ? startTime
-                        : endTime
-                  }
-                  mode={activePicker === 'date' ? 'date' : 'time'}
-                  display="default"
-                  maximumDate={activePicker === 'date' ? new Date() : undefined}
-                  themeVariant={palette.isDark ? 'dark' : 'light'}
-                  positiveButton={{ label: 'OK', textColor: palette.accent }}
-                  negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
-                  onChange={handlePickerChange}
-                />
-              )}
-
-              {activePicker && Platform.OS === 'ios' && (
-                <View style={styles.iosPickerWrap}>
-                  <DateTimePicker
-                    value={
-                      activePicker === 'date'
-                        ? sessionDate
-                        : activePicker === 'start'
-                          ? startTime
-                          : endTime
-                    }
-                    mode={activePicker === 'date' ? 'date' : 'time'}
-                    display="spinner"
-                    maximumDate={activePicker === 'date' ? new Date() : undefined}
-                    themeVariant={palette.isDark ? 'dark' : 'light'}
-                    onChange={handlePickerChange}
-                  />
-                  <Pressable
-                    onPress={() => setActivePicker(null)}
-                    style={styles.iosPickerDone}
-                  >
-                    <Text style={styles.iosPickerDoneText}>Done</Text>
-                  </Pressable>
-                </View>
-              )}
+              <GritDateTimePickerModal
+                visible={activePicker !== null}
+                mode={activePicker === 'date' ? 'date' : 'time'}
+                title={
+                  activePicker === 'date'
+                    ? 'Workout Date'
+                    : activePicker === 'start'
+                      ? 'Start Time'
+                      : 'End Time'
+                }
+                value={
+                  activePicker === 'date'
+                    ? sessionDate
+                    : activePicker === 'start'
+                      ? startTime
+                      : endTime
+                }
+                maximumDate={activePicker === 'date' ? new Date() : undefined}
+                onConfirm={handlePickerConfirm}
+                onCancel={() => setActivePicker(null)}
+              />
 
               <View style={styles.durationBanner}>
                 <Clock size={14} color={palette.accent} strokeWidth={2.3} />

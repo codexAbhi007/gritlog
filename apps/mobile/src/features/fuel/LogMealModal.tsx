@@ -1,6 +1,3 @@
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from '@react-native-community/datetimepicker';
 import * as Haptics from 'expo-haptics';
 import { Clock, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -17,6 +14,7 @@ import {
 } from 'react-native';
 
 import { Button3D } from '../../components/Button3D';
+import { GritDateTimePickerModal } from '../../components/GritDateTimePickerModal';
 import { gritAlert } from '../../components/GritDialog';
 import { MEAL_PRESETS, type Meal } from '../../domain/nutrition';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
@@ -84,10 +82,8 @@ export function LogMealModal({
     setNotes('');
   }, [visible, editingMeal]);
 
-  const handleTimeChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (Platform.OS === 'android') setShowTimePicker(false);
-    if (event.type === 'dismissed' || !selected) return;
-    void Haptics.selectionAsync();
+  const handleTimeConfirm = (selected: Date) => {
+    setShowTimePicker(false);
     setTimeDate(selected);
   };
 
@@ -178,35 +174,14 @@ export function LogMealModal({
               </View>
             </View>
 
-            {showTimePicker && Platform.OS === 'android' && (
-              <DateTimePicker
-                value={timeDate}
-                mode="time"
-                display="default"
-                themeVariant={palette.isDark ? 'dark' : 'light'}
-                positiveButton={{ label: 'OK', textColor: palette.accent }}
-                negativeButton={{ label: 'Cancel', textColor: palette.inkSecondary }}
-                onChange={handleTimeChange}
-              />
-            )}
-
-            {showTimePicker && Platform.OS === 'ios' && (
-              <View style={styles.iosPickerWrap}>
-                <DateTimePicker
-                  value={timeDate}
-                  mode="time"
-                  display="spinner"
-                  themeVariant={palette.isDark ? 'dark' : 'light'}
-                  onChange={handleTimeChange}
-                />
-                <Pressable
-                  onPress={() => setShowTimePicker(false)}
-                  style={styles.iosDoneBtn}
-                >
-                  <Text style={styles.iosDoneText}>Done</Text>
-                </Pressable>
-              </View>
-            )}
+            <GritDateTimePickerModal
+              visible={showTimePicker}
+              mode="time"
+              title="Meal Time"
+              value={timeDate}
+              onConfirm={handleTimeConfirm}
+              onCancel={() => setShowTimePicker(false)}
+            />
 
             <View style={{ gap: 5 }}>
               <Text style={styles.label}>NOTES (OPTIONAL)</Text>
