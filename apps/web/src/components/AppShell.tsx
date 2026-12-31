@@ -55,6 +55,7 @@ export function AppShell() {
     mode,
     user,
     syncing,
+    syncError,
     toast,
     signInWithGoogle,
     refreshCloud,
@@ -187,10 +188,29 @@ export function AppShell() {
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-mono text-[10.5px] font-bold">
-              <Cloud className="h-3.5 w-3.5 text-volt" />
-              <span>{mode === 'cloud' ? 'CLOUD SYNCED' : 'DEMO WORKSPACE'}</span>
-            </div>
+            <button
+              type="button"
+              onClick={() => (user ? void refreshCloud() : undefined)}
+              title={syncError ?? undefined}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10.5px] font-bold ${
+                syncError
+                  ? 'border-error bg-error-soft text-error'
+                  : 'border-line bg-surface text-ink'
+              }`}
+            >
+              <Cloud className={`h-3.5 w-3.5 ${syncError ? 'text-error' : 'text-volt'}`} />
+              <span>
+                {syncError
+                  ? 'SYNC ERROR · RETRY'
+                  : mode === 'cloud'
+                    ? syncing
+                      ? 'SYNCING…'
+                      : 'CLOUD SYNCED'
+                    : mode === 'loading'
+                      ? 'LOADING…'
+                      : 'DEMO WORKSPACE'}
+              </span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2">

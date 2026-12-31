@@ -22,6 +22,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import {
   AppState,
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -35,11 +36,15 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { gritAlert } from '../../components/GritDialog';
 import { GritLogo } from '../../components/GritLogo';
 import type { UserProfile } from '../../domain/profile';
 import { formatTimer, type Routine, type RoutineDay } from '../../domain/routine';
 import {
+  completeOAuthFromUrl,
   getCloudSyncStatus,
+  isOAuthCallbackUrl,
+  scheduleCloudSync,
   syncAllWithCloud,
 } from '../../services/cloudSyncService';
 import {
@@ -100,7 +105,7 @@ export function MainShell({
   onProfileUpdated: (next: UserProfile) => void;
   onResetOnboarding: () => void;
 }) {
-  const { palette } = useTheme();
+  const { palette, reloadTheme } = useTheme();
   const colors = palette;
   const styles = useThemedStyles(makeStyles);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
@@ -156,18 +161,21 @@ export function MainShell({
   };
 
   // Quiet throttled Cloud Sync on foreground (applies web-updated reminders & habits on Android!)
+  const reloadThemeRef = useRef(reloadTheme);
+  reloadThemeRef.current = reloadTheme;
   const cloudSyncingRef = useRef(false);
   useEffect(() => {
-    const maybeSyncCloud = async () => {
+    const maybeSyncCloud = async (force = false) => {
       if (cloudSyncingRef.current) return;
       try {
         const st = await getCloudSyncStatus();
         if (!st.configured || !st.user || !st.meta.autoSync) return;
         const lastMs = st.meta.lastSyncUtc ? new Date(st.meta.lastSyncUtc).getTime() : 0;
-        if (Date.now() - lastMs < 5 * 60 * 1000) return;
+        if (!force && Date.now() - lastMs < 30 * 1000) return;
         cloudSyncingRef.current = true;
         const res = await syncAllWithCloud();
         if (res.ok) {
+          if (res.updatedTheme) await reloadThemeRef.current();
           if (res.updatedProfile) onProfileUpdatedRef.current(res.updatedProfile);
           setRefreshToken((n) => n + 1);
         }
@@ -177,11 +185,36 @@ export function MainShell({
         cloudSyncingRef.current = false;
       }
     };
-    void maybeSyncCloud();
+    void maybeSyncCloud(false);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void maybeSyncCloud();
+      if (state === 'active') void maybeSyncCloud(false);
     });
-    return () => sub.remove();
+
+    // Catch cold-start or background OAuth redirects delivered directly via Android Linking
+    const handleAuthUrl = async (url: string | null | undefined) => {
+      if (!isOAuthCallbackUrl(url)) return;
+      const exchanged = await completeOAuthFromUrl(url);
+      if (exchanged.skipped || !exchanged.ok) return;
+      const syncRes = await syncAllWithCloud();
+      if (syncRes.ok) {
+        if (syncRes.updatedTheme) await reloadThemeRef.current();
+        if (syncRes.updatedProfile) onProfileUpdatedRef.current(syncRes.updatedProfile);
+        setRefreshToken((n) => n + 1);
+        gritAlert(
+          'Account Linked & Synced',
+          `Connected ${exchanged.user?.email ?? 'your Google account'}. Pushed ${syncRes.pushed} · Pulled ${syncRes.pulled}.`,
+        );
+      }
+    };
+    void Linking.getInitialURL().then((u) => handleAuthUrl(u)).catch(() => {});
+    const linkSub = Linking.addEventListener('url', (ev) => {
+      void handleAuthUrl(ev.url);
+    });
+
+    return () => {
+      sub.remove();
+      linkSub.remove();
+    };
   }, []);
 
   // Re-sync enabled reminders & habits silently on app start so OS schedules stay fresh after updates/restores
@@ -345,7 +378,14 @@ export function MainShell({
     return () => clearInterval(id);
   }, [Boolean(zenSession), zenVisible, zenSession?.paused]);
 
-  const bumpRefresh = () => setRefreshToken((n) => n + 1);
+  const bumpRefresh = () => {
+    setRefreshToken((n) => n + 1);
+    scheduleCloudSync((res) => {
+      if (res.updatedTheme) void reloadThemeRef.current();
+      if (res.updatedProfile) onProfileUpdatedRef.current(res.updatedProfile);
+      setRefreshToken((n) => n + 1);
+    });
+  };
 
   const handleSwitch = (next: TabKey) => {
     if (next === activeTab) return;
@@ -818,7 +858,7 @@ function NavButton({
   active: boolean;
   onPress: () => void;
 }) {
-  const { palette } = useTheme();
+  const { palette, reloadTheme } = useTheme();
   const colors = palette;
   const styles = useThemedStyles(makeStyles);
   const scale = useSharedValue(1);

@@ -24,6 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button3D } from '../../components/Button3D';
 import { CarouselDots } from '../../components/ProgressChrome';
+import { isCloudConfigured } from '../../services/cloudSyncService';
 import { fonts, spacing, springConfigs } from '../../theme/tokens';
 import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
 
@@ -66,16 +67,24 @@ const SLIDES: IntroSlide[] = [
 
 interface WelcomeScreenProps {
   onGetStarted: () => void;
+  onGoogleSignIn?: () => void;
+  signingIn?: boolean;
   hasDraft?: boolean;
 }
 
-export function WelcomeScreen({ onGetStarted, hasDraft = false }: WelcomeScreenProps) {
+export function WelcomeScreen({
+  onGetStarted,
+  onGoogleSignIn,
+  signingIn = false,
+  hasDraft = false,
+}: WelcomeScreenProps) {
   const { palette: colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [index, setIndex] = useState(0);
   const floatY = useSharedValue(0);
   const isLast = index === SLIDES.length - 1;
   const slide = SLIDES[index];
+  const cloudReady = isCloudConfigured();
 
   useEffect(() => {
     floatY.value = withRepeat(
@@ -150,6 +159,23 @@ export function WelcomeScreen({ onGetStarted, hasDraft = false }: WelcomeScreenP
           >
             <Text style={styles.skipText}>Skip</Text>
           </Pressable>
+
+          {cloudReady && onGoogleSignIn && (
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                onGoogleSignIn();
+              }}
+              disabled={signingIn}
+              accessibilityRole="button"
+              accessibilityLabel="Sign in with Google"
+              style={styles.restoreBtn}
+            >
+              <Text style={styles.restoreText}>
+                {signingIn ? 'Connecting to Google…' : 'Already on gritlog web? Sign in with Google'}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </SafeAreaView>
@@ -224,5 +250,16 @@ const makeStyles = (colors: ThemePalette) => StyleSheet.create({
     color: colors.inkSecondary,
     fontFamily: fonts.bodyBold,
     fontSize: 15,
+  },
+  restoreBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+  },
+  restoreText: {
+    color: colors.accent,
+    fontFamily: fonts.monoBold,
+    fontSize: 11.5,
+    letterSpacing: 0.2,
+    textAlign: 'center',
   },
 });

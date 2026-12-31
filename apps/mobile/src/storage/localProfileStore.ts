@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { OnboardingDraft, UserProfile } from '../domain/profile';
+import { markCloudSettingsDirty } from '../services/cloudSyncMeta';
 
 const KEYS = {
   profile: '@gritlog/v0/profile',
@@ -23,9 +24,15 @@ export async function loadProfile(): Promise<UserProfile | null> {
   }
 }
 
-export async function saveProfile(profile: UserProfile): Promise<void> {
+export async function saveProfile(
+  profile: UserProfile,
+  options?: { fromCloud?: boolean },
+): Promise<void> {
   await AsyncStorage.setItem(KEYS.profile, JSON.stringify(profile));
   await AsyncStorage.removeItem(KEYS.draft);
+  if (!options?.fromCloud) {
+    await markCloudSettingsDirty();
+  }
 }
 
 export async function loadDraft(): Promise<Partial<OnboardingDraft> | null> {

@@ -48,6 +48,8 @@ export function TodayView({
   onOpenQuickLog: () => void;
 }) {
   const {
+    mode,
+    hasCloudSettings,
     workspace,
     allExercises,
     adjustWater,
@@ -146,13 +148,103 @@ export function TodayView({
   const maxMins = Math.max(30, ...rollingDays.map((d) => d.mins));
   const last7Total = rollingDays.reduce((a, b) => a + b.mins, 0);
 
-  // Active Program or Routine card
-  const activeProgram = workspace.programs.find((p) => !p.deletedAt && p.isActive) ?? null;
-  const activeRoutine = workspace.routines.find((r) => !r.deletedAt && r.isActive) ?? null;
+  // Active Program or Routine card (mirrors mobile's getTodayProgramOrRoutine() 1:1)
+  const scheduled = useMemo(() => {
+    const weekdayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+    const nowLocal = new Date();
+    const weekdayKey = weekdayKeys[nowLocal.getDay()];
+
+    const activeProgram = workspace.programs.find((p) => !p.deletedAt && p.isActive) ?? null;
+    if (activeProgram) {
+      const pPhases = workspace.programPhases
+        .filter((ph) => !ph.deletedAt && ph.programId === activeProgram.id)
+        .sort((a, b) => a.phaseOrder - b.phaseOrder);
+      const totalWeeks = Math.max(
+        1,
+        activeProgram.totalWeeks || pPhases.reduce((acc, ph) => acc + ph.durationWeeks, 0),
+      );
+      const [sy, sm, sd] = (activeProgram.startLocalDate || todayKey).split('-').map(Number);
+      const startUtc =
+        Number.isFinite(sy) && Number.isFinite(sm) && Number.isFinite(sd)
+          ? Date.UTC(sy, sm - 1, sd)
+          : Date.UTC(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
+      const todayUtc = Date.UTC(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
+      const daysSince = Math.max(0, Math.floor((todayUtc - startUtc) / 86400000));
+      const currentWeek = Math.min(totalWeeks, Math.floor(daysSince / 7) + 1);
+      const progressPct = Math.min(100, Math.round(((daysSince + 1) / (totalWeeks * 7)) * 100));
+
+      let cursor = 0;
+      let phaseIndex = 0;
+      let currentPhase = pPhases[0] ?? null;
+      for (let i = 0; i < pPhases.length; i++) {
+        const endWk = cursor + Math.max(1, pPhases[i].durationWeeks);
+        if (currentWeek <= endWk || i === pPhases.length - 1) {
+          phaseIndex = i;
+          currentPhase = pPhases[i];
+          break;
+        }
+        cursor = endWk;
+      }
+
+      const routine = currentPhase
+        ? workspace.routines.find((r) => !r.deletedAt && r.id === currentPhase.routineId) ?? null
+        : null;
+      const dayId = routine?.weeklySchedule?.[weekdayKey] ?? null;
+      const day = dayId
+        ? workspace.routineDays.find((d) => !d.deletedAt && d.id === dayId) ?? null
+        : null;
+      const dayExercises = day
+        ? workspace.routineExercises.filter((re) => !re.deletedAt && re.routineDayId === day.id)
+        : [];
+      const daySetCount = dayExercises.reduce((acc, re) => acc + re.sets.length, 0);
+
+      return {
+        programPos: {
+          program: activeProgram,
+          currentPhase,
+          phaseIndex,
+          currentWeek,
+          totalWeeks,
+          progressPct,
+        },
+        routine,
+        day,
+        dayExerciseCount: dayExercises.length,
+        daySetCount,
+      };
+    }
+
+    const activeRoutine = workspace.routines.find((r) => !r.deletedAt && r.isActive) ?? null;
+    if (!activeRoutine) {
+      return { programPos: null, routine: null, day: null, dayExerciseCount: 0, daySetCount: 0 };
+    }
+    const dayId = activeRoutine.weeklySchedule?.[weekdayKey] ?? null;
+    const day = dayId
+      ? workspace.routineDays.find((d) => !d.deletedAt && d.id === dayId) ?? null
+      : null;
+    const dayExercises = day
+      ? workspace.routineExercises.filter((re) => !re.deletedAt && re.routineDayId === day.id)
+      : [];
+    const daySetCount = dayExercises.reduce((acc, re) => acc + re.sets.length, 0);
+    return {
+      programPos: null,
+      routine: activeRoutine,
+      day,
+      dayExerciseCount: dayExercises.length,
+      daySetCount,
+    };
+  }, [
+    workspace.programs,
+    workspace.programPhases,
+    workspace.routines,
+    workspace.routineDays,
+    workspace.routineExercises,
+    todayKey,
+  ]);
 
   // Daily Water, Steps, HR, Macros & Habits
   const waterRem = workspace.reminders.find((r) => !r.deletedAt && r.templateKey === 'water');
-  const waterEnabled = Boolean(waterRem?.enabled ?? true);
+  const waterEnabled = Boolean(waterRem?.enabled);
   const waterMl = useMemo(
     () =>
       Math.max(
@@ -265,6 +357,25 @@ export function TodayView({
         </button>
       </div>
 
+      {/* First-time Web Login Notice (when Android app hasn't synced yet) */}
+      {mode === 'cloud' && !hasCloudSettings && activeSessions.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-volt/40 bg-volt-soft px-4 py-3">
+          <p className="text-xs text-ink">
+            <strong className="font-mono text-[11px] uppercase tracking-wider text-volt">
+              Account Linked · Waiting for Phone Sync:
+            </strong>{' '}
+            Open gritlog on Android → Settings → Cloud Sync to mirror your history here, or start logging right now.
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate('settings')}
+            className="rounded-lg bg-volt px-3 py-1.5 font-mono text-[11px] font-bold text-volt-ink"
+          >
+            Settings
+          </button>
+        </div>
+      )}
+
       {/* 7-Day Circle Strip */}
       <div className="grid grid-cols-7 gap-2 rounded-2xl border border-line bg-surface p-3.5">
         {rollingDays.map((d) => {
@@ -296,30 +407,58 @@ export function TodayView({
         <div className="flex flex-col gap-5 lg:col-span-7">
           {/* Active Training Card (NO Live Workout Launch on Desktop) */}
           <section className="rounded-2xl border border-line-strong bg-surface p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-mono text-[10px] font-bold tracking-wider text-volt uppercase">
-                  {activeProgram
-                    ? `${activeProgram.name} · ${activeProgram.totalWeeks} WKS`
-                    : activeRoutine
-                      ? `${activeRoutine.name} · ROUTINE`
-                      : 'TRAINING PLAN'}
-                </p>
-                <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">
-                  {activeRoutine?.name ?? 'No Active Split'}
-                </h2>
-                <p className="mt-0.5 text-sm text-ink-secondary">
-                  {activeRoutine?.description || 'Create a routine or log a past session from desktop.'}
-                </p>
-              </div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="truncate font-mono text-[10px] font-bold tracking-wider text-volt uppercase">
+                {scheduled.programPos
+                  ? `${scheduled.programPos.program.name} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
+                  : scheduled.routine
+                    ? `${scheduled.routine.name} · ROUTINE`
+                    : 'TRAINING PLAN'}
+              </p>
               <button
                 type="button"
-                onClick={() => onNavigate(activeProgram ? 'programs' : 'routines')}
-                aria-label={activeProgram ? 'Open Programs' : 'Open Routines'}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink"
+                onClick={() => onNavigate(scheduled.programPos ? 'programs' : 'routines')}
+                aria-label={scheduled.programPos ? 'Open Programs' : 'Open Routines'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink"
               >
                 <ArrowRight className="h-4 w-4" />
               </button>
+            </div>
+
+            {scheduled.programPos?.currentPhase && (
+              <div className="mt-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate font-mono font-semibold text-ink-secondary">
+                    Phase {scheduled.programPos.phaseIndex + 1}: {scheduled.programPos.currentPhase.phaseName}
+                  </span>
+                  <span className="shrink-0 font-mono text-ink-muted">
+                    {scheduled.programPos.currentPhase.repRangeHint} · {scheduled.programPos.currentPhase.targetRir}
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-elevated">
+                  <div
+                    className="h-full rounded-full bg-volt"
+                    style={{ width: `${Math.max(4, scheduled.programPos.progressPct)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="mt-3">
+              <h2 className="font-display text-2xl font-bold tracking-tight">
+                {scheduled.day
+                  ? scheduled.day.title
+                  : scheduled.routine
+                    ? 'Rest Day'
+                    : 'No Active Split'}
+              </h2>
+              <p className="mt-0.5 text-sm text-ink-secondary">
+                {scheduled.day
+                  ? `${scheduled.dayExerciseCount} exercise${scheduled.dayExerciseCount === 1 ? '' : 's'} · ${scheduled.daySetCount} set${scheduled.daySetCount === 1 ? '' : 's'}${scheduled.day.focusAreas ? ` · ${scheduled.day.focusAreas}` : ''}`
+                  : scheduled.routine
+                    ? scheduled.routine.description || 'Recovery day on your current split.'
+                    : 'Create a routine or log a past session from desktop.'}
+              </p>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2.5">
@@ -333,10 +472,10 @@ export function TodayView({
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('routines')}
+                onClick={() => onNavigate(scheduled.programPos ? 'programs' : 'routines')}
                 className="inline-flex min-h-10 items-center rounded-xl border border-line bg-elevated px-4 font-display text-xs font-semibold text-ink-secondary hover:border-line-strong hover:text-ink"
               >
-                Manage Routines
+                {scheduled.programPos ? 'View Program' : 'Manage Routines'}
               </button>
             </div>
           </section>

@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
+
+import { markCloudSettingsDirty } from '../services/cloudSyncMeta';
 
 export type AppearanceMode = 'system' | 'light' | 'dark';
 
@@ -81,6 +83,7 @@ interface ThemeContextValue {
   palette: ThemePalette;
   setAppearance: (mode: AppearanceMode) => void;
   setAccentId: (id: string) => void;
+  reloadTheme: () => Promise<void>;
   resetTheme: () => void;
 }
 
@@ -148,6 +151,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   palette: buildPalette(true, DEFAULT_SWATCH),
   setAppearance: () => {},
   setAccentId: () => {},
+  reloadTheme: async () => {},
   resetTheme: () => {},
 });
 
@@ -156,28 +160,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [appearance, setAppearanceState] = useState<AppearanceMode>('dark');
   const [accentId, setAccentIdState] = useState<string>('volt');
 
-  useEffect(() => {
-    void AsyncStorage.getItem(THEME_STORAGE_KEY).then((raw) => {
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(raw) as { appearance?: AppearanceMode; accentId?: string };
-        if (parsed.appearance === 'system' || parsed.appearance === 'light' || parsed.appearance === 'dark') {
-          setAppearanceState(parsed.appearance);
-        }
-        if (parsed.accentId && ACCENT_SWATCHES.some((s) => s.id === parsed.accentId)) {
-          setAccentIdState(parsed.accentId);
-        }
-      } catch {
-        // Ignore malformed preference
+  const reloadTheme = useCallback(async () => {
+    const raw = await AsyncStorage.getItem(THEME_STORAGE_KEY);
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as { appearance?: AppearanceMode; accentId?: string };
+      if (parsed.appearance === 'system' || parsed.appearance === 'light' || parsed.appearance === 'dark') {
+        setAppearanceState(parsed.appearance);
       }
-    });
+      if (parsed.accentId && ACCENT_SWATCHES.some((s) => s.id === parsed.accentId)) {
+        setAccentIdState(parsed.accentId);
+      }
+    } catch {
+      // Ignore malformed preference
+    }
   }, []);
+
+  useEffect(() => {
+    void reloadTheme();
+  }, [reloadTheme]);
 
   const persist = (nextAppearance: AppearanceMode, nextAccentId: string) => {
     void AsyncStorage.setItem(
       THEME_STORAGE_KEY,
       JSON.stringify({ appearance: nextAppearance, accentId: nextAccentId }),
     );
+    void markCloudSettingsDirty();
   };
 
   const setAppearance = (mode: AppearanceMode) => {
@@ -205,10 +213,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       palette: buildPalette(resolvedDark, swatch),
       setAppearance,
       setAccentId,
+      reloadTheme,
       resetTheme,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appearance, accentId, osScheme]);
+  }, [appearance, accentId, osScheme, reloadTheme]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { markCloudSettingsDirty } from '../services/cloudSyncMeta';
+
 const STORAGE_KEY = '@gritlog/v0/tracking_settings';
 
 export type WaterUnit = 'ml' | 'oz';
@@ -78,9 +80,15 @@ export async function loadTrackingSettings(): Promise<TrackingSettings> {
   }
 }
 
-export async function saveTrackingSettings(next: TrackingSettings): Promise<void> {
+export async function saveTrackingSettings(
+  next: TrackingSettings,
+  options?: { fromCloud?: boolean },
+): Promise<void> {
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    if (!options?.fromCloud) {
+      await markCloudSettingsDirty();
+    }
   } catch {
     // Non-fatal
   }

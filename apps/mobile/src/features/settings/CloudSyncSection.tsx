@@ -23,6 +23,7 @@ import {
   saveCloudMeta,
   signInWithGoogle,
   signOutCloud,
+  subscribeToCloudAuth,
   syncAllWithCloud,
   type CloudSyncStatus,
 } from '../../services/cloudSyncService';
@@ -34,7 +35,7 @@ interface CloudSyncSectionProps {
 }
 
 export function CloudSyncSection({ onSynced }: CloudSyncSectionProps) {
-  const { palette } = useTheme();
+  const { palette, reloadTheme } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
   const [loading, setLoading] = useState(true);
@@ -42,7 +43,7 @@ export function CloudSyncSection({ onSynced }: CloudSyncSectionProps) {
   const [status, setStatus] = useState<CloudSyncStatus>({
     configured: false,
     user: null,
-    meta: { lastSyncUtc: null, lastError: null, autoSync: true },
+    meta: { lastSyncUtc: null, lastError: null, autoSync: true, lastUserId: null, settingsUpdatedAt: null },
   });
 
   const refresh = useCallback(async () => {
@@ -52,6 +53,10 @@ export function CloudSyncSection({ onSynced }: CloudSyncSectionProps) {
 
   useEffect(() => {
     void refresh();
+    const unsub = subscribeToCloudAuth(() => {
+      void refresh();
+    });
+    return unsub;
   }, [refresh]);
 
   const handleLinkGoogle = async () => {
@@ -66,6 +71,7 @@ export function CloudSyncSection({ onSynced }: CloudSyncSectionProps) {
       await refresh();
       if (syncRes.ok) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        if (syncRes.updatedTheme) await reloadTheme();
         onSynced?.(syncRes.updatedProfile);
         gritAlert(
           'Account Linked & Synced',
@@ -89,6 +95,7 @@ export function CloudSyncSection({ onSynced }: CloudSyncSectionProps) {
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (res.updatedTheme) await reloadTheme();
       onSynced?.(res.updatedProfile);
       gritAlert(
         'Cloud Sync Complete',

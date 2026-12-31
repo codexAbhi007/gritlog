@@ -16,7 +16,7 @@ import Animated, {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ErrorBoundary } from './src/components/ErrorBoundary';
-import { GritDialogHost } from './src/components/GritDialog';
+import { gritAlert, GritDialogHost } from './src/components/GritDialog';
 import { GritLogo } from './src/components/GritLogo';
 import {
   buildUserProfile,
@@ -28,6 +28,11 @@ import { MainShell } from './src/features/dashboard/MainShell';
 import { CalibrationScreen } from './src/features/onboarding/CalibrationScreen';
 import { OnboardingCarousel } from './src/features/onboarding/OnboardingCarousel';
 import { WelcomeScreen } from './src/features/welcome/WelcomeScreen';
+import {
+  signInWithGoogle,
+  signOutCloud,
+  syncAllWithCloud,
+} from './src/services/cloudSyncService';
 import { configureNotificationHandler } from './src/services/notificationService';
 import {
   clearAllLocalData,
@@ -54,7 +59,7 @@ export default function App() {
 }
 
 function AppContent() {
-  const { palette, resetTheme } = useTheme();
+  const { palette, reloadTheme, resetTheme } = useTheme();
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
   });
@@ -64,6 +69,7 @@ function AppContent() {
   const [hasDraft, setHasDraft] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [splashDone, setSplashDone] = useState(false);
+  const [googleSigningIn, setGoogleSigningIn] = useState(false);
 
   useEffect(() => {
     if (!fontsLoaded) return;
@@ -108,11 +114,47 @@ function AppContent() {
   const handleEnterDashboard = async () => {
     if (!profile) return;
     await saveProfile(profile);
+    void syncAllWithCloud().catch(() => {});
     setHasDraft(false);
     setRoute('dashboard');
   };
 
+  const handleGoogleRestore = async () => {
+    setGoogleSigningIn(true);
+    try {
+      const authRes = await signInWithGoogle();
+      if (!authRes.ok) {
+        gritAlert('Google Sign-In', authRes.error ?? 'Could not connect to Google.');
+        return;
+      }
+      const syncRes = await syncAllWithCloud();
+      if (syncRes.updatedTheme) await reloadTheme();
+      if (syncRes.ok && syncRes.updatedProfile) {
+        setProfile(syncRes.updatedProfile);
+        setHasDraft(false);
+        setRoute('dashboard');
+        gritAlert(
+          'Workspace Restored',
+          `Signed in as ${authRes.user?.email ?? 'Google user'}. Pulled ${syncRes.pulled} item${syncRes.pulled === 1 ? '' : 's'}.`,
+        );
+        return;
+      }
+      const firstName = authRes.user?.name?.split(' ')[0] ?? '';
+      if (firstName) {
+        setDraft((prev) => ({ ...prev, firstName: prev.firstName || firstName }));
+      }
+      gritAlert(
+        'Google Account Linked',
+        'No saved mobile profile was found on this account yet. Finish quick setup and everything will sync automatically.',
+      );
+      setRoute('onboarding');
+    } finally {
+      setGoogleSigningIn(false);
+    }
+  };
+
   const handleResetOnboarding = async () => {
+    await signOutCloud().catch(() => {});
     await clearAllLocalData();
     resetTheme();
     setProfile(null);
@@ -126,7 +168,12 @@ function AppContent() {
       <StatusBar style={palette.isDark ? 'light' : 'dark'} />
       <View style={[styles.appRoot, { backgroundColor: palette.bgCanvas }]}>
         {route === 'welcome' ? (
-          <WelcomeScreen onGetStarted={() => setRoute('onboarding')} hasDraft={hasDraft} />
+          <WelcomeScreen
+            onGetStarted={() => setRoute('onboarding')}
+            onGoogleSignIn={() => void handleGoogleRestore()}
+            signingIn={googleSigningIn}
+            hasDraft={hasDraft}
+          />
         ) : route === 'onboarding' ? (
           <OnboardingCarousel
             initialDraft={draft}

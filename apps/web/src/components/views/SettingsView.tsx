@@ -1,11 +1,12 @@
 'use client';
 
 import { Cloud, Download, LogOut, RefreshCw, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useWorkspace } from '@/components/WorkspaceProvider';
 import { ACCENT_SWATCHES } from '@/lib/constants';
-import type { AppearanceMode, UnitSystem, WaterUnit, WorkspaceSnapshot } from '@/lib/types';
+import { parseBackupToWorkspace } from '@/lib/cloudSync';
+import type { AppearanceMode, UnitSystem, WaterUnit } from '@/lib/types';
 
 export function SettingsView() {
   const {
@@ -28,6 +29,12 @@ export function SettingsView() {
   const [firstName, setFirstName] = useState(workspace.profile.firstName);
   const [lastName, setLastName] = useState(workspace.profile.lastName);
   const [homeGym, setHomeGym] = useState(workspace.profile.homeGym ?? '');
+
+  useEffect(() => {
+    setFirstName(workspace.profile.firstName);
+    setLastName(workspace.profile.lastName);
+    setHomeGym(workspace.profile.homeGym ?? '');
+  }, [workspace.profile.firstName, workspace.profile.lastName, workspace.profile.homeGym]);
 
   const handleExportJson = () => {
     const payload = {
@@ -73,15 +80,14 @@ export function SettingsView() {
   const handleImportJson = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text()) as { format?: string; profile?: WorkspaceSnapshot['profile'] };
-      if (parsed.format !== 'gritlog-backup') {
+      const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
+      const nextSnapshot = parseBackupToWorkspace(parsed, workspace);
+      if (!nextSnapshot) {
         showToast('Invalid gritlog backup file.');
         return;
       }
-      if (parsed.profile) {
-        replaceWorkspace({ ...workspace, profile: parsed.profile });
-      }
-      showToast('Backup imported into workspace.');
+      replaceWorkspace(nextSnapshot);
+      showToast(mode === 'cloud' ? 'Full backup imported & syncing to cloud.' : 'Full backup imported into demo workspace.');
     } catch {
       showToast('Could not parse JSON backup.');
     }

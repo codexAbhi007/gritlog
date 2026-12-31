@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { markCloudSettingsDirty } from '../services/cloudSyncMeta';
+
 const STORAGE_KEY = '@gritlog/v0/workout_settings';
 
 export interface WorkoutSettings {
@@ -33,9 +35,15 @@ export async function loadWorkoutSettings(): Promise<WorkoutSettings> {
   }
 }
 
-export async function saveWorkoutSettings(next: WorkoutSettings): Promise<void> {
+export async function saveWorkoutSettings(
+  next: WorkoutSettings,
+  options?: { fromCloud?: boolean },
+): Promise<void> {
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    if (!options?.fromCloud) {
+      await markCloudSettingsDirty();
+    }
   } catch {
     // Non-fatal
   }

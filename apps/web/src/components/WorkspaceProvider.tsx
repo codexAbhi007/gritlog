@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -14,6 +15,9 @@ import {
 import {
   fetchCloudWorkspace,
   pushCloudWorkspaceSettings,
+  pushFullWorkspaceToCloud,
+  updateCloudRow,
+  updateCloudRowsByField,
   upsertCloudRows,
 } from '@/lib/cloudSync';
 import {
@@ -56,6 +60,8 @@ interface WorkspaceContextValue {
   cloudConfigured: boolean;
   user: User | null;
   syncing: boolean;
+  syncError: string | null;
+  hasCloudSettings: boolean;
   lastSyncedAt: string | null;
   toast: string | null;
   workspace: WorkspaceSnapshot;
@@ -156,16 +162,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<'loading' | 'cloud' | 'demo' | 'guest'>('loading');
   const [user, setUser] = useState<User | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [hasCloudSettings, setHasCloudSettings] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(createStaticEmptyWorkspace);
   const [seedExercises, setSeedExercises] = useState<ExerciseRecord[]>([]);
 
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const userRef = useRef(user);
+  userRef.current = user;
+  const refreshInFlightRef = useRef(false);
+  const lastRefreshMsRef = useRef(0);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast((cur) => (cur === msg ? null : cur));
-    }, 3200);
+    }, 3600);
   }, []);
 
   // Load 897 bundled exercises once from /data/exercises.seed.json
@@ -232,30 +249,58 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const refreshCloud = useCallback(async () => {
     const sb = createBrowserSupabase();
-    if (!sb) return;
+    if (!sb || refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
     setSyncing(true);
     try {
-      const { data } = await sb.auth.getUser();
-      if (!data.user) {
+      const { data, error: authErr } = await sb.auth.getUser();
+      if (authErr || !data.user) {
         setUser(null);
+        userRef.current = null;
+        setSyncError(null);
         setMode('guest');
+        modeRef.current = 'guest';
         return;
       }
       setUser(data.user);
+      userRef.current = data.user;
       const md = (data.user.user_metadata ?? {}) as Record<string, unknown>;
-      const snap = await fetchCloudWorkspace(sb, data.user.id, {
-        name: (md.full_name as string | undefined) ?? null,
+      const res = await fetchCloudWorkspace(sb, data.user.id, {
+        name: (md.full_name as string | undefined) ?? (md.name as string | undefined) ?? null,
         email: data.user.email ?? null,
       });
-      setWorkspace(snap);
+      workspaceRef.current = res.snapshot;
+      setWorkspace(res.snapshot);
+      setHasCloudSettings(res.hasRemoteSettings);
+      setSyncError(null);
       setLastSyncedAt(new Date().toISOString());
+      lastRefreshMsRef.current = Date.now();
       setMode('cloud');
+      modeRef.current = 'cloud';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSyncError(msg);
+      showToast(`Sync failed: ${msg}`);
     } finally {
+      refreshInFlightRef.current = false;
       setSyncing(false);
     }
-  }, []);
+  }, [showToast]);
 
-  // Boot auth session
+  // Surface any OAuth callback error returned via ?auth_error=
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const err = sp.get('auth_error');
+    if (err) {
+      showToast(`Google sign-in error: ${err}`);
+      sp.delete('auth_error');
+      const nextSearch = sp.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`);
+    }
+  }, [showToast]);
+
+  // Boot auth session + throttled focus/visibility auto-refresh in cloud mode
   useEffect(() => {
     const sb = createBrowserSupabase();
     if (!sb) {
@@ -268,17 +313,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       } else {
         hydrateDemo();
         setMode('guest');
+        modeRef.current = 'guest';
       }
     });
-    const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        void refreshCloud();
-      } else {
+    const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
         setUser(null);
+        userRef.current = null;
+        setSyncError(null);
         setMode('guest');
+        modeRef.current = 'guest';
+      } else if (session?.user && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+        if (event === 'SIGNED_IN' || modeRef.current !== 'cloud') {
+          void refreshCloud();
+        }
       }
     });
-    return () => sub.subscription.unsubscribe();
+    const maybePullOnFocus = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (modeRef.current !== 'cloud' || !userRef.current) return;
+      if (Date.now() - lastRefreshMsRef.current < 10 * 1000) return;
+      void refreshCloud();
+    };
+    window.addEventListener('focus', maybePullOnFocus);
+    document.addEventListener('visibilitychange', maybePullOnFocus);
+    return () => {
+      sub.subscription.unsubscribe();
+      window.removeEventListener('focus', maybePullOnFocus);
+      document.removeEventListener('visibilitychange', maybePullOnFocus);
+    };
   }, [hydrateDemo, refreshCloud]);
 
   const signInWithGoogle = useCallback(async () => {
@@ -311,29 +374,47 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     showToast('Demo Workspace active — changes stay in your browser.');
   }, [hydrateDemo, showToast]);
 
-  // Helper to commit state + sync to Supabase (or localStorage in demo mode)
+  // Helper to commit state synchronously & run Supabase write OUTSIDE React's state updater
+  // (avoids React 19 Strict Mode double-writes and always surfaces errors via toast + syncError).
   const commit = useCallback(
     (
       updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot,
-      cloudSyncFn?: (sb: NonNullable<ReturnType<typeof createBrowserSupabase>>, userId: string, email: string | null, next: WorkspaceSnapshot) => Promise<void>,
+      cloudSyncFn?: (
+        sb: NonNullable<ReturnType<typeof createBrowserSupabase>>,
+        userId: string,
+        email: string | null,
+        next: WorkspaceSnapshot,
+      ) => Promise<void>,
     ) => {
-      setWorkspace((prev) => {
-        const next = updater(prev);
-        if (mode === 'demo' || !user || !cloudConfigured) {
-          persistLocalDemo(next);
-        } else if (cloudSyncFn) {
-          const sb = createBrowserSupabase();
-          if (sb) {
-            setSyncing(true);
-            void cloudSyncFn(sb, user.id, user.email ?? null, next)
-              .then(() => setLastSyncedAt(new Date().toISOString()))
-              .finally(() => setSyncing(false));
-          }
-        }
-        return next;
-      });
+      const prev = workspaceRef.current;
+      const next = updater(prev);
+      workspaceRef.current = next;
+      setWorkspace(next);
+
+      const curMode = modeRef.current;
+      const curUser = userRef.current;
+      if (curMode !== 'cloud' || !curUser || !cloudConfigured) {
+        persistLocalDemo(next);
+        return;
+      }
+      if (!cloudSyncFn) return;
+      const sb = createBrowserSupabase();
+      if (!sb) return;
+
+      setSyncing(true);
+      void cloudSyncFn(sb, curUser.id, curUser.email ?? null, next)
+        .then(() => {
+          setSyncError(null);
+          setLastSyncedAt(new Date().toISOString());
+        })
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          setSyncError(msg);
+          showToast(`Sync failed: ${msg}`);
+        })
+        .finally(() => setSyncing(false));
     },
-    [cloudConfigured, mode, persistLocalDemo, user],
+    [cloudConfigured, persistLocalDemo, showToast],
   );
 
   const allExercises = useMemo(() => {
@@ -353,35 +434,68 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const updateProfile = useCallback((next: UserProfile) => {
     commit(
       (p) => ({ ...p, profile: next }),
-      (sb, uid, email, w) => pushCloudWorkspaceSettings(sb, uid, email, w),
+      async (sb, uid, email, w) => {
+        await pushCloudWorkspaceSettings(sb, uid, email, w);
+        setHasCloudSettings(true);
+      },
     );
   }, [commit]);
 
   const updateTheme = useCallback((next: ThemeSettings) => {
     commit(
       (p) => ({ ...p, theme: next }),
-      (sb, uid, email, w) => pushCloudWorkspaceSettings(sb, uid, email, w),
+      async (sb, uid, email, w) => {
+        await pushCloudWorkspaceSettings(sb, uid, email, w);
+        setHasCloudSettings(true);
+      },
     );
   }, [commit]);
 
   const updateTrackingSettings = useCallback((next: TrackingSettings) => {
     commit(
       (p) => ({ ...p, trackingSettings: next }),
-      (sb, uid, email, w) => pushCloudWorkspaceSettings(sb, uid, email, w),
+      async (sb, uid, email, w) => {
+        await pushCloudWorkspaceSettings(sb, uid, email, w);
+        setHasCloudSettings(true);
+      },
     );
   }, [commit]);
 
   const updateWorkoutSettings = useCallback((next: WorkoutSettings) => {
     commit(
       (p) => ({ ...p, workoutSettings: next }),
-      (sb, uid, email, w) => pushCloudWorkspaceSettings(sb, uid, email, w),
+      async (sb, uid, email, w) => {
+        await pushCloudWorkspaceSettings(sb, uid, email, w);
+        setHasCloudSettings(true);
+      },
     );
   }, [commit]);
 
   const replaceWorkspace = useCallback((next: WorkspaceSnapshot) => {
+    workspaceRef.current = next;
     setWorkspace(next);
+    if (modeRef.current === 'cloud' && userRef.current && cloudConfigured) {
+      const sb = createBrowserSupabase();
+      const curUser = userRef.current;
+      if (sb) {
+        setSyncing(true);
+        void pushFullWorkspaceToCloud(sb, curUser.id, curUser.email ?? null, next)
+          .then(() => {
+            setHasCloudSettings(true);
+            setSyncError(null);
+            setLastSyncedAt(new Date().toISOString());
+          })
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            setSyncError(msg);
+            showToast(`Cloud import failed: ${msg}`);
+          })
+          .finally(() => setSyncing(false));
+      }
+      return;
+    }
     persistLocalDemo(next);
-  }, [persistLocalDemo]);
+  }, [cloudConfigured, persistLocalDemo, showToast]);
 
   const adjustWater = useCallback((deltaMl: number, date = getLocalDateString()) => {
     const id = makeId('hyd');
@@ -517,8 +631,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       async (sb, uid, _e, w) => {
         const s = w.workoutSessions.find((x) => x.id === sessionId);
         if (s) {
-          await upsertCloudRows(sb, 'workout_sessions', [{ user_id: uid, id: s.id, title: s.title, started_at_utc: s.startedAtUtc, local_date: s.localDate, version: s.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+          await updateCloudRow(sb, 'workout_sessions', uid, sessionId, {
+            version: s.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
         }
+        await updateCloudRowsByField(sb, 'exercise_logs', uid, 'session_id', sessionId, {
+          sync_status: 'synced',
+          deleted_at: now,
+        });
       },
     );
   }, [commit]);
@@ -556,7 +679,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       async (sb, uid, _e, w) => {
         const ex = w.customExercises.find((x) => x.id === id);
         if (ex) {
-          await upsertCloudRows(sb, 'exercises', [{ user_id: uid, id: ex.id, name: ex.name, muscle_group: ex.muscleGroup, version: ex.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+          await updateCloudRow(sb, 'exercises', uid, id, {
+            version: ex.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
         }
       },
     );
@@ -604,10 +732,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         routines: p.routines.map((r) => ({ ...r, isActive: r.id === id, updatedAt: now, version: r.version + 1 })),
       }),
       async (sb, uid, _e, w) => {
-        await upsertCloudRows(sb, 'routines', w.routines.map((r) => ({
-          user_id: uid, id: r.id, name: r.name, is_active: r.isActive ? 1 : 0,
-          version: r.version, sync_status: 'synced', updated_at: r.updatedAt,
-        })));
+        await Promise.all(
+          w.routines.map((r) =>
+            updateCloudRow(sb, 'routines', uid, r.id, {
+              is_active: r.isActive ? 1 : 0,
+              version: r.version,
+              sync_status: 'synced',
+              updated_at: r.updatedAt,
+            }),
+          ),
+        );
       },
     );
   }, [commit]);
@@ -622,7 +756,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       async (sb, uid, _e, w) => {
         const r = w.routines.find((x) => x.id === id);
         if (r) {
-          await upsertCloudRows(sb, 'routines', [{ user_id: uid, id: r.id, name: r.name, is_active: 0, version: r.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+          await updateCloudRow(sb, 'routines', uid, id, {
+            is_active: 0,
+            version: r.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
         }
       },
     );
@@ -661,10 +801,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         programs: p.programs.map((x) => ({ ...x, isActive: x.id === id, updatedAt: now, version: x.version + 1 })),
       }),
       async (sb, uid, _e, w) => {
-        await upsertCloudRows(sb, 'programs', w.programs.map((x) => ({
-          user_id: uid, id: x.id, name: x.name, is_active: x.isActive ? 1 : 0, start_local_date: x.startLocalDate,
-          version: x.version, sync_status: 'synced', updated_at: x.updatedAt,
-        })));
+        await Promise.all(
+          w.programs.map((x) =>
+            updateCloudRow(sb, 'programs', uid, x.id, {
+              is_active: x.isActive ? 1 : 0,
+              version: x.version,
+              sync_status: 'synced',
+              updated_at: x.updatedAt,
+            }),
+          ),
+        );
       },
     );
   }, [commit]);
@@ -679,7 +825,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       async (sb, uid, _e, w) => {
         const pr = w.programs.find((x) => x.id === id);
         if (pr) {
-          await upsertCloudRows(sb, 'programs', [{ user_id: uid, id: pr.id, name: pr.name, is_active: 0, start_local_date: pr.startLocalDate, version: pr.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+          await updateCloudRow(sb, 'programs', uid, id, {
+            is_active: 0,
+            version: pr.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
         }
       },
     );
@@ -708,7 +860,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }),
       async (sb, uid, _e, w) => {
         const f = w.customFoods.find((x) => x.id === id);
-        if (f) await upsertCloudRows(sb, 'foods', [{ user_id: uid, id: f.id, name: f.name, version: f.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+        if (f) {
+          await updateCloudRow(sb, 'foods', uid, id, {
+            version: f.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
+        }
       },
     );
   }, [commit]);
@@ -735,7 +894,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }),
       async (sb, uid, _e, w) => {
         const m = w.meals.find((x) => x.id === id);
-        if (m) await upsertCloudRows(sb, 'meals', [{ user_id: uid, id: m.id, local_date: m.localDate, name: m.name, version: m.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+        if (m) {
+          await updateCloudRow(sb, 'meals', uid, id, {
+            version: m.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
+        }
       },
     );
   }, [commit]);
@@ -758,9 +924,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const now = new Date().toISOString();
     commit(
       (p) => ({ ...p, mealItems: p.mealItems.map((mi) => (mi.id === id ? { ...mi, deletedAt: now } : mi)) }),
-      async (sb, uid, _e, w) => {
-        const mi = w.mealItems.find((x) => x.id === id);
-        if (mi) await upsertCloudRows(sb, 'meal_items', [{ user_id: uid, id: mi.id, meal_id: mi.mealId, name: mi.name, deleted_at: now }]);
+      async (sb, uid) => {
+        await updateCloudRow(sb, 'meal_items', uid, id, { deleted_at: now });
       },
     );
   }, [commit]);
@@ -791,7 +956,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }),
       async (sb, uid, _e, w) => {
         const h = w.habits.find((x) => x.id === id);
-        if (h) await upsertCloudRows(sb, 'habits', [{ user_id: uid, id: h.id, name: h.name, reminder_enabled: 0, version: h.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+        if (h) {
+          await updateCloudRow(sb, 'habits', uid, id, {
+            reminder_enabled: 0,
+            version: h.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
+        }
       },
     );
   }, [commit]);
@@ -878,7 +1051,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }),
       async (sb, uid, _e, w) => {
         const r = w.reminders.find((x) => x.id === id);
-        if (r) await upsertCloudRows(sb, 'reminders', [{ user_id: uid, id: r.id, title: r.title, enabled: 0, version: r.version, sync_status: 'synced', updated_at: now, deleted_at: now }]);
+        if (r) {
+          await updateCloudRow(sb, 'reminders', uid, id, {
+            enabled: 0,
+            version: r.version,
+            sync_status: 'synced',
+            updated_at: now,
+            deleted_at: now,
+          });
+        }
       },
     );
   }, [commit]);
@@ -889,6 +1070,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       cloudConfigured,
       user,
       syncing,
+      syncError,
+      hasCloudSettings,
       lastSyncedAt,
       toast,
       workspace,
@@ -932,7 +1115,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       deleteReminder,
     }),
     [
-      mode, cloudConfigured, user, syncing, lastSyncedAt, toast, workspace, seedExercises, allExercises,
+      mode, cloudConfigured, user, syncing, syncError, hasCloudSettings, lastSyncedAt, toast, workspace, seedExercises, allExercises,
       signInWithGoogle, signOut, enterDemoMode, refreshCloud, showToast,
       updateProfile, updateTheme, updateTrackingSettings, updateWorkoutSettings, replaceWorkspace,
       adjustWater, adjustSteps, addHeartRate, addBodyMetrics,
