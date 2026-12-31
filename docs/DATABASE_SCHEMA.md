@@ -1,6 +1,6 @@
 # Gritlog — Universal Database Schema & Migrations
 
-> **Version:** `v10` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics & Fat Type, Periodized Programs, Fuel/Nutrition & Daily Vitals)
+> **Version:** `v11` (Exercise Catalog, Routines, Rest Timers, Workouts, Reminders, Hydration, Body Analytics & Fat Type, Periodized Programs, Fuel/Nutrition, Daily Vitals & Habit Tracker)
 > **Local Engine (Android):** `expo-sqlite` (WAL mode, transactional migrations)
 > **Future Cloud Engine (Vercel Web):** PostgreSQL (1:1 portable types & naming)
 > **Offline Seed:** `yuhonas/free-exercise-db` catalog (897 exercises) bundled locally in `apps/mobile/assets/data/exercises.seed.json` (**zero API calls for catalog data**)
@@ -59,7 +59,7 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 
 ---
 
-## 4. Tables (Migrations `v1` → `v10`)
+## 4. Tables (Migrations `v1` → `v11`)
 
 1. **`schema_migrations`** — Tracks applied migration versions (`version`, `name`, `applied_at`).
 2. **`exercises`** — Unified catalog of **897 offline-seeded exercises** (`source = 'seed'`) plus user-created custom exercises (`source = 'custom'`), editable in-place with revision tracking (`version`, `updated_at`, `deleted_at`, `sync_status`).
@@ -81,6 +81,8 @@ Many commercial gym machines lack weight labels on the stack (just numbered hole
 15. **`meal_items`** *(added in `v8`)* — Foods added to meals with `servings` multiplier and macro snapshot (`calories`, `protein_g`, `carbs_g`, `fat_g`) so historical logs stay immutable.
 16. **`step_logs`** *(added in `v9` — `0009_create_daily_vitals_tables`)* — Daily manual step-count entries (`id`, `local_date`, `steps`, `source`, `created_at`, `deleted_at`) powering the opt-in **Step Count** tracker in **`Utilities`**, **`Quick Log`**, and **`Today`**.
 17. **`heart_rate_logs`** *(added in `v9`)* — Daily BPM entries (`id`, `local_date`, `bpm`, `context`: `'resting' | 'general' | 'post_workout'`, `notes`, `recorded_at_utc`, `deleted_at`) powering the opt-in **Heart Rate** tracker in **`Utilities`**, **`Quick Log`**, and **`Today`**.
+18. **`habits`** *(added in `v11` — `0011_create_habit_tracker_tables`)* — User-created daily/multiple/weekly habits (`id`, `name`, `kind`: `'tick' | 'measurable'`, `direction`: `'build' | 'quit'`, `repeat_goal`: `'daily' | 'multiple' | 'weekly'`, `target_value`, `unit`, `category`, `icon`, `color`, `reminder_enabled`, `reminder_times_json`, `sort_order`, `archived`, `version`, `sync_status`, `created_at`, `updated_at`, `deleted_at`) supporting multiple daily reminders with optional high-priority alarm channel.
+19. **`habit_logs`** *(added in `v11`)* — Daily habit completion entries (`id`, `habit_id` FK → `habits(id)`, `local_date`, `value`, `notes`, `logged_at_utc`, `version`, `sync_status`, `deleted_at`) powering streaks and per-habit contribution heatmaps inside **`Utilities → Habit Tracker`**.
 
 Indexed columns:
 - `idx_exercises_name` (`exercises(name)`)
@@ -92,6 +94,9 @@ Indexed columns:
 - `idx_program_phases_program` (`program_phases(program_id, phase_order)`)
 - `idx_step_logs_local_date` (`step_logs(local_date DESC)`)
 - `idx_heart_rate_logs_recorded` (`heart_rate_logs(recorded_at_utc DESC)`)
+- `idx_habits_kind_archived` (`habits(kind, archived)`)
+- `idx_habit_logs_habit_date` (`habit_logs(habit_id, local_date DESC)`)
+- `idx_habit_logs_local_date` (`habit_logs(local_date)`)
 
 ---
 

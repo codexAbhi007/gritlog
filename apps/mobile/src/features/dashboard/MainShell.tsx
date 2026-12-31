@@ -46,8 +46,10 @@ import {
   clearLiveWorkoutNotifications,
   scheduleRestCompleteNotification,
   showOngoingWorkoutNotification,
+  syncAllHabitNotifications,
   syncAllReminderNotifications,
 } from '../../services/notificationService';
+import { listHabits } from '../../storage/habitRepository';
 import { listReminders } from '../../storage/reminderRepository';
 import {
   clearLiveSession,
@@ -102,6 +104,7 @@ export function MainShell({
   const [overlayModal, setOverlayModal] = useState<
     'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'exercises' | null
   >(null);
+  const [utilitiesInitialSection, setUtilitiesInitialSection] = useState<'hub' | 'habits'>('hub');
   const [refreshToken, setRefreshToken] = useState(0);
 
   // Manual past-workout modal state
@@ -148,10 +151,13 @@ export function MainShell({
     };
   };
 
-  // Re-sync enabled reminders silently on app start so OS schedules stay fresh after updates/restores
+  // Re-sync enabled reminders & habits silently on app start so OS schedules stay fresh after updates/restores
   useEffect(() => {
     void listReminders()
       .then((list) => syncAllReminderNotifications(list))
+      .catch(() => {});
+    void listHabits()
+      .then((list) => syncAllHabitNotifications(list))
       .catch(() => {});
   }, []);
 
@@ -316,8 +322,12 @@ export function MainShell({
 
   const openOverlay = (
     kind: 'settings' | 'fuel' | 'stats' | 'calculators' | 'utilities' | 'exercises',
+    options?: { utilitiesSection?: 'hub' | 'habits' },
   ) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (kind === 'utilities') {
+      setUtilitiesInitialSection(options?.utilitiesSection ?? 'hub');
+    }
     setMoreOpen(false);
     setOverlayModal(kind);
   };
@@ -396,6 +406,7 @@ export function MainShell({
               else handleSwitch(tab);
             }}
             onOpenFuel={() => openOverlay('fuel')}
+            onOpenHabits={() => openOverlay('utilities', { utilitiesSection: 'habits' })}
             onOpenPrograms={() => handleSwitch('programs')}
             onDataChanged={bumpRefresh}
           />
@@ -587,7 +598,7 @@ export function MainShell({
               <MenuRow
                 icon={Bell}
                 title="Utilities"
-                subtitle="Water, steps, heart rate & reminders"
+                subtitle="Water, habits, steps, HR & reminders"
                 onPress={() => openOverlay('utilities')}
               />
               <MenuRow
@@ -622,7 +633,7 @@ export function MainShell({
               />
               <View style={styles.aboutRow}>
                 <Info size={14} color={colors.inkMuted} strokeWidth={2.2} />
-                <Text style={styles.aboutText}>gritlog v0.8.0 · Offline SQLite v10 · 897 exercises</Text>
+                <Text style={styles.aboutText}>gritlog v0.9.0 · Offline SQLite v11 · 897 exercises</Text>
               </View>
             </View>
           </Pressable>
@@ -687,6 +698,7 @@ export function MainShell({
             {overlayModal === 'utilities' && (
               <UtilitiesScreen
                 profile={profile}
+                initialSection={utilitiesInitialSection}
                 onHydrationChanged={bumpRefresh}
                 onProfileUpdated={(next) => {
                   onProfileUpdated(next);

@@ -7,8 +7,10 @@ import { getDatabase } from '../db/database';
 import type { UserProfile } from '../domain/profile';
 import {
   cancelAllAppNotifications,
+  syncAllHabitNotifications,
   syncAllReminderNotifications,
 } from '../services/notificationService';
+import { listHabits } from './habitRepository';
 import { clearAllLocalData, loadProfile, saveProfile } from './localProfileStore';
 import { listReminders } from './reminderRepository';
 import {
@@ -34,7 +36,7 @@ export interface BackupSummaryCounts {
 export interface BackupPayload {
   format: 'gritlog-backup';
   schemaVersion: 1;
-  dbVersion: 8 | 9 | 10;
+  dbVersion: 8 | 9 | 10 | 11;
   exportedAtUtc: string;
   counts: BackupSummaryCounts & { logs: number };
   profile: UserProfile | null;
@@ -58,6 +60,8 @@ export interface BackupPayload {
     bodyMetricsLogs?: Record<string, unknown>[];
     stepLogs?: Record<string, unknown>[];
     heartRateLogs?: Record<string, unknown>[];
+    habits?: Record<string, unknown>[];
+    habitLogs?: Record<string, unknown>[];
   };
 }
 
@@ -86,7 +90,7 @@ export async function exportFullBackup(): Promise<{
   counts: BackupSummaryCounts & { logs: number };
 }> {
   const db = await getDatabase();
-  const [profile, themeRaw, trackingSettings, workoutSettings, customExercises, routines, routineDays, routineExercises, programs, programPhases, foods, meals, mealItems, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, stepLogs, heartRateLogs, totalExRow] =
+  const [profile, themeRaw, trackingSettings, workoutSettings, customExercises, routines, routineDays, routineExercises, programs, programPhases, foods, meals, mealItems, workoutSessions, exerciseLogs, reminders, hydrationLogs, bodyMetricsLogs, stepLogs, heartRateLogs, habits, habitLogs, totalExRow] =
     await Promise.all([
       loadProfile(),
       AsyncStorage.getItem(THEME_STORAGE_KEY),
@@ -110,6 +114,8 @@ export async function exportFullBackup(): Promise<{
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM body_metrics_logs'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM step_logs'),
       db.getAllAsync<Record<string, unknown>>('SELECT * FROM heart_rate_logs'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM habits'),
+      db.getAllAsync<Record<string, unknown>>('SELECT * FROM habit_logs'),
       db.getFirstAsync<{ cnt: number }>(
         'SELECT COUNT(*) as cnt FROM exercises WHERE deleted_at IS NULL',
       ),
@@ -139,7 +145,7 @@ export async function exportFullBackup(): Promise<{
   const payload: BackupPayload = {
     format: 'gritlog-backup',
     schemaVersion: 1,
-    dbVersion: 10,
+    dbVersion: 11,
     exportedAtUtc: new Date().toISOString(),
     counts,
     profile,
@@ -163,6 +169,8 @@ export async function exportFullBackup(): Promise<{
       bodyMetricsLogs,
       stepLogs,
       heartRateLogs,
+      habits,
+      habitLogs,
     },
   };
 
@@ -247,6 +255,8 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
       DELETE FROM body_metrics_logs;
       DELETE FROM step_logs;
       DELETE FROM heart_rate_logs;
+      DELETE FROM habit_logs;
+      DELETE FROM habits;
       DELETE FROM exercises WHERE source = 'custom';
     `);
 
@@ -664,6 +674,59 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
         ],
       );
     }
+
+    // 12. Habits & Habit Logs (optional in older v4–v10 backups)
+    for (const h of data.habits ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO habits (
+          id, name, kind, direction, repeat_goal, target_value, unit,
+          category, icon, color, reminder_enabled, reminder_times_json,
+          sort_order, archived, version, sync_status, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(h.id),
+          String(h.name ?? 'Habit'),
+          h.kind === 'measurable' ? 'measurable' : 'tick',
+          h.direction === 'quit' ? 'quit' : 'build',
+          h.repeat_goal === 'multiple' || h.repeat_goal === 'weekly'
+            ? String(h.repeat_goal)
+            : 'daily',
+          Number(h.target_value ?? 1),
+          (h.unit as string | null) ?? null,
+          String(h.category ?? 'Health'),
+          String(h.icon ?? 'check'),
+          String(h.color ?? '#5FD68D'),
+          Number(h.reminder_enabled ?? 0),
+          String(h.reminder_times_json ?? '[]'),
+          Number(h.sort_order ?? 0),
+          Number(h.archived ?? 0),
+          Number(h.version ?? 1),
+          String(h.sync_status ?? 'local_only'),
+          String(h.created_at ?? new Date().toISOString()),
+          String(h.updated_at ?? new Date().toISOString()),
+          (h.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
+
+    for (const hl of data.habitLogs ?? []) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO habit_logs (
+          id, habit_id, local_date, value, notes, logged_at_utc, version, sync_status, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(hl.id),
+          String(hl.habit_id),
+          String(hl.local_date ?? new Date().toISOString().slice(0, 10)),
+          Number(hl.value ?? 1),
+          (hl.notes as string | null) ?? null,
+          String(hl.logged_at_utc ?? new Date().toISOString()),
+          Number(hl.version ?? 1),
+          String(hl.sync_status ?? 'local_only'),
+          (hl.deleted_at as string | null) ?? null,
+        ],
+      );
+    }
   });
 
   if (payload.profile) {
@@ -679,10 +742,14 @@ export async function restoreFullBackup(payload: BackupPayload): Promise<UserPro
     await saveWorkoutSettings(payload.workoutSettings);
   }
 
-  // Re-schedule any enabled reminders restored from backup
+  // Re-schedule any enabled reminders & habits restored from backup
   try {
-    const restoredReminders = await listReminders();
+    const [restoredReminders, restoredHabits] = await Promise.all([
+      listReminders(),
+      listHabits(),
+    ]);
     await syncAllReminderNotifications(restoredReminders);
+    await syncAllHabitNotifications(restoredHabits);
   } catch {
     // Non-fatal if notifications are unavailable
   }
@@ -709,6 +776,8 @@ export async function resetAllUserData(): Promise<void> {
       DELETE FROM body_metrics_logs;
       DELETE FROM step_logs;
       DELETE FROM heart_rate_logs;
+      DELETE FROM habit_logs;
+      DELETE FROM habits;
       DELETE FROM exercises WHERE source = 'custom';
     `);
   });

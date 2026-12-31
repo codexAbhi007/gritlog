@@ -1,6 +1,6 @@
 # Gritlog — User Flows & Interaction Architecture
 
-> **Status:** v0.8.0 / DB v10 Implemented Flow (Fade-In Splash → Intro → 7-Step Setup → Generate vs. Make Own Plan → Today + Workouts + Programs + Routines + More)
+> **Status:** v0.9.0 / DB v11 Implemented Flow (Fade-In Splash → Intro → 7-Step Setup → Generate vs. Make Own Plan → Today + Workouts + Programs + Routines + More)
 > **Note:** Active live workouts run inside **`ZenWorkoutModal`** with explicit minimize chevron (`ChevronDown`, no drag glitches), in-place **Pause/Resume**, auto-resume on set check, rest guards on uncompleted sets, circular SVG between-exercise rest timer with slide animations, previous-session `Last:` hints, real-time PR detection, wired `WorkoutSettings` toggles (`expo-keep-awake`, optional RPE, smart superset scroll, auto-rest), and crash-safe `AsyncStorage` recovery + ongoing Android notifications. Non-workout daily logs live in the **`+ Quick Log`** sheet on **`Today`**.
 
 ---
@@ -111,8 +111,10 @@ Every step uses **one focused decision per screen**, keyboard-safe layout, thumb
 1. **Today (Home Command Center):**
    - Avatar + **first name only** + top-right **`+ Quick Log`** pill button (Water, Meal, Body Metrics, plus opt-in Step Count & Heart Rate)
    - Rolling 7-day circle strip + **Action Hero Card** (Active Program/Routine + `START` / `Log Manually` / `Something Else`)
-   - **Consistency Heatmap** (interactive tooltip) + **Last 7 Days** minutes bar chart
-   - Compact **Week / Weight / Water** tiles + **Daily Fuel** progress bars + optional **Steps** & **Last Heart Rate** cards (when enabled in **`Utilities`**)
+   - **Activity Grid** heatmap (GitHub-style month & weekday labels, interactive accent-titled tooltips opening the shared `WorkoutDetailModal` with single-letter set badges, resetting to today on close) + **Last 7 Days** minutes bar chart
+   - Compact **`WORKOUTS` / `WEIGHT` / `HR` (or `BMI`)** accent-titled tiles + **single concentric horseshoe arc dial** (Water / Steps with editable step amount & `ml`/`oz` unit) + **Daily Fuel** progress bars
+   - **`Today` → Habits Card** (shown only when ≥ 1 active habit exists, right below Daily Fuel): quick 1-tap check-in / increment + tap to jump straight into **`Utilities → Habit Tracker`** (`DB v11`)
+   - **`More → Utilities → Habit Tracker`** (`DB v11`): `All | Daily | Weekly | Quotas` pill filters, single-sheet composer (**`Check-in`** with `Build Routine / Avoid Habit` & `Daily / Multi / Weekly`, or **`Quota`** with non-overlapping units `min / hrs / pages / sessions / times`), curated lifestyle/discipline icons & focus areas (no water/steps/workouts/food duplicates), `STREAK / BEST / 30D RATE` strip, 14-week consistency matrix & scheduled alarm alerts
 2. **Active Gym Session Flow:**
    - Pick template or start empty session -> add exercises -> log sets with previous-session ghost values -> swipe to complete set -> haptic pop + automatic non-intrusive rest timer bar -> PR detection confetti-free kinetic flash -> finish summary card (volume, duration, PRs).
 3. **Nutrition Logging Flow:**

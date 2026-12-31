@@ -2,9 +2,12 @@ import * as Haptics from 'expo-haptics';
 import {
   ArrowRight,
   Calendar,
+  CalendarCheck2,
+  Check,
   ChevronRight,
   Clock,
   Dumbbell,
+  Flame,
   HeartPulse,
   Play,
   Plus,
@@ -55,6 +58,20 @@ import {
 } from '../../storage/vitalsStore';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
+import {
+  computeHabitStreak,
+  formatHabitValue,
+  getWeekTotalForHabit,
+  isHabitDoneForDay,
+  type Habit,
+} from '../../domain/habits';
+import {
+  adjustHabitLogValue,
+  getHabitLogsMap,
+  listHabits,
+  toggleTickHabitForDate,
+} from '../../storage/habitRepository';
+import { HabitIcon } from '../utilities/HabitIcon';
 import { ActiveWorkoutModal } from '../workouts/ActiveWorkoutModal';
 import { WorkoutDetailModal } from '../workouts/WorkoutDetailModal';
 import { ConsistencyHeatmap } from './ConsistencyHeatmap';
@@ -70,6 +87,7 @@ interface TodayTabProps {
   onOpenQuickLog: () => void;
   onNavigateTab: (tab: 'workouts' | 'routines' | 'exercises') => void;
   onOpenFuel: () => void;
+  onOpenHabits?: () => void;
   onOpenPrograms: () => void;
   onDataChanged?: () => void;
 }
@@ -92,6 +110,7 @@ export function TodayTab({
   onOpenQuickLog,
   onNavigateTab,
   onOpenFuel,
+  onOpenHabits,
   onOpenPrograms,
   onDataChanged,
 }: TodayTabProps) {
@@ -118,6 +137,8 @@ export function TodayTab({
   const [tracking, setTracking] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS);
   const [todaySteps, setTodaySteps] = useState(0);
   const [latestHr, setLatestHr] = useState<HeartRateLogEntry | null>(null);
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [habitLogsMap, setHabitLogsMap] = useState<Record<string, Record<string, number>>>({});
   const [detail, setDetail] = useState<WorkoutSessionDetail | null>(null);
   const [editingDetail, setEditingDetail] = useState<WorkoutSessionDetail | null>(null);
 
@@ -125,8 +146,11 @@ export function TodayTab({
 
   useEffect(() => {
     let active = true;
+    const sinceDateObj = new Date();
+    sinceDateObj.setDate(sinceDateObj.getDate() - 370);
+    const sinceDate = getLocalDateString(sinceDateObj);
     async function load() {
-      const [sched, wk, hyd, rems, hmap, nut, tr, st, hr] = await Promise.all([
+      const [sched, wk, hyd, rems, hmap, nut, tr, st, hr, habList, habLogs] = await Promise.all([
         getTodayProgramOrRoutine(),
         getWeeklyWorkoutStats(profile.weekStartsOn),
         getHydrationForDate(),
@@ -136,6 +160,8 @@ export function TodayTab({
         loadTrackingSettings(),
         getStepsForDate(),
         getLatestHeartRateLog(),
+        listHabits(),
+        getHabitLogsMap(sinceDate),
       ]);
       if (!active) return;
       setScheduled(sched);
@@ -146,6 +172,8 @@ export function TodayTab({
       setTracking(tr);
       setTodaySteps(st.totalSteps);
       setLatestHr(hr);
+      setHabits(habList);
+      setHabitLogsMap(habLogs);
       const waterRem = rems.find((r) => r.templateKey === 'water');
       setWaterEnabled(Boolean(waterRem?.enabled));
       setWaterGoalOverrideMl(waterRem?.targetValue ?? null);
@@ -594,6 +622,158 @@ export function TodayTab({
         </View>
       </Animated.View>
 
+      {/* Active Habits Summary Card (shown only when at least 1 active habit exists) */}
+      {habits.length > 0 && (() => {
+        const doneTodayCount = habits.filter((h) =>
+          isHabitDoneForDay(h, habitLogsMap[h.id]?.[todayKey] ?? 0),
+        ).length;
+        const visibleHabits = habits.slice(0, 5);
+        const hiddenCount = habits.length - visibleHabits.length;
+
+        const handleQuickHabitAction = async (habit: Habit) => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          const sinceObj = new Date();
+          sinceObj.setDate(sinceObj.getDate() - 370);
+          if (habit.kind === 'tick' && habit.repeatGoal !== 'multiple') {
+            await toggleTickHabitForDate(habit.id, todayKey);
+          } else {
+            const stepAmt =
+              habit.kind === 'measurable' && habit.targetValue >= 20 ? 5 : 1;
+            await adjustHabitLogValue(habit.id, stepAmt, todayKey);
+          }
+          setHabitLogsMap(await getHabitLogsMap(getLocalDateString(sinceObj)));
+        };
+
+        return (
+          <Animated.View entering={FadeInDown.delay(275).duration(300)} style={styles.habitsCard}>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                onOpenHabits?.();
+              }}
+              style={styles.fuelHead}
+              accessibilityRole="button"
+              accessibilityLabel="Open Habit Tracker"
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <CalendarCheck2 size={14} color={palette.accent} strokeWidth={2.2} />
+                <Text style={styles.cardTitle}>Habits</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Text style={styles.calRemain}>
+                  {doneTodayCount} / {habits.length} done
+                </Text>
+                <ChevronRight size={14} color={palette.inkMuted} strokeWidth={2.2} />
+              </View>
+            </Pressable>
+
+            <View style={styles.habitsList}>
+              {visibleHabits.map((h) => {
+                const logs = habitLogsMap[h.id] ?? {};
+                const dayVal = logs[todayKey] ?? 0;
+                const weekVal = getWeekTotalForHabit(logs);
+                const streak = computeHabitStreak(h, logs);
+                const done = isHabitDoneForDay(h, dayVal);
+                const isSimpleTick = h.kind === 'tick' && h.repeatGoal !== 'multiple';
+                const checkInk =
+                  h.color.toLowerCase() === palette.accent.toLowerCase()
+                    ? palette.accentInk
+                    : '#0B0C0B';
+
+                return (
+                  <View key={h.id} style={styles.habitRow}>
+                    <Pressable
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        onOpenHabits?.();
+                      }}
+                      style={styles.habitRowMain}
+                    >
+                      <View
+                        style={[
+                          styles.habitMiniIcon,
+                          { backgroundColor: withAlpha(h.color, 0.16) },
+                        ]}
+                      >
+                        <HabitIcon name={h.icon} size={14} color={h.color} />
+                      </View>
+                      <View style={{ flex: 1, gap: 1 }}>
+                        <Text style={styles.habitRowName} numberOfLines={1}>
+                          {h.name}
+                        </Text>
+                        <View style={styles.habitRowMeta}>
+                          <Flame
+                            size={10}
+                            color={streak > 0 ? h.color : palette.inkMuted}
+                            strokeWidth={2.2}
+                          />
+                          <Text style={styles.habitRowSub} numberOfLines={1}>
+                            {streak}
+                            {h.repeatGoal === 'weekly' ? 'w' : ''}
+                            {h.kind === 'measurable' || h.repeatGoal !== 'daily'
+                              ? ` · ${formatHabitValue(h.repeatGoal === 'weekly' ? weekVal : dayVal, h.unit)} / ${formatHabitValue(h.targetValue, h.unit)}`
+                              : h.direction === 'quit'
+                                ? ' · Avoid'
+                                : ''}
+                          </Text>
+                        </View>
+                      </View>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => void handleQuickHabitAction(h)}
+                      style={[
+                        styles.habitQuickBtn,
+                        done
+                          ? { backgroundColor: h.color, borderColor: h.color }
+                          : {
+                              backgroundColor: palette.bgElevated,
+                              borderColor: isSimpleTick
+                                ? palette.borderStrong
+                                : withAlpha(h.color, 0.45),
+                            },
+                      ]}
+                      accessibilityLabel={
+                        isSimpleTick ? `Toggle ${h.name}` : `Add progress to ${h.name}`
+                      }
+                    >
+                      {isSimpleTick ? (
+                        <Check
+                          size={14}
+                          color={done ? checkInk : palette.inkMuted}
+                          strokeWidth={2.8}
+                        />
+                      ) : (
+                        <Plus
+                          size={14}
+                          color={done ? checkInk : h.color}
+                          strokeWidth={2.6}
+                        />
+                      )}
+                    </Pressable>
+                  </View>
+                );
+              })}
+
+              {hiddenCount > 0 && (
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    onOpenHabits?.();
+                  }}
+                  style={styles.habitsMoreBtn}
+                >
+                  <Text style={styles.habitsMoreText}>
+                    View {hiddenCount} more in Habits
+                  </Text>
+                  <ChevronRight size={13} color={palette.accent} strokeWidth={2.3} />
+                </Pressable>
+              )}
+            </View>
+          </Animated.View>
+        );
+      })()}
+
       <WorkoutDetailModal
         detail={detail}
         units={profile.unitSystem}
@@ -984,5 +1164,80 @@ const makeStyles = (colors: ThemePalette) =>
     macroFill: {
       height: 6,
       borderRadius: 3,
+    },
+    habitsCard: {
+      backgroundColor: colors.bgSurface,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.lg,
+      padding: 16,
+      gap: 12,
+    },
+    habitsList: {
+      gap: 9,
+    },
+    habitRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      paddingHorizontal: 11,
+      paddingVertical: 9,
+    },
+    habitRowMain: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minWidth: 0,
+    },
+    habitMiniIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    habitRowName: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.bodyBold,
+      fontSize: 13.5,
+      includeFontPadding: false,
+    },
+    habitRowMeta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    habitRowSub: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
+      includeFontPadding: false,
+    },
+    habitQuickBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      borderWidth: 1.2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    habitsMoreBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 4,
+      paddingTop: 4,
+    },
+    habitsMoreText: {
+      color: colors.accent,
+      fontFamily: fonts.bodySemiBold,
+      fontSize: 12,
+      includeFontPadding: false,
     },
   });

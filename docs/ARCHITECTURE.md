@@ -1,8 +1,8 @@
 # Gritlog — System Design & Architecture
 
-> **Status:** Active Development (v0.8.0 / DB v10)
+> **Status:** Active Development (v0.9.0 / DB v11)
 > **Scope:** Android-first local-first mobile app (React Native + Expo SDK 58) & companion web platform (Next.js 16 App Router, future Vercel deployment)
-> **Database Schema:** Universal SQLite ↔ PostgreSQL schema & migrations (`v1`–`v10`) for exercises, routines, programs, workout sessions, nutrition, vitals, and body metrics are documented in [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
+> **Database Schema:** Universal SQLite ↔ PostgreSQL schema & migrations (`v1`–`v11`) for exercises, routines, programs, workout sessions, nutrition, vitals, body metrics, and habits are documented in [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
 
 ---
 
@@ -188,7 +188,7 @@ When we formally design the database schema in a dedicated milestone, **every en
 3. **Training Catalog:** Exercise definitions, muscle group tags, equipment tags, custom user exercises.
 4. **Training Execution:** Workout templates/routines, active/completed workout sessions, exercise blocks, individual sets (load, reps, RPE/RIR, type, rest duration), derived personal records (PRs).
 5. **Nutrition:** Food items (local/custom/cached catalog), saved meals/recipes, daily meal log entries, hydration logs, quick-add calorie/macro entries.
-6. **Biometrics & Habits:** Body weight logs, measurements, optional private progress photo references, sleep/readiness check-ins, streaks.
+6. **Biometrics & Habits:** Body weight logs, measurements, optional private progress photo references, sleep/readiness check-ins, build/quit/measurable habits with streaks & per-habit heatmaps, alarm notifications.
 7. **Sync & System (Future):** Device registry, outbox mutation queue, sync cursor checkpoints, migration ledger.
 8. **Gamification / RPG & Rank Engine (Future — Post-v0):** Experience points (XP) ledger, rank tiers & divisions, streak counters & freeze tokens, daily/weekly quests, PR milestones, muscle-group mastery scores, and achievement badges.
 

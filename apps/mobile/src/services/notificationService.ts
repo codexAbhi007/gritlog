@@ -1,14 +1,18 @@
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
+import type { Habit } from '../domain/habits';
 import { computeIntervalSlots, type Reminder } from '../domain/reminders';
 
 export const REMINDER_CHANNEL_ID = 'gritlog-reminders';
 export const REMINDER_ID_PREFIX = 'gritlog-rem:';
+export const HABIT_ALARM_CHANNEL_ID = 'gritlog-habit-alarms';
+export const HABIT_ID_PREFIX = 'gritlog-hab:';
 export const LIVE_WORKOUT_CHANNEL_ID = 'gritlog-live-workout';
 export const LIVE_WORKOUT_NOTIFICATION_ID = 'gritlog-live-workout-ongoing';
 export const REST_DONE_NOTIFICATION_ID = 'gritlog-rest-complete';
 const MAX_SCHEDULED_REMINDER_SLOTS = 320;
+const MAX_SCHEDULED_HABIT_SLOTS = 120;
 
 let handlerConfigured = false;
 
@@ -31,20 +35,27 @@ export function configureNotificationHandler(): void {
 
 let liveChannelReady = false;
 let reminderChannelReady = false;
+let habitAlarmChannelReady = false;
 let channelApiUnavailable = false;
 let liveNotifActionInFlight = false;
 
 export async function ensureNotificationChannel(): Promise<{
   reminderReady: boolean;
+  habitAlarmReady: boolean;
   liveReady: boolean;
 }> {
   if (Platform.OS !== 'android') {
     reminderChannelReady = true;
+    habitAlarmChannelReady = true;
     liveChannelReady = true;
-    return { reminderReady: true, liveReady: true };
+    return { reminderReady: true, habitAlarmReady: true, liveReady: true };
   }
   if (channelApiUnavailable) {
-    return { reminderReady: reminderChannelReady, liveReady: liveChannelReady };
+    return {
+      reminderReady: reminderChannelReady,
+      habitAlarmReady: habitAlarmChannelReady,
+      liveReady: liveChannelReady,
+    };
   }
 
   try {
@@ -62,7 +73,21 @@ export async function ensureNotificationChannel(): Promise<{
       '[gritlog/notifications] Notification channels unavailable in this runtime (Expo Go SDK 58 limitation; works in standalone APK):',
       err,
     );
-    return { reminderReady: false, liveReady: false };
+    return { reminderReady: false, habitAlarmReady: false, liveReady: false };
+  }
+
+  try {
+    await Notifications.setNotificationChannelAsync(HABIT_ALARM_CHANNEL_ID, {
+      name: 'Habit Alarms',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 350, 180, 350, 180, 350],
+      sound: 'default',
+      bypassDnd: false,
+      lightColor: '#F3F1EA',
+    });
+    habitAlarmChannelReady = true;
+  } catch {
+    habitAlarmChannelReady = false;
   }
 
   try {
@@ -80,7 +105,11 @@ export async function ensureNotificationChannel(): Promise<{
     liveChannelReady = false;
   }
 
-  return { reminderReady: reminderChannelReady, liveReady: liveChannelReady };
+  return {
+    reminderReady: reminderChannelReady,
+    habitAlarmReady: habitAlarmChannelReady,
+    liveReady: liveChannelReady,
+  };
 }
 
 export interface PermissionCheckResult {
@@ -247,6 +276,120 @@ export async function syncAllReminderNotifications(reminders: Reminder[]): Promi
     console.warn('[gritlog/notifications] syncAllReminderNotifications failed:', err);
     return 0;
   }
+}
+
+export async function syncAllHabitNotifications(habits: Habit[]): Promise<number> {
+  try {
+    configureNotificationHandler();
+    const { reminderReady, habitAlarmReady } = await ensureNotificationChannel();
+
+    const perms = await Notifications.getPermissionsAsync();
+    const isGranted = Boolean(perms.granted) || perms.status === 'granted';
+
+    // Only cancel gritlog habit notifications — never touch reminders or live workout alerts
+    try {
+      const existing = await Notifications.getAllScheduledNotificationsAsync();
+      for (const item of existing) {
+        if (item.identifier?.startsWith(HABIT_ID_PREFIX)) {
+          await Notifications.cancelScheduledNotificationAsync(item.identifier).catch(() => {});
+        }
+      }
+    } catch {
+      // Non-fatal in Expo Go
+    }
+
+    if (!isGranted) return 0;
+
+    let scheduledCount = 0;
+
+    for (const habit of habits) {
+      if (habit.archived || !habit.reminderEnabled || habit.reminderTimes.length === 0) {
+        continue;
+      }
+      if (scheduledCount >= MAX_SCHEDULED_HABIT_SLOTS) break;
+
+      const body =
+        habit.direction === 'quit'
+          ? 'Stay strong — keep your streak alive today.'
+          : habit.kind === 'measurable'
+            ? `Target: ${habit.targetValue}${habit.unit ? ` ${habit.unit}` : ''}`
+            : habit.repeatGoal === 'weekly'
+              ? `Weekly goal: ${habit.targetValue}× this week`
+              : 'Time to check in on your habit.';
+
+      const content: Notifications.NotificationContentInput = {
+        title: habit.name,
+        body,
+        sound: true,
+        data: { type: 'habit', habitId: habit.id },
+      };
+
+      for (const slot of habit.reminderTimes) {
+        if (scheduledCount >= MAX_SCHEDULED_HABIT_SLOTS) break;
+
+        const targetChannel = slot.alarm
+          ? habitAlarmReady
+            ? HABIT_ALARM_CHANNEL_ID
+            : reminderReady
+              ? REMINDER_CHANNEL_ID
+              : undefined
+          : reminderReady
+            ? REMINDER_CHANNEL_ID
+            : undefined;
+        const channelProp =
+          Platform.OS === 'android' && targetChannel ? { channelId: targetChannel } : {};
+
+        const allDays = !slot.days || slot.days.length === 0 || slot.days.length === 7;
+        if (allDays) {
+          await Notifications.scheduleNotificationAsync({
+            identifier: `${HABIT_ID_PREFIX}${habit.id}:${slot.id}:daily`,
+            content,
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: slot.hour,
+              minute: slot.minute,
+              ...channelProp,
+            },
+          });
+          scheduledCount += 1;
+        } else {
+          for (const d of slot.days) {
+            if (scheduledCount >= MAX_SCHEDULED_HABIT_SLOTS) break;
+            const weekday = (d % 7) + 1;
+            await Notifications.scheduleNotificationAsync({
+              identifier: `${HABIT_ID_PREFIX}${habit.id}:${slot.id}:w${weekday}`,
+              content,
+              trigger: {
+                type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+                weekday,
+                hour: slot.hour,
+                minute: slot.minute,
+                ...channelProp,
+              },
+            });
+            scheduledCount += 1;
+          }
+        }
+      }
+    }
+
+    return scheduledCount;
+  } catch (err) {
+    console.warn('[gritlog/notifications] syncAllHabitNotifications failed:', err);
+    return 0;
+  }
+}
+
+export async function openExactAlarmSettings(): Promise<void> {
+  if (Platform.OS === 'android') {
+    try {
+      await Linking.sendIntent('android.settings.REQUEST_SCHEDULE_EXACT_ALARM');
+      return;
+    } catch {
+      // Fallback for older Android versions or restricted ROMs
+    }
+  }
+  await Linking.openSettings();
 }
 
 export async function sendTestNotification(

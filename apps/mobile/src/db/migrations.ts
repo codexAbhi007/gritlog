@@ -395,4 +395,52 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN body_fat_type TEXT NOT NULL DEFAULT 'average';
     `,
   },
+  {
+    version: 11,
+    name: '0011_create_habit_tracker_tables',
+    sql: `
+      CREATE TABLE IF NOT EXISTS habits (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'tick',
+        direction TEXT NOT NULL DEFAULT 'build',
+        repeat_goal TEXT NOT NULL DEFAULT 'daily',
+        target_value REAL NOT NULL DEFAULT 1,
+        unit TEXT,
+        category TEXT NOT NULL DEFAULT 'Health',
+        icon TEXT NOT NULL DEFAULT 'check',
+        color TEXT NOT NULL DEFAULT '#5FD68D',
+        reminder_enabled INTEGER NOT NULL DEFAULT 0,
+        reminder_times_json TEXT NOT NULL DEFAULT '[]',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        archived INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_habits_kind_archived
+        ON habits (kind, archived);
+
+      CREATE TABLE IF NOT EXISTS habit_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        habit_id TEXT NOT NULL,
+        local_date TEXT NOT NULL,
+        value REAL NOT NULL DEFAULT 1,
+        notes TEXT,
+        logged_at_utc TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'local_only',
+        deleted_at TEXT,
+        FOREIGN KEY (habit_id) REFERENCES habits (id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_habit_logs_habit_date
+        ON habit_logs (habit_id, local_date DESC);
+      CREATE INDEX IF NOT EXISTS idx_habit_logs_local_date
+        ON habit_logs (local_date);
+    `,
+  },
 ];

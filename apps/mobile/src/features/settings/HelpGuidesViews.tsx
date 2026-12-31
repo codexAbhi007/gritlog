@@ -120,7 +120,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'Privacy',
     question: 'Is my data offline and how do backups work?',
     answer: [
-      'Yes — Gritlog is local-first. Your profile, 897-exercise catalog, custom exercises, routines, programs, workouts, hydration logs, and body metrics all live in on-device SQLite with zero required login.',
+      'Yes — Gritlog is local-first. Your profile, 897-exercise catalog, custom exercises, routines, programs, workouts, hydration logs, habits, and body metrics all live in on-device SQLite with zero required login.',
       'Go to Settings → Export & Import Data to save a complete JSON backup anytime and restore it on another device.',
     ],
   },

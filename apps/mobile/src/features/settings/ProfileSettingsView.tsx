@@ -837,8 +837,8 @@ export function ProfileSettingsView({
               <SettingsRow
                 icon={Info}
                 label="About gritlog"
-                subtitle="Offline SQLite v10"
-                value="v0.8.0"
+                subtitle="Offline SQLite v11"
+                value="v0.9.0"
                 onPress={() => openSection('about')}
                 last
               />
@@ -1229,15 +1229,15 @@ export function ProfileSettingsView({
           <View style={styles.card}>
             <Text style={styles.cardTitle}>gritlog</Text>
             <Text style={styles.cardSub}>
-              Local-first fitness operating system — offline SQLite schema v10 with 897 bundled exercises, periodized programs, analytics, Health Connect sync, and zero required accounts.
+              Local-first fitness operating system — offline SQLite schema v11 with 897 bundled exercises, periodized programs, habit tracker, analytics, Health Connect sync, and zero required accounts.
             </Text>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Version</Text>
-              <Text style={styles.aboutVal}>0.8.0</Text>
+              <Text style={styles.aboutVal}>0.9.0</Text>
             </View>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Database</Text>
-              <Text style={styles.aboutVal}>SQLite v10 (Offline)</Text>
+              <Text style={styles.aboutVal}>SQLite v11 (Offline)</Text>
             </View>
             <View style={styles.aboutMeta}>
               <Text style={styles.aboutKey}>Exercises</Text>

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Bell,
   BellRing,
+  CalendarCheck2,
   ChevronRight,
   Clock,
   Droplets,
@@ -78,6 +79,10 @@ import {
   toggleReminderEnabled,
   undoLastHydrationLog,
 } from '../../storage/reminderRepository';
+import { getLocalDateString } from '../../domain/exercise';
+import { isHabitDoneForDay, type Habit } from '../../domain/habits';
+import { getHabitLogsMap, listHabits } from '../../storage/habitRepository';
+import { HabitTrackerView } from './HabitTrackerView';
 import {
   addHeartRateLog,
   addStepLog,
@@ -104,12 +109,14 @@ import { fonts, radius, spacing } from '../../theme/tokens';
 
 interface UtilitiesScreenProps {
   profile: UserProfile;
+  initialSection?: 'hub' | 'water' | 'habits' | 'steps' | 'hr' | 'reminders' | 'health_connect';
   onHydrationChanged?: () => void;
   onProfileUpdated?: (next: UserProfile) => void;
 }
 
 export function UtilitiesScreen({
   profile,
+  initialSection = 'hub',
   onHydrationChanged,
   onProfileUpdated,
 }: UtilitiesScreenProps) {
@@ -118,9 +125,10 @@ export function UtilitiesScreen({
 
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<
-    'hub' | 'water' | 'steps' | 'hr' | 'reminders' | 'health_connect'
-  >('hub');
+    'hub' | 'water' | 'habits' | 'steps' | 'hr' | 'reminders' | 'health_connect'
+  >(initialSection);
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [habitsSummary, setHabitsSummary] = useState({ total: 0, doneToday: 0 });
   const [todayMl, setTodayMl] = useState(0);
   const [todayLogsCount, setTodayLogsCount] = useState(0);
   const [notifPerm, setNotifPerm] = useState<PermissionCheckResult | null>(null);
@@ -182,7 +190,8 @@ export function UtilitiesScreen({
   };
 
   const refresh = useCallback(async () => {
-    const [list, hyd, perm, tr, st, hrs, hcs, hca] = await Promise.all([
+    const todayStr = getLocalDateString();
+    const [list, hyd, perm, tr, st, hrs, hcs, hca, habList, habLogs] = await Promise.all([
       listReminders(),
       getHydrationForDate(),
       checkNotificationPermissionStatus(),
@@ -191,6 +200,8 @@ export function UtilitiesScreen({
       listHeartRateLogs(12),
       loadHealthConnectState(),
       checkHealthConnectAvailability(),
+      listHabits(),
+      getHabitLogsMap(todayStr),
     ]);
     setReminders(list);
     setTodayMl(hyd.totalMl);
@@ -202,6 +213,10 @@ export function UtilitiesScreen({
     setHrLogs(hrs);
     setHcState(hcs);
     setHcAvail(hca);
+    const doneToday = habList.filter((h: Habit) =>
+      isHabitDoneForDay(h, habLogs[h.id]?.[todayStr] ?? 0),
+    ).length;
+    setHabitsSummary({ total: habList.length, doneToday });
     setLoading(false);
   }, []);
 
@@ -582,6 +597,7 @@ export function UtilitiesScreen({
   const sectionTitleMap: Record<typeof section, string> = {
     hub: 'Utilities',
     water: 'Drink Water',
+    habits: 'Habit Tracker',
     steps: 'Step Count',
     hr: 'Heart Rate',
     reminders: 'Custom Reminders',
@@ -606,6 +622,14 @@ export function UtilitiesScreen({
         </Pressable>
       )}
 
+      {section === 'habits' ? (
+        <HabitTrackerView
+          onChanged={() => {
+            void refresh();
+            onHydrationChanged?.();
+          }}
+        />
+      ) : (
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {section === 'hub' && (
           <View style={styles.hubList}>
@@ -619,6 +643,21 @@ export function UtilitiesScreen({
                   {formatWaterAmount(todayMl, tracking.waterUnit)} /{' '}
                   {formatWaterAmount(waterGoalMl, tracking.waterUnit)}
                   {waterReminder?.enabled ? ' · Reminder ON' : ''}
+                </Text>
+              </View>
+              <ChevronRight size={16} color={palette.inkMuted} />
+            </Pressable>
+
+            <Pressable onPress={() => setSection('habits')} style={styles.hubCard}>
+              <View style={styles.hubIcon}>
+                <CalendarCheck2 size={19} color={palette.accent} strokeWidth={2.2} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.hubTitle}>Habit Tracker</Text>
+                <Text style={styles.hubSub}>
+                  {habitsSummary.total === 0
+                    ? 'Discipline, sleep & avoid-habit routines'
+                    : `${habitsSummary.doneToday}/${habitsSummary.total} done today`}
                 </Text>
               </View>
               <ChevronRight size={16} color={palette.inkMuted} />
@@ -1347,6 +1386,7 @@ export function UtilitiesScreen({
           </View>
         )}
       </ScrollView>
+      )}
 
       {/* Reminder Schedule & Content Editor Modal */}
       <Modal
