@@ -19,6 +19,7 @@ import {
 import { useMemo, useState } from 'react';
 
 import { GritDialog } from '@/components/GritDialog';
+import { CountUp, SpotlightCard } from '@/components/react-bits/MotionPrimitives';
 import { useWorkspace } from '@/components/WorkspaceProvider';
 import {
   computeHabitLogsMap,
@@ -82,7 +83,6 @@ export function TodayView({
     return m;
   }, [allExercises]);
 
-  // Heatmap aggregation
   const { heatmap, streakDays, thisWeekCount, rows, monthLabels } = useMemo(() => {
     const hmap: Record<string, { duration: number; sets: number; items: WorkoutSessionRow[] }> = {};
     const validDates = new Set<string>();
@@ -242,7 +242,6 @@ export function TodayView({
     todayKey,
   ]);
 
-  // Daily Water, Steps, HR, Macros & Habits
   const waterRem = workspace.reminders.find((r) => !r.deletedAt && r.templateKey === 'water');
   const waterEnabled = Boolean(waterRem?.enabled);
   const waterMl = useMemo(
@@ -299,7 +298,6 @@ export function TodayView({
     isHabitDoneToday(h, habitLogsMap[h.id]?.[todayKey] ?? 0),
   ).length;
 
-  // Horseshoe Arc Dial computation
   const showDial = waterEnabled || trackingSettings.stepsEnabled;
   const currentDial =
     waterEnabled && trackingSettings.stepsEnabled
@@ -319,6 +317,15 @@ export function TodayView({
   const bmi = profile.heightCm > 0 ? profile.weightKg / Math.pow(profile.heightCm / 100, 2) : 0;
   const inspectedKey = selectedDate ?? todayKey;
   const inspectedDay = heatmap[inspectedKey];
+  const displayWeight =
+    profile.unitSystem === 'imperial' ? profile.weightKg * 2.20462 : profile.weightKg;
+  const displayWeightUnit = profile.unitSystem === 'imperial' ? 'lb' : 'kg';
+
+  const todayFormatted = new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
 
   const groupedDetail = useMemo(() => {
     if (!detailSession) return [];
@@ -337,98 +344,197 @@ export function TodayView({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Greeting Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">
-            {profile.firstName || 'Athlete'}
-          </h1>
-          <p className="font-mono text-xs text-ink-muted">
-            Web Companion · Read, log &amp; manage alerts (no live workout timer)
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenQuickLog}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-volt px-4 font-display text-xs font-bold text-volt-ink transition-transform active:scale-[0.97]"
-        >
-          <Plus className="h-4 w-4 stroke-[2.6]" />
-          Quick Log
-        </button>
-      </div>
-
-      {/* First-time Web Login Notice (when Android app hasn't synced yet) */}
+      {/* First-time Web Login Notice */}
       {mode === 'cloud' && !hasCloudSettings && activeSessions.length === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-volt/40 bg-volt-soft px-4 py-3">
-          <p className="text-xs text-ink">
-            <strong className="font-mono text-[11px] uppercase tracking-wider text-volt">
-              Account Linked · Waiting for Phone Sync:
-            </strong>{' '}
-            Open gritlog on Android → Settings → Cloud Sync to mirror your history here, or start logging right now.
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-3">
+          <p className="text-xs text-ink-secondary">
+            Connected to Google. Open gritlog on Android → Settings → Cloud Sync to mirror your history, or start logging here.
           </p>
           <button
             type="button"
             onClick={() => onNavigate('settings')}
-            className="rounded-lg bg-volt px-3 py-1.5 font-mono text-[11px] font-bold text-volt-ink"
+            className="rounded-lg border border-line-strong bg-elevated px-3 py-1.5 text-xs font-medium text-ink hover:border-volt"
           >
             Settings
           </button>
         </div>
       )}
 
-      {/* 7-Day Circle Strip */}
-      <div className="grid grid-cols-7 gap-2 rounded-2xl border border-line bg-surface p-3.5">
-        {rollingDays.map((d) => {
-          const trained = d.mins > 0;
-          return (
-            <div key={d.key} className="flex flex-col items-center gap-1.5">
-              <span className={`font-mono text-[10px] ${d.isToday ? 'font-bold text-volt' : 'text-ink-muted'}`}>
-                {d.dayShort}
-              </span>
+      {/* Compact Desktop Header + Inline 7-Day Strip */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+            {profile.firstName || 'Athlete'}
+          </h1>
+          <p className="mt-0.5 text-xs text-ink-muted">{todayFormatted}</p>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {rollingDays.map((d) => {
+            const trained = d.mins > 0;
+            return (
               <div
-                className={`flex h-9 w-9 items-center justify-center rounded-full border font-mono text-xs font-bold tabular-nums ${
-                  trained
-                    ? 'border-volt bg-volt-soft text-volt'
-                    : d.isToday
-                      ? 'border-ink bg-elevated text-ink'
-                      : 'border-line bg-elevated text-ink-secondary'
-                }`}
+                key={d.key}
+                title={`${d.dayShort} ${d.dateNum}${trained ? ` · ${d.mins}m` : ''}`}
+                className="flex flex-col items-center gap-1"
               >
-                {d.dateNum}
+                <span className={`font-mono text-[9.5px] ${d.isToday ? 'font-semibold text-volt' : 'text-ink-muted'}`}>
+                  {d.dayShort.slice(0, 1)}
+                </span>
+                <div
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg border font-mono text-[11px] font-medium tabular-nums ${
+                    trained
+                      ? 'border-volt/50 bg-volt-soft text-volt'
+                      : d.isToday
+                        ? 'border-ink/60 bg-elevated text-ink'
+                        : 'border-line bg-surface text-ink-muted'
+                  }`}
+                >
+                  {d.dateNum}
+                </div>
               </div>
-              <span className={`h-1 w-1 rounded-full ${trained ? 'bg-volt' : 'bg-transparent'}`} />
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
-      {/* Main Responsive Grid */}
+      {/* 4-Card Desktop KPI Strip */}
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <SpotlightCard className="rounded-xl border border-line bg-surface">
+          <button
+            type="button"
+            onClick={() => onNavigate('workouts')}
+            className="flex w-full flex-col p-4 text-left"
+          >
+            <span className="text-xs text-ink-muted">Workouts</span>
+            <span className="mt-1.5 font-display text-2xl font-semibold">
+              <CountUp to={activeSessions.length} />
+            </span>
+            <span className="mt-0.5 font-mono text-[11px] text-ink-secondary tabular-nums">
+              {thisWeekCount} this week
+            </span>
+          </button>
+        </SpotlightCard>
+
+        <SpotlightCard className="rounded-xl border border-line bg-surface">
+          <button
+            type="button"
+            onClick={() => onNavigate('analysis')}
+            className="flex w-full flex-col p-4 text-left"
+          >
+            <span className="text-xs text-ink-muted">Weight</span>
+            <span className="mt-1.5 font-display text-2xl font-semibold">
+              <CountUp to={displayWeight} decimals={1} suffix={` ${displayWeightUnit}`} />
+            </span>
+            <span className="mt-0.5 font-mono text-[11px] text-ink-secondary tabular-nums">
+              Goal{' '}
+              {profile.unitSystem === 'imperial'
+                ? `${Math.round(profile.targetWeightKg * 2.20462)} lb`
+                : `${profile.targetWeightKg} kg`}
+            </span>
+          </button>
+        </SpotlightCard>
+
+        <SpotlightCard className="rounded-xl border border-line bg-surface">
+          <button
+            type="button"
+            onClick={() => onNavigate('utilities')}
+            className="flex w-full flex-col p-4 text-left"
+          >
+            <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
+              {trackingSettings.heartRateEnabled ? (
+                <>
+                  <HeartPulse className="h-3.5 w-3.5 text-volt" /> Heart rate
+                </>
+              ) : (
+                'BMI'
+              )}
+            </span>
+            <span className="mt-1.5 font-display text-2xl font-semibold tabular-nums">
+              {trackingSettings.heartRateEnabled
+                ? latestHr ? <CountUp to={latestHr.bpm} suffix=" bpm" /> : '—'
+                : bmi > 0 ? <CountUp to={bmi} decimals={1} /> : '—'}
+            </span>
+            <span className="mt-0.5 font-mono text-[11px] text-ink-secondary">
+              {trackingSettings.heartRateEnabled
+                ? latestHr ? latestHr.context.replace('_', ' ') : 'Log reading'
+                : 'Body mass index'}
+            </span>
+          </button>
+        </SpotlightCard>
+
+        <SpotlightCard className="rounded-xl border border-line bg-surface">
+          <button
+            type="button"
+            onClick={() => onNavigate('fuel')}
+            className="flex w-full flex-col p-4 text-left"
+          >
+            <span className="text-xs text-ink-muted">Daily fuel</span>
+            <span className="mt-1.5 font-display text-2xl font-semibold">
+              <CountUp to={Math.round(todayMacros.calories)} />
+            </span>
+            <span className="mt-0.5 font-mono text-[11px] text-ink-secondary tabular-nums">
+              of {profile.targets.dailyCalories.toLocaleString()} kcal
+            </span>
+          </button>
+        </SpotlightCard>
+      </div>
+
+      {/* Main Asymmetric Desktop Workspace (8 / 4) */}
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="flex flex-col gap-5 lg:col-span-7">
-          {/* Active Training Card (NO Live Workout Launch on Desktop) */}
-          <section className="rounded-2xl border border-line-strong bg-surface p-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="truncate font-mono text-[10px] font-bold tracking-wider text-volt uppercase">
-                {scheduled.programPos
-                  ? `${scheduled.programPos.program.name} · WK ${scheduled.programPos.currentWeek}/${scheduled.programPos.totalWeeks}`
-                  : scheduled.routine
-                    ? `${scheduled.routine.name} · ROUTINE`
-                    : 'TRAINING PLAN'}
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate(scheduled.programPos ? 'programs' : 'routines')}
-                aria-label={scheduled.programPos ? 'Open Programs' : 'Open Routines'}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink"
-              >
-                <ArrowRight className="h-4 w-4" />
-              </button>
+        {/* Left Primary Column */}
+        <div className="flex flex-col gap-5 lg:col-span-8">
+          {/* Active Split / Program Horizontal Card */}
+          <SpotlightCard className="rounded-xl border border-line-strong bg-surface p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="truncate font-mono text-[11px] text-ink-muted">
+                  {scheduled.programPos
+                    ? `${scheduled.programPos.program.name} · Week ${scheduled.programPos.currentWeek} of ${scheduled.programPos.totalWeeks}`
+                    : scheduled.routine
+                      ? scheduled.routine.name
+                      : 'Training plan'}
+                </p>
+                <h2 className="font-display text-2xl font-semibold tracking-tight">
+                  {scheduled.day
+                    ? scheduled.day.title
+                    : scheduled.routine
+                      ? 'Rest Day'
+                      : 'No Active Split'}
+                </h2>
+                <p className="text-xs text-ink-secondary">
+                  {scheduled.day
+                    ? `${scheduled.dayExerciseCount} exercise${scheduled.dayExerciseCount === 1 ? '' : 's'} · ${scheduled.daySetCount} set${scheduled.daySetCount === 1 ? '' : 's'}${scheduled.day.focusAreas ? ` · ${scheduled.day.focusAreas}` : ''}`
+                    : scheduled.routine
+                      ? scheduled.routine.description || 'Recovery day on your current split.'
+                      : 'Create a routine or log a past session.'}
+                </p>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('workouts')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-volt px-4 font-display text-xs font-semibold text-volt-ink transition-opacity hover:opacity-90"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Log workout
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(scheduled.programPos ? 'programs' : 'routines')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-elevated px-3.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
+                >
+                  {scheduled.programPos ? 'Program' : 'Routines'}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             {scheduled.programPos?.currentPhase && (
-              <div className="mt-3 space-y-1.5">
+              <div className="mt-4 space-y-1.5 border-t border-line pt-3.5">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate font-mono font-semibold text-ink-secondary">
+                  <span className="truncate text-ink-secondary">
                     Phase {scheduled.programPos.phaseIndex + 1}: {scheduled.programPos.currentPhase.phaseName}
                   </span>
                   <span className="shrink-0 font-mono text-ink-muted">
@@ -443,66 +549,30 @@ export function TodayView({
                 </div>
               </div>
             )}
+          </SpotlightCard>
 
-            <div className="mt-3">
-              <h2 className="font-display text-2xl font-bold tracking-tight">
-                {scheduled.day
-                  ? scheduled.day.title
-                  : scheduled.routine
-                    ? 'Rest Day'
-                    : 'No Active Split'}
-              </h2>
-              <p className="mt-0.5 text-sm text-ink-secondary">
-                {scheduled.day
-                  ? `${scheduled.dayExerciseCount} exercise${scheduled.dayExerciseCount === 1 ? '' : 's'} · ${scheduled.daySetCount} set${scheduled.daySetCount === 1 ? '' : 's'}${scheduled.day.focusAreas ? ` · ${scheduled.day.focusAreas}` : ''}`
-                  : scheduled.routine
-                    ? scheduled.routine.description || 'Recovery day on your current split.'
-                    : 'Create a routine or log a past session from desktop.'}
-              </p>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() => onNavigate('workouts')}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-volt px-4 font-display text-xs font-bold text-volt-ink"
-              >
-                <Plus className="h-4 w-4" />
-                Log Past Workout
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate(scheduled.programPos ? 'programs' : 'routines')}
-                className="inline-flex min-h-10 items-center rounded-xl border border-line bg-elevated px-4 font-display text-xs font-semibold text-ink-secondary hover:border-line-strong hover:text-ink"
-              >
-                {scheduled.programPos ? 'View Program' : 'Manage Routines'}
-              </button>
-            </div>
-          </section>
-
-          {/* GitHub-Style Activity Grid */}
-          <section className="rounded-2xl border border-line bg-surface p-5">
-            <div className="mb-3 flex items-center justify-between gap-3">
+          {/* Activity Grid */}
+          <section className="rounded-xl border border-line bg-surface p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-base font-bold">Activity Grid</h2>
+                <h2 className="font-display text-sm font-semibold">Activity grid</h2>
                 <p className="text-xs text-ink-muted">
-                  {Object.keys(heatmap).length} active day{Object.keys(heatmap).length === 1 ? '' : 's'} · last 14 wks
+                  {Object.keys(heatmap).length} active day{Object.keys(heatmap).length === 1 ? '' : 's'} · last 14 weeks
                 </p>
               </div>
-              <div className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-elevated px-2.5 py-1 font-mono text-xs font-bold text-volt tabular-nums">
+              <div className="inline-flex items-center gap-1 rounded-lg border border-line bg-canvas px-2.5 py-1 font-mono text-xs font-semibold text-volt tabular-nums">
                 <Flame className="h-3.5 w-3.5" />
                 {streakDays}
               </div>
             </div>
 
-            {/* Month Labels */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <div className="w-7 shrink-0" />
-              <div className="grid flex-1 grid-cols-14 gap-1">
+              <div className="grid flex-1 grid-cols-14 gap-1.5">
                 {monthLabels.map((lbl, idx) => (
                   <div key={idx} className="relative h-3.5 overflow-visible">
                     {lbl && (
-                      <span className="absolute left-0 font-mono text-[9.5px] text-ink-muted">
+                      <span className="absolute left-0 font-mono text-[10px] text-ink-muted">
                         {lbl}
                       </span>
                     )}
@@ -511,14 +581,13 @@ export function TodayView({
               </div>
             </div>
 
-            {/* 7 Rows (Sun..Sat) */}
-            <div className="mt-1 flex flex-col gap-1">
+            <div className="mt-1 flex flex-col gap-1.5">
               {rows.map((row, rIdx) => (
-                <div key={rIdx} className="flex items-center gap-1.5">
-                  <div className="w-7 shrink-0 font-mono text-[9.5px] text-ink-muted">
+                <div key={rIdx} className="flex items-center gap-2">
+                  <div className="w-7 shrink-0 font-mono text-[10px] text-ink-muted">
                     {ROW_LABELS[rIdx] ?? ''}
                   </div>
-                  <div className="grid flex-1 grid-cols-14 gap-1">
+                  <div className="grid flex-1 grid-cols-14 gap-1.5">
                     {row.map((cell) => {
                       const dur = heatmap[cell.dateStr]?.duration ?? 0;
                       const mins = dur / 60;
@@ -555,9 +624,8 @@ export function TodayView({
               ))}
             </div>
 
-            {/* Tooltip */}
             {tooltipOpen && inspectedDay && inspectedDay.items.length > 0 && (
-              <div className="mt-3 flex items-start justify-between gap-3 rounded-xl border border-volt/40 bg-elevated px-3.5 py-2.5">
+              <div className="mt-3.5 flex items-start justify-between gap-3 rounded-lg border border-line-strong bg-elevated px-3.5 py-2.5">
                 <div className="flex flex-1 flex-col gap-1.5">
                   {inspectedDay.items.map((s) => (
                     <button
@@ -567,7 +635,7 @@ export function TodayView({
                       className="flex items-center justify-between gap-2 text-left hover:opacity-85"
                     >
                       <div>
-                        <p className="font-display text-sm font-bold text-volt">{s.title}</p>
+                        <p className="font-display text-sm font-semibold text-volt">{s.title}</p>
                         <p className="font-mono text-[11px] text-ink-secondary tabular-nums">
                           {Math.round(s.durationSeconds / 60)}m · {s.completedSets} sets · {formatVolume(s.totalVolumeGrams, profile.unitSystem)}
                         </p>
@@ -590,7 +658,7 @@ export function TodayView({
               </div>
             )}
 
-            <div className="mt-3 flex items-center justify-between font-mono text-[10px] text-ink-muted">
+            <div className="mt-3.5 flex items-center justify-between font-mono text-[10px] text-ink-muted">
               <span className="tabular-nums">{inspectedKey}</span>
               <div className="flex items-center gap-1">
                 <span>Less</span>
@@ -610,27 +678,27 @@ export function TodayView({
             </div>
           </section>
 
-          {/* Last 7 Days Bar Chart */}
-          <section className="rounded-2xl border border-line bg-surface p-5">
+          {/* Last 7 Days Volume/Time Bar Chart */}
+          <section className="rounded-xl border border-line bg-surface p-5">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-volt" />
-                <h2 className="font-display text-base font-bold">Last 7 Days</h2>
+                <Clock className="h-4 w-4 text-ink-muted" />
+                <h2 className="font-display text-sm font-semibold">Last 7 days</h2>
               </div>
-              <span className="font-mono text-xs font-bold text-volt tabular-nums">
+              <span className="font-mono text-xs font-medium text-ink-secondary tabular-nums">
                 {last7Total} min
               </span>
             </div>
-            <div className="grid h-24 grid-cols-7 items-end gap-2.5">
+            <div className="grid h-20 grid-cols-7 items-end gap-3">
               {rollingDays.map((d) => (
                 <div key={d.key} className="flex h-full flex-col items-center justify-end gap-1.5">
                   <div className="flex w-full flex-1 items-end rounded-md bg-elevated p-0.5">
                     <div
-                      className="w-full rounded-[4px] bg-volt transition-all"
+                      className="w-full rounded-[4px] bg-volt transition-[height] duration-300"
                       style={{ height: `${d.mins > 0 ? Math.max(8, Math.round((d.mins / maxMins) * 100)) : 0}%` }}
                     />
                   </div>
-                  <span className={`font-mono text-[10px] ${d.isToday ? 'font-bold text-volt' : 'text-ink-muted'}`}>
+                  <span className={`font-mono text-[10px] ${d.isToday ? 'font-semibold text-volt' : 'text-ink-muted'}`}>
                     {d.dayShort.slice(0, 1)}
                   </span>
                 </div>
@@ -639,89 +707,38 @@ export function TodayView({
           </section>
         </div>
 
-        {/* Right Column */}
-        <div className="flex flex-col gap-5 lg:col-span-5">
-          {/* 3-Metric Row */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigate('workouts')}
-              className="rounded-2xl border border-line bg-surface p-3.5 text-left hover:border-line-strong"
-            >
-              <p className="font-mono text-[10px] font-bold text-volt">WORKOUTS</p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums">{activeSessions.length}</p>
-              <p className="text-[11px] text-ink-secondary">{thisWeekCount} this wk</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('analysis')}
-              className="rounded-2xl border border-line bg-surface p-3.5 text-left hover:border-line-strong"
-            >
-              <p className="font-mono text-[10px] font-bold text-volt">WEIGHT</p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums">
-                {profile.unitSystem === 'imperial'
-                  ? `${(profile.weightKg * 2.20462).toFixed(1)}`
-                  : `${profile.weightKg.toFixed(1)}`}
-              </p>
-              <p className="text-[11px] text-ink-secondary">
-                {profile.unitSystem === 'imperial' ? 'lb' : 'kg'}
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('utilities')}
-              className="rounded-2xl border border-line bg-surface p-3.5 text-left hover:border-line-strong"
-            >
-              <p className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-volt">
-                {trackingSettings.heartRateEnabled ? (
-                  <>
-                    <HeartPulse className="h-3 w-3" /> HR
-                  </>
-                ) : (
-                  'BMI'
-                )}
-              </p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums">
-                {trackingSettings.heartRateEnabled
-                  ? latestHr ? latestHr.bpm : '—'
-                  : bmi > 0 ? bmi.toFixed(1) : '—'}
-              </p>
-              <p className="text-[11px] text-ink-secondary">
-                {trackingSettings.heartRateEnabled ? (latestHr ? 'bpm' : 'Log HR') : 'Index'}
-              </p>
-            </button>
-          </div>
-
-          {/* Single Concentric Horseshoe Arc Dial */}
+        {/* Right Utility Rail (4 cols) */}
+        <div className="flex flex-col gap-5 lg:col-span-4">
+          {/* Water / Steps Arc Dial */}
           {showDial && (
-            <section className="rounded-2xl border border-line bg-surface p-5">
+            <section className="rounded-xl border border-line bg-surface p-5">
               <div className="mb-2 flex items-center justify-between">
                 {waterEnabled && trackingSettings.stepsEnabled ? (
                   <button
                     type="button"
                     aria-label="Previous gauge"
                     onClick={() => setDialMode((m) => (m === 'water' ? 'steps' : 'water'))}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:text-ink"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:text-ink"
                   >
-                    <ChevronLeft className="h-4 w-4" />
+                    <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
-                ) : <span className="w-8" />}
-                <span className="font-mono text-[10.5px] font-bold tracking-widest text-volt uppercase">
-                  {currentDial === 'water' ? 'WATER' : 'STEPS'}
+                ) : <span className="w-7" />}
+                <span className="text-xs font-medium text-ink-secondary">
+                  {currentDial === 'water' ? 'Hydration' : 'Steps'}
                 </span>
                 {waterEnabled && trackingSettings.stepsEnabled ? (
                   <button
                     type="button"
                     aria-label="Next gauge"
                     onClick={() => setDialMode((m) => (m === 'water' ? 'steps' : 'water'))}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:text-ink"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-elevated text-ink-secondary hover:text-ink"
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-3.5 w-3.5" />
                   </button>
-                ) : <span className="w-8" />}
+                ) : <span className="w-7" />}
               </div>
 
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-3">
                 <button
                   type="button"
                   aria-label="Decrease"
@@ -730,12 +747,12 @@ export function TodayView({
                       ? adjustWater(-trackingSettings.waterStepMl)
                       : adjustSteps(-trackingSettings.stepIncrement)
                   }
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-line-strong bg-elevated text-ink hover:border-volt"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-line-strong bg-elevated text-ink transition-colors hover:border-volt"
                 >
-                  <Minus className="h-5 w-5" />
+                  <Minus className="h-4 w-4" />
                 </button>
 
-                <div className="relative flex h-28 w-28 items-center justify-center">
+                <div className="relative flex h-24 w-24 items-center justify-center">
                   <svg viewBox="0 0 112 112" className="h-full w-full" aria-hidden="true">
                     <g transform="rotate(160 56 56)">
                       <circle
@@ -744,7 +761,7 @@ export function TodayView({
                         r={arcRadius}
                         fill="none"
                         stroke="var(--bg-elevated)"
-                        strokeWidth="10"
+                        strokeWidth="9"
                         strokeLinecap="round"
                         strokeDasharray={`${arcLength} ${arcCirc}`}
                       />
@@ -754,7 +771,7 @@ export function TodayView({
                         r={arcRadius}
                         fill="none"
                         stroke="var(--accent-volt)"
-                        strokeWidth="10"
+                        strokeWidth="9"
                         strokeLinecap="round"
                         strokeDasharray={`${arcLength} ${arcCirc}`}
                         strokeDashoffset={arcDashOffset}
@@ -763,11 +780,11 @@ export function TodayView({
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
                     {currentDial === 'water' ? (
-                      <Droplets className="h-5 w-5 text-volt" />
+                      <Droplets className="h-4 w-4 text-volt" />
                     ) : (
-                      <Footprints className="h-5 w-5 text-volt" />
+                      <Footprints className="h-4 w-4 text-volt" />
                     )}
-                    <span className="mt-1 font-mono text-[10px] font-bold text-ink-muted">
+                    <span className="mt-0.5 font-mono text-[10px] font-semibold text-ink-muted tabular-nums">
                       {Math.round(dialPct * 100)}%
                     </span>
                   </div>
@@ -781,14 +798,14 @@ export function TodayView({
                       ? adjustWater(trackingSettings.waterStepMl)
                       : adjustSteps(trackingSettings.stepIncrement)
                   }
-                  className="flex h-11 w-11 items-center justify-center rounded-full bg-volt text-volt-ink hover:opacity-90"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-volt text-volt-ink transition-opacity hover:opacity-90"
                 >
-                  <Plus className="h-5 w-5 stroke-[2.6]" />
+                  <Plus className="h-4 w-4 stroke-[2.4]" />
                 </button>
               </div>
 
               <div className="mt-2 flex flex-col items-center gap-2">
-                <p className="font-display text-xl font-bold tabular-nums">
+                <p className="font-display text-lg font-semibold tabular-nums">
                   {currentDial === 'water'
                     ? formatWater(waterMl, trackingSettings.waterUnit)
                     : stepsToday.toLocaleString()}{' '}
@@ -796,7 +813,7 @@ export function TodayView({
                     / {currentDial === 'water' ? formatWater(waterGoalMl, trackingSettings.waterUnit) : trackingSettings.dailyStepGoal.toLocaleString()}
                   </span>
                 </p>
-                <div className="flex items-center gap-1.5 rounded-full border border-line bg-elevated px-3 py-1">
+                <div className="flex items-center gap-1 rounded-lg border border-line bg-elevated px-2.5 py-1">
                   <input
                     type="number"
                     aria-label={currentDial === 'water' ? 'Water step amount' : 'Step increment'}
@@ -818,7 +835,7 @@ export function TodayView({
                         updateTrackingSettings({ ...trackingSettings, stepIncrement: v });
                       }
                     }}
-                    className="w-16 bg-transparent text-center font-mono text-xs font-bold text-ink focus:outline-none tabular-nums"
+                    className="w-14 bg-transparent text-center font-mono text-[11px] font-medium text-ink focus:outline-none tabular-nums"
                   />
                   <span className="font-mono text-[10px] text-ink-muted">
                     {currentDial === 'water' ? trackingSettings.waterUnit : 'steps'}
@@ -828,29 +845,29 @@ export function TodayView({
             </section>
           )}
 
-          {/* Daily Fuel Card */}
-          <section className="rounded-2xl border border-line bg-surface p-5">
+          {/* Daily Fuel Macros */}
+          <section className="rounded-xl border border-line bg-surface p-5">
             <button
               type="button"
               onClick={() => onNavigate('fuel')}
-              className="mb-3 flex w-full items-center justify-between text-left"
+              className="mb-3.5 flex w-full items-center justify-between text-left"
             >
               <div className="flex items-center gap-2">
-                <Utensils className="h-4 w-4 text-volt" />
-                <h2 className="font-display text-base font-bold">Daily Fuel</h2>
+                <Utensils className="h-4 w-4 text-ink-muted" />
+                <h2 className="font-display text-sm font-semibold">Macros</h2>
               </div>
-              <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-secondary tabular-nums">
-                {Math.round(todayMacros.calories).toLocaleString()} / {profile.targets.dailyCalories.toLocaleString()} kcal
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-secondary tabular-nums">
+                {Math.round(todayMacros.calories).toLocaleString()} kcal
                 <ChevronRight className="h-3.5 w-3.5 text-ink-muted" />
               </span>
             </button>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {[
                 { label: 'Protein', val: Math.round(todayMacros.proteinG), target: profile.targets.proteinGrams, opacity: 100 },
-                { label: 'Carbs', val: Math.round(todayMacros.carbsG), target: profile.targets.carbsGrams, opacity: 60 },
-                { label: 'Fat', val: Math.round(todayMacros.fatG), target: profile.targets.fatGrams, opacity: 35 },
+                { label: 'Carbs', val: Math.round(todayMacros.carbsG), target: profile.targets.carbsGrams, opacity: 62 },
+                { label: 'Fat', val: Math.round(todayMacros.fatG), target: profile.targets.fatGrams, opacity: 38 },
               ].map((m) => (
-                <div key={m.label} className="space-y-1">
+                <div key={m.label} className="space-y-1.5">
                   <div className="flex justify-between text-xs">
                     <span className="text-ink-secondary">{m.label}</span>
                     <span className="font-mono text-[11px] text-ink-muted tabular-nums">
@@ -859,7 +876,7 @@ export function TodayView({
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-elevated">
                     <div
-                      className="h-full rounded-full"
+                      className="h-full rounded-full transition-[width] duration-300"
                       style={{
                         width: `${Math.min(100, Math.round((m.val / Math.max(1, m.target)) * 100))}%`,
                         backgroundColor: `color-mix(in srgb, var(--accent-volt) ${m.opacity}%, transparent)`,
@@ -871,24 +888,24 @@ export function TodayView({
             </div>
           </section>
 
-          {/* Active Habits Card */}
-          {activeHabits.length > 0 && (
-            <section className="rounded-2xl border border-line bg-surface p-5">
+          {/* Habits Checklist */}
+          {activeHabits.length > 0 ? (
+            <section className="rounded-xl border border-line bg-surface p-5">
               <button
                 type="button"
                 onClick={() => onNavigate('habits')}
                 className="mb-3 flex w-full items-center justify-between text-left"
               >
                 <div className="flex items-center gap-2">
-                  <CalendarCheck2 className="h-4 w-4 text-volt" />
-                  <h2 className="font-display text-base font-bold">Habits</h2>
+                  <CalendarCheck2 className="h-4 w-4 text-ink-muted" />
+                  <h2 className="font-display text-sm font-semibold">Habits</h2>
                 </div>
-                <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-secondary tabular-nums">
-                  {doneHabitsCount} / {activeHabits.length} done
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-secondary tabular-nums">
+                  {doneHabitsCount}/{activeHabits.length}
                   <ChevronRight className="h-3.5 w-3.5 text-ink-muted" />
                 </span>
               </button>
-              <div className="space-y-2">
+              <div className="divide-y divide-line">
                 {activeHabits.slice(0, 5).map((h) => {
                   const byDate = habitLogsMap[h.id] ?? {};
                   const val = byDate[todayKey] ?? 0;
@@ -898,14 +915,14 @@ export function TodayView({
                   return (
                     <div
                       key={h.id}
-                      className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-elevated px-3 py-2.5"
+                      className="flex items-center justify-between gap-2.5 py-2.5 first:pt-0 last:pb-0"
                     >
                       <button
                         type="button"
                         onClick={() => onNavigate('habits')}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <p className="truncate font-display text-sm font-bold">{h.name}</p>
+                        <p className="truncate text-[13px] font-medium text-ink">{h.name}</p>
                         <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
                           {streak}{h.repeatGoal === 'weekly' ? 'w' : 'd'} streak
                           {h.kind === 'measurable' || h.repeatGoal !== 'daily'
@@ -920,20 +937,32 @@ export function TodayView({
                           else setHabitDayValue(h.id, val + (h.targetValue >= 20 ? 5 : 1), todayKey);
                         }}
                         aria-label={isSimple ? `Toggle ${h.name}` : `Increment ${h.name}`}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors"
                         style={
                           done
                             ? { backgroundColor: h.color, borderColor: h.color, color: '#0B0C0B' }
-                            : { backgroundColor: 'var(--bg-surface)', borderColor: withAlpha(h.color, 0.45), color: h.color }
+                            : { backgroundColor: 'var(--bg-canvas)', borderColor: withAlpha(h.color, 0.45), color: h.color }
                         }
                       >
-                        {isSimple ? <Check className="h-4 w-4 stroke-[2.6]" /> : <Plus className="h-4 w-4 stroke-[2.6]" />}
+                        {isSimple ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : <Plus className="h-3.5 w-3.5 stroke-[2.5]" />}
                       </button>
                     </div>
                   );
                 })}
               </div>
             </section>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenQuickLog}
+              className="flex items-center justify-between rounded-xl border border-dashed border-line-strong bg-surface/50 px-5 py-4 text-left transition-colors hover:border-volt"
+            >
+              <div>
+                <p className="text-xs font-medium text-ink">Quick log</p>
+                <p className="text-[11px] text-ink-muted">Record water, meal, metrics or HR.</p>
+              </div>
+              <Plus className="h-4 w-4 text-volt" />
+            </button>
           )}
         </div>
       </div>
@@ -955,7 +984,7 @@ export function TodayView({
           ) : (
             groupedDetail.map((g) => (
               <div key={g.name} className="rounded-xl border border-line bg-surface p-3.5">
-                <h3 className="mb-2 font-display text-sm font-bold">{g.name}</h3>
+                <h3 className="mb-2 font-display text-sm font-semibold">{g.name}</h3>
                 <div className="space-y-1.5">
                   {g.sets.map((s, idx) => {
                     const meta = setTypeMeta(s.setType);
@@ -968,7 +997,7 @@ export function TodayView({
                     return (
                       <div key={s.id} className="flex items-center gap-3 font-mono text-xs tabular-nums">
                         <span className="w-5 text-ink-muted">{idx + 1}</span>
-                        <span className="flex-1 font-bold text-volt">
+                        <span className="flex-1 font-medium text-ink">
                           {[wt, s.reps ? `${s.reps} reps` : ''].filter(Boolean).join(' × ') || 'Completed'}
                           {s.rpe ? ` · RPE ${s.rpe}` : ''}
                         </span>
@@ -993,9 +1022,9 @@ export function TodayView({
                 setDetailSession(null);
                 showToast('Workout removed.');
               }}
-              className="mt-2 self-end rounded-lg border border-error bg-error-soft px-4 py-2 font-mono text-xs font-bold text-error"
+              className="mt-2 self-end rounded-lg border border-error bg-error-soft px-4 py-2 font-mono text-xs font-semibold text-error"
             >
-              Delete Workout
+              Delete workout
             </button>
           )}
         </div>
