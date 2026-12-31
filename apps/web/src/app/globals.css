@@ -9,18 +9,36 @@
   --border-strong: #393f39;
   --ink-primary: #f3f1ea;
   --ink-secondary: #9fa49b;
-  --ink-muted: #7e847a;
+  --ink-muted: #666b63;
   --accent-volt: #c8f135;
+  --accent-volt-lip: #8ead1d;
   --accent-volt-ink: #0b0c0b;
+  --accent-volt-soft: rgba(200, 241, 53, 0.14);
   --signal-burn: #ff5a36;
   --macro-protein: #5ce1e6;
   --macro-carbs: #f7b955;
   --macro-fat: #ff7a8a;
+  --error: #ff6b57;
+  --error-soft: rgba(255, 107, 87, 0.12);
 
   --scrollbar-track: #0b0c0b;
   --scrollbar-thumb: #393f39;
   accent-color: var(--accent-volt);
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg-canvas: #f4f2ec;
+  --bg-surface: #ffffff;
+  --bg-elevated: #eae7df;
+  --border-subtle: #ddd9ce;
+  --border-strong: #c5c0b2;
+  --ink-primary: #111311;
+  --ink-secondary: #555952;
+  --ink-muted: #787c74;
+  --scrollbar-track: #f4f2ec;
+  --scrollbar-thumb: #c5c0b2;
 }
 
 @supports not (scrollbar-color: auto) {
@@ -46,8 +64,12 @@
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
   --color-volt: var(--accent-volt);
+  --color-volt-lip: var(--accent-volt-lip);
   --color-volt-ink: var(--accent-volt-ink);
+  --color-volt-soft: var(--accent-volt-soft);
   --color-burn: var(--signal-burn);
+  --color-error: var(--error);
+  --color-error-soft: var(--error-soft);
   --font-display: var(--font-space-grotesk), system-ui, sans-serif;
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
@@ -71,15 +93,46 @@ body {
 
 .grid-backdrop {
   background-image:
-    linear-gradient(to right, rgba(243, 241, 234, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(243, 241, 234, 0.035) 1px, transparent 1px);
+    linear-gradient(to right, rgba(243, 241, 234, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(243, 241, 234, 0.032) 1px, transparent 1px);
   background-size: 64px 64px;
+}
+
+:root[data-theme='light'] .grid-backdrop {
+  background-image:
+    linear-gradient(to right, rgba(17, 19, 17, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 19, 17, 0.045) 1px, transparent 1px);
+}
+
+/* Native accessible modal dialogs per Modern Web Guidance */
+dialog.grit-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 1.25rem;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  max-inline-size: min(94vw, 42rem);
+  inline-size: 100%;
+  max-block-size: min(90dvh, 52rem);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+dialog.grit-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.grit-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 @keyframes grit-rise {
   from {
     opacity: 0;
-    translate: 0 18px;
+    translate: 0 16px;
   }
   to {
     opacity: 1;
@@ -87,47 +140,21 @@ body {
   }
 }
 
-@keyframes grit-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
 .motion-rise {
   @media (prefers-reduced-motion: no-preference) {
-    animation: grit-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: grit-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
-.motion-delay-1 {
-  animation-delay: 60ms;
+.motion-delay-1 { animation-delay: 60ms; }
+.motion-delay-2 { animation-delay: 120ms; }
+.motion-delay-3 { animation-delay: 180ms; }
+
+.card-hover {
+  transition: border-color 180ms ease, translate 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.motion-delay-2 {
-  animation-delay: 120ms;
-}
-
-.motion-delay-3 {
-  animation-delay: 190ms;
-}
-
-.status-pulse {
-  @media (prefers-reduced-motion: no-preference) {
-    animation: grit-pulse 2.2s ease-in-out infinite;
-  }
-}
-
-.card-interactive {
-  transition:
-    border-color 180ms ease,
-    translate 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.card-interactive:hover {
+.card-hover:hover {
   border-color: var(--border-strong);
   @media (prefers-reduced-motion: no-preference) {
     translate: 0 -2px;
@@ -135,7 +162,7 @@ body {
 }
 
 @media (forced-colors: active) {
-  .status-dot-swatch {
+  .status-swatch {
     border: 1px solid CanvasText;
   }
 }

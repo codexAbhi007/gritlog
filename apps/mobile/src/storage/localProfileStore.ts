@@ -10,6 +10,7 @@ const KEYS = {
   liveSession: '@gritlog/v0/live_session',
   trackingSettings: '@gritlog/v0/tracking_settings',
   healthConnect: '@gritlog/v0/health_connect',
+  cloudSync: '@gritlog/v0/cloud_sync',
 } as const;
 
 export async function loadProfile(): Promise<UserProfile | null> {
@@ -54,5 +55,6 @@ export async function clearAllLocalData(): Promise<void> {
     KEYS.liveSession,
     KEYS.trackingSettings,
     KEYS.healthConnect,
+    KEYS.cloudSync,
   ]);
 }

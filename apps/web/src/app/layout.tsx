@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+
+import { WorkspaceProvider } from '@/components/WorkspaceProvider';
 import './globals.css';
 
 const spaceGrotesk = Space_Grotesk({
@@ -21,13 +23,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'gritlog — Local-First Gym & Nutrition OS',
+  title: 'gritlog — Local-First Gym, Nutrition & Habit OS',
   description:
-    'Lightweight, local-first gym tracking and nutrition app built for Android first, with optional cloud sync and web progress dashboards.',
+    'Train offline on Android. Sync workouts, 897 exercises, routines, macros, habits, and analytics seamlessly to your web dashboard via Google OAuth.',
 };
 
 export const viewport: Viewport = {
-  colorScheme: 'dark',
+  colorScheme: 'dark light',
   themeColor: '#0B0C0B',
 };
 
@@ -41,7 +43,9 @@ export default function RootLayout({
       lang="en"
       className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <WorkspaceProvider>{children}</WorkspaceProvider>
+      </body>
     </html>
   );
 }

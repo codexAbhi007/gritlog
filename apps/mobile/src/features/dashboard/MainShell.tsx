@@ -39,6 +39,10 @@ import { GritLogo } from '../../components/GritLogo';
 import type { UserProfile } from '../../domain/profile';
 import { formatTimer, type Routine, type RoutineDay } from '../../domain/routine';
 import {
+  getCloudSyncStatus,
+  syncAllWithCloud,
+} from '../../services/cloudSyncService';
+import {
   loadHealthConnectState,
   syncFromHealthConnect,
 } from '../../services/healthConnectService';
@@ -150,6 +154,35 @@ export function MainShell({
       paused: s.paused,
     };
   };
+
+  // Quiet throttled Cloud Sync on foreground (applies web-updated reminders & habits on Android!)
+  const cloudSyncingRef = useRef(false);
+  useEffect(() => {
+    const maybeSyncCloud = async () => {
+      if (cloudSyncingRef.current) return;
+      try {
+        const st = await getCloudSyncStatus();
+        if (!st.configured || !st.user || !st.meta.autoSync) return;
+        const lastMs = st.meta.lastSyncUtc ? new Date(st.meta.lastSyncUtc).getTime() : 0;
+        if (Date.now() - lastMs < 5 * 60 * 1000) return;
+        cloudSyncingRef.current = true;
+        const res = await syncAllWithCloud();
+        if (res.ok) {
+          if (res.updatedProfile) onProfileUpdatedRef.current(res.updatedProfile);
+          setRefreshToken((n) => n + 1);
+        }
+      } catch {
+        // Silent when offline
+      } finally {
+        cloudSyncingRef.current = false;
+      }
+    };
+    void maybeSyncCloud();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void maybeSyncCloud();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Re-sync enabled reminders & habits silently on app start so OS schedules stay fresh after updates/restores
   useEffect(() => {

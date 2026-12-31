@@ -8,6 +8,7 @@ import {
   Camera,
   Check,
   ChevronRight,
+  Cloud,
   Database,
   Download,
   Dumbbell,
@@ -84,6 +85,7 @@ import {
 import { saveProfile } from '../../storage/localProfileStore';
 import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius, spacing } from '../../theme/tokens';
+import { CloudSyncSection } from './CloudSyncSection';
 import {
   FaqView,
   GettingStartedView,
@@ -100,6 +102,7 @@ type SettingsSection =
   | 'workout_settings'
   | 'units'
   | 'theme'
+  | 'cloud_sync'
   | 'data'
   | 'getting_started'
   | 'routine_help'
@@ -691,7 +694,9 @@ export function ProfileSettingsView({
             ? 'Units & Schedule'
             : section === 'theme'
               ? 'Theme'
-              : section === 'data'
+              : section === 'cloud_sync'
+                ? 'Cloud Sync'
+                : section === 'data'
                 ? 'Export & Import Data'
                 : section === 'getting_started'
                   ? 'How to get started'
@@ -806,6 +811,12 @@ export function ProfileSettingsView({
 
             {/* System & Data Inset Card */}
             <View style={styles.insetCard}>
+              <SettingsRow
+                icon={Cloud}
+                label="Cloud Sync"
+                subtitle="Link Google account & web dashboard"
+                onPress={() => openSection('cloud_sync')}
+              />
               {onOpenNotifications && (
                 <SettingsRow
                   icon={Bell}
@@ -1223,6 +1234,15 @@ export function ProfileSettingsView({
               </Text>
             </Pressable>
           </View>
+        )}
+
+        {section === 'cloud_sync' && (
+          <CloudSyncSection
+            onSynced={(updatedProfile) => {
+              onDataRestored(updatedProfile ?? null);
+              void refreshCounts();
+            }}
+          />
         )}
 
         {section === 'about' && (
