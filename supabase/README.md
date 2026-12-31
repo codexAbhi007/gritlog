@@ -14,10 +14,14 @@ Core mobile usage stays **100% offline-first** without an account. Linking Googl
 1. In **Google Cloud Console → APIs & Services → Credentials**, create an **OAuth 2.0 Client ID (Web application)**:
    - Authorized redirect URI: `https://<YOUR-PROJECT-REF>.supabase.co/auth/v1/callback`
 2. In **Supabase → Authentication → Providers → Google**, enable Google and paste your **Client ID** and **Client Secret**.
-3. In **Supabase → Authentication → URL Configuration → Redirect URLs**, add:
+3. In **Supabase → Authentication → URL Configuration → Redirect URLs**, keep **Site URL** as `https://gritlog.vercel.app` and add:
+   - `https://gritlog.vercel.app/auth/callback`
    - `http://localhost:3000/auth/callback`
-   - `https://<YOUR-VERCEL-DOMAIN>/auth/callback`
    - `gritlog://auth/callback`
+   - `gritlog://**`
+   - `exp://**`
+
+> **Expo Go note:** Supabase GoTrue rejects non-loopback raw IP hosts (`192.168.x.x`) before checking `exp://**`, so `apps/mobile` automatically rewrites Expo Go LAN hosts to `exp://127.0.0.1:<port>/--/auth/callback` (run `adb reverse tcp:8081 tcp:8081` on emulators). Standalone/EAS preview APKs use `gritlog://auth/callback` natively.
 
 ## 3. Configure Environment Variables
 - **Web (`apps/web/.env.local`)** — copy from `apps/web/.env.example`:

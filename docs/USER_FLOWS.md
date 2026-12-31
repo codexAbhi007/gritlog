@@ -13,7 +13,7 @@ flowchart TD
 
     Check -->|"No (First Launch)"| Welcome["Welcome Screen (Hero Kinetic Entry)"]
     Welcome -->|"Get Started"| Carousel["Details Entering Carousel"]
-    Welcome -.->|"Later: I have an account"| SignIn["Optional Sign-In (Future)"]
+    Welcome -.->|"Already on gritlog web? Sign in with Google"| SignIn["Optional Google OAuth Restore"]
 
     subgraph Carousel["Setup Carousel (Progress Bar + Dot Indicator)"]
         S1["Step 1: Name, Age & Gender"]
