@@ -20,6 +20,7 @@
   --macro-fat: #ff7a8a;
   --error: #ff6b57;
   --error-soft: rgba(255, 107, 87, 0.12);
+  --grit-logo-bg: #0b0c0b;
 
   --scrollbar-track: #0b0c0b;
   --scrollbar-thumb: #393f39;
@@ -37,6 +38,7 @@
   --ink-primary: #111311;
   --ink-secondary: #555952;
   --ink-muted: #787c74;
+  --grit-logo-bg: #111311;
   --scrollbar-track: #f4f2ec;
   --scrollbar-thumb: #c5c0b2;
 }
@@ -164,5 +166,52 @@ dialog.grit-dialog::backdrop {
 @media (forced-colors: active) {
   .status-swatch {
     border: 1px solid CanvasText;
+  }
+}
+
+/* Opening splash loader matching mobile apps/mobile/App.tsx OpeningSplash */
+@keyframes grit-splash-logo-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes grit-splash-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+@keyframes grit-splash-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .grit-splash-logo {
+    animation:
+      grit-splash-logo-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both,
+      grit-splash-breathe 1.6s ease-in-out 560ms infinite;
+  }
+  .grit-splash-word {
+    animation: grit-splash-word-in 440ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+  }
+  .grit-splash-sub {
+    animation: grit-splash-word-in 440ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
   }
 }

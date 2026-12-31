@@ -24,6 +24,7 @@ import { useEffect, useState } from 'react';
 import { APK_DOWNLOAD_URL } from '@/lib/constants';
 import type { AppSectionKey } from '@/lib/types';
 import { GritLogo } from './GritLogo';
+import { GritSplashLoader } from './GritSplashLoader';
 import { QuickLogDialog } from './QuickLogDialog';
 import { useWorkspace } from './WorkspaceProvider';
 import { AnalysisView } from './views/AnalysisView';
@@ -62,32 +63,29 @@ export function AppShell() {
   } = useWorkspace();
 
   const [mounted, setMounted] = useState(false);
+  const [splashMinDone, setSplashMinDone] = useState(false);
   const [section, setSection] = useState<AppSectionKey>('today');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const t = window.setTimeout(() => setSplashMinDone(true), 850);
+    return () => window.clearTimeout(t);
   }, []);
-
-  if (!mounted) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas text-ink">
-        <div className="flex items-center gap-3 font-mono text-xs text-ink-muted">
-          <GritLogo size={28} />
-          <span>Loading gritlog…</span>
-        </div>
-      </div>
-    );
-  }
 
   const navigate = (next: AppSectionKey) => {
     setSection(next);
     setSidebarOpen(false);
   };
 
+  const showSplash = !mounted || !splashMinDone || mode === 'loading';
+
   return (
-    <div className="flex min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen bg-canvas text-ink">
+      <GritSplashLoader visible={showSplash} />
+      {mounted && (
+        <div className="flex min-h-screen bg-canvas text-ink">
       {/* Desktop Persistent Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-surface md:flex">
         <Link href="/" className="flex h-16 items-center gap-2.5 border-b border-line px-5">
@@ -260,14 +258,16 @@ export function AppShell() {
         </main>
       </div>
 
-      <QuickLogDialog open={quickLogOpen} onClose={() => setQuickLogOpen(false)} />
+          <QuickLogDialog open={quickLogOpen} onClose={() => setQuickLogOpen(false)} />
 
-      {toast && (
-        <div
-          role="status"
-          className="fixed right-5 bottom-5 z-50 rounded-xl border border-volt/50 bg-elevated px-4 py-2.5 font-mono text-xs font-bold text-ink shadow-xl"
-        >
-          {toast}
+          {toast && (
+            <div
+              role="status"
+              className="fixed right-5 bottom-5 z-50 rounded-xl border border-volt/50 bg-elevated px-4 py-2.5 font-mono text-xs font-bold text-ink shadow-xl"
+            >
+              {toast}
+            </div>
+          )}
         </div>
       )}
     </div>
