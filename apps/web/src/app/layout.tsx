@@ -23,9 +23,48 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'gritlog — Local-First Gym, Nutrition & Habit OS',
+  metadataBase: new URL('https://gritlog.vercel.app'),
+  applicationName: 'gritlog',
+  title: {
+    default: 'gritlog — Local-First Gym, Nutrition & Habit OS',
+    template: '%s · gritlog',
+  },
   description:
     'Train offline on Android. Sync workouts, 897 exercises, routines, macros, habits, and analytics seamlessly to your web dashboard via Google OAuth.',
+  keywords: [
+    'gritlog',
+    'workout tracker',
+    'fitness app',
+    'offline gym log',
+    'habit tracker',
+    'macro tracker',
+    'Health Connect',
+    'local-first',
+  ],
+  authors: [{ name: 'gritlog', url: 'https://gritlog.vercel.app' }],
+  openGraph: {
+    type: 'website',
+    siteName: 'gritlog',
+    url: 'https://gritlog.vercel.app',
+    title: 'gritlog — Local-First Gym, Nutrition & Habit OS',
+    description:
+      'Train offline on Android. Review strength, fuel, habits, and Health Connect vitals on desktop.',
+    images: [
+      {
+        url: '/brand/og.png',
+        width: 1200,
+        height: 630,
+        alt: 'gritlog — Train offline. Review on desktop.',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'gritlog — Local-First Gym, Nutrition & Habit OS',
+    description:
+      'Train offline on Android. Review strength, fuel, habits, and Health Connect vitals on desktop.',
+    images: ['/brand/og.png'],
+  },
 };
 
 export const viewport: Viewport = {
