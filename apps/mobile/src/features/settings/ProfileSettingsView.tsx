@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
   Info,
   Layers,
+  Mail,
   Moon,
   Ruler,
   Save,
@@ -109,6 +110,8 @@ type SettingsSection =
   | 'program_help'
   | 'faq'
   | 'about';
+
+const SUPPORT_EMAIL = 'gritlog.org@gmail.com';
 
 const GENDER_OPTIONS: { value: Gender; label: string }[] = [
   { value: 'male', label: 'Male' },
@@ -851,6 +854,33 @@ export function ProfileSettingsView({
                 subtitle="Offline SQLite v11"
                 value="v0.9.0"
                 onPress={() => openSection('about')}
+              />
+              <SettingsRow
+                icon={Mail}
+                label="Contact Us"
+                subtitle={SUPPORT_EMAIL}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  void (async () => {
+                    const subject = encodeURIComponent('gritlog Feedback');
+                    const gmailAppUrl = `googlegmail://co?to=${SUPPORT_EMAIL}&subject=${subject}`;
+                    const mailtoUrl = `mailto:${SUPPORT_EMAIL}?subject=${subject}`;
+                    const gmailWebUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${SUPPORT_EMAIL}&su=${subject}`;
+                    try {
+                      if (await Linking.canOpenURL(gmailAppUrl)) {
+                        await Linking.openURL(gmailAppUrl);
+                        return;
+                      }
+                      if (await Linking.canOpenURL(mailtoUrl)) {
+                        await Linking.openURL(mailtoUrl);
+                        return;
+                      }
+                      await Linking.openURL(gmailWebUrl);
+                    } catch {
+                      gritAlert('Contact Us', `Send feedback to ${SUPPORT_EMAIL}`);
+                    }
+                  })();
+                }}
                 last
               />
             </View>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Cloud, Download, LogOut, RefreshCw, Upload } from 'lucide-react';
+import { Cloud, Download, LogOut, Mail, RefreshCw, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { useWorkspace } from '@/components/WorkspaceProvider';
@@ -276,6 +276,28 @@ export function SettingsView() {
             <input type="file" accept="application/json" className="sr-only" onChange={(e) => void handleImportJson(e.target.files?.[0])} />
           </label>
         </div>
+      </section>
+
+      {/* Contact Us */}
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-volt-soft text-volt">
+            <Mail className="h-4.5 w-4.5" />
+          </div>
+          <div>
+            <h2 className="font-display text-base font-bold">Contact Us</h2>
+            <p className="text-xs text-ink-muted">Questions, bugs, or feedback — opens Gmail directly.</p>
+          </div>
+        </div>
+        <a
+          href="https://mail.google.com/mail/?view=cm&fs=1&to=gritlog.org@gmail.com&su=gritlog%20Feedback"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-elevated px-4 py-2 font-mono text-xs font-bold text-ink transition-colors hover:border-volt hover:text-volt"
+        >
+          <Mail className="h-3.5 w-3.5" />
+          gritlog.org@gmail.com
+        </a>
       </section>
     </div>
   );
