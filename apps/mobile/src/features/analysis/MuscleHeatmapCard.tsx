@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Body, { type ExtendedBodyPart, type Slug } from 'react-native-body-highlighter';
+import Svg, { Circle, Line, Polygon, Text as SvgText } from 'react-native-svg';
 
 import type { UserProfile } from '../../domain/profile';
 import type { MuscleDistributionItem } from '../../storage/analysisRepository';
@@ -28,6 +29,16 @@ const ALL_SLUGS: Slug[] = Array.from(new Set(Object.values(MUSCLE_TO_SLUGS).flat
 
 const HEAT_ALPHAS = [0.22, 0.4, 0.6, 0.8, 1.0] as const;
 
+const RADAR_BASE_GROUPS = [
+  'chest',
+  'back',
+  'shoulders',
+  'arms',
+  'abs',
+  'glutes',
+  'legs',
+] as const;
+
 function slugToMuscleGroup(slug: Slug | undefined): string | null {
   if (!slug) return null;
   for (const [group, slugs] of Object.entries(MUSCLE_TO_SLUGS)) {
@@ -40,6 +51,12 @@ function formatGroupName(raw: string): string {
   return raw
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function shortGroupName(raw: string): string {
+  if (raw === 'abs') return 'Core';
+  if (raw === 'full_body') return 'Full Body';
+  return formatGroupName(raw);
 }
 
 function getTierLabel(ratio: number, sets: number): string {
@@ -83,7 +100,6 @@ export function MuscleHeatmapCard({ profile, muscles }: MuscleHeatmapCardProps) 
       if (!slugs) continue;
       const ratio = item.sets / maxSets;
       const bucket = Math.min(4, Math.max(0, Math.floor(ratio * 5) - (ratio === 1 ? 1 : 0)));
-      // Keep selected muscle bright & crisp, subtly dim non-selected if one is tapped
       const baseAlpha = HEAT_ALPHAS[bucket];
       const finalAlpha =
         selectedGroup && selectedGroup !== group ? Math.max(0.12, baseAlpha * 0.38) : baseAlpha;
@@ -99,11 +115,15 @@ export function MuscleHeatmapCard({ profile, muscles }: MuscleHeatmapCardProps) 
     return parts;
   }, [setsByGroup, maxSets, palette.accent, selectedGroup]);
 
+  const toggleGroup = (group: string) => {
+    void Haptics.selectionAsync();
+    setSelectedGroup((cur) => (cur === group ? null : group));
+  };
+
   const handleBodyPress = (part: ExtendedBodyPart) => {
     const group = slugToMuscleGroup(part.slug);
     if (!group) return;
-    void Haptics.selectionAsync();
-    setSelectedGroup((cur) => (cur === group ? null : group));
+    toggleGroup(group);
   };
 
   const selectedStats = selectedGroup
@@ -114,13 +134,31 @@ export function MuscleHeatmapCard({ profile, muscles }: MuscleHeatmapCardProps) 
       }
     : null;
 
+  const radarAxes = useMemo(() => {
+    const keys: string[] = [...RADAR_BASE_GROUPS];
+    for (const m of muscles) {
+      if (!keys.includes(m.muscleGroup) && m.sets > 0) {
+        keys.push(m.muscleGroup);
+      }
+    }
+    return keys.map((key) => {
+      const entry = setsByGroup.get(key);
+      return {
+        muscleGroup: key,
+        label: shortGroupName(key),
+        sets: entry?.sets ?? 0,
+        pct: entry?.pct ?? 0,
+      };
+    });
+  }, [muscles, setsByGroup]);
+
   return (
     <View style={styles.stack}>
       {/* Interactive Anatomy Heatmap Card */}
       <View style={styles.card}>
         <View style={styles.headRow}>
-          <View style={{ gap: 2 }}>
-            <Text style={styles.cardTitle}>Muscle Heatmap</Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.cardTitle}>Heatmap</Text>
             <Text style={styles.cardSub}>
               {totalSets > 0
                 ? `${totalSets} completed sets · Tap a muscle to inspect`
@@ -201,7 +239,16 @@ export function MuscleHeatmapCard({ profile, muscles }: MuscleHeatmapCardProps) 
         <View style={styles.legendRow}>
           <Text style={styles.legendText}>Less</Text>
           <View style={styles.legendSwatches}>
-            <View style={[styles.legendDot, { backgroundColor: palette.bgElevated, borderWidth: 1, borderColor: palette.borderStrong }]} />
+            <View
+              style={[
+                styles.legendDot,
+                {
+                  backgroundColor: palette.bgElevated,
+                  borderWidth: 1,
+                  borderColor: palette.borderStrong,
+                },
+              ]}
+            />
             {heatColors.map((col, idx) => (
               <View key={idx} style={[styles.legendDot, { backgroundColor: col }]} />
             ))}
@@ -210,64 +257,203 @@ export function MuscleHeatmapCard({ profile, muscles }: MuscleHeatmapCardProps) 
         </View>
       </View>
 
-      {/* Ranked Muscle Breakdown Bars (Most → Least) */}
+      {/* Muscle Focus Radar Chart Card */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Volume Share</Text>
-        {muscles.length === 0 ? (
-          <Text style={styles.emptyText}>Complete workouts to see muscle volume share.</Text>
-        ) : (
-          <View style={styles.barList}>
-            {muscles.map((m) => {
-              const ratio = maxSets > 0 ? m.sets / maxSets : 0;
-              const active = selectedGroup === m.muscleGroup;
-              const barColor = withAlpha(
-                palette.accent,
-                Math.max(0.24, Math.min(1, ratio)),
-              );
-              return (
-                <Pressable
-                  key={m.muscleGroup}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setSelectedGroup((cur) =>
-                      cur === m.muscleGroup ? null : m.muscleGroup,
-                    );
-                  }}
-                  style={[
-                    styles.mRow,
-                    active && {
-                      backgroundColor: palette.bgElevated,
-                      borderColor: withAlpha(palette.accent, 0.45),
-                    },
-                  ]}
-                >
-                  <View style={styles.mTop}>
-                    <View style={styles.mNameWrap}>
-                      <View style={[styles.mColorDot, { backgroundColor: barColor }]} />
-                      <Text style={styles.mName}>{formatGroupName(m.muscleGroup)}</Text>
-                    </View>
-                    <Text style={styles.mVal}>
-                      {m.sets} sets · {m.pct}%
-                    </Text>
-                  </View>
-                  <View style={styles.mTrack}>
-                    <View
-                      style={[
-                        styles.mFill,
-                        {
-                          width: `${Math.max(6, m.pct)}%`,
-                          backgroundColor: barColor,
-                        },
-                      ]}
-                    />
-                  </View>
-                </Pressable>
-              );
-            })}
+        <View style={styles.headRow}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.cardTitle}>Radar Chart</Text>
+            <Text style={styles.cardSub}>
+              {maxSets > 0
+                ? `Relative balance · Outer ring = ${maxSets} sets`
+                : 'Complete workouts to map your balance'}
+            </Text>
           </View>
-        )}
+        </View>
+
+        <View style={styles.radarStage}>
+          <MuscleRadarSvg
+            axes={radarAxes}
+            maxSets={maxSets}
+            selectedGroup={selectedGroup}
+            onSelect={toggleGroup}
+          />
+        </View>
+
+        <Text style={styles.radarHint}>Tap any label or vertex to inspect</Text>
       </View>
     </View>
+  );
+}
+
+function MuscleRadarSvg({
+  axes,
+  maxSets,
+  selectedGroup,
+  onSelect,
+}: {
+  axes: { muscleGroup: string; label: string; sets: number; pct: number }[];
+  maxSets: number;
+  selectedGroup: string | null;
+  onSelect: (group: string) => void;
+}) {
+  const { palette } = useTheme();
+  const width = 340;
+  const height = 282;
+  const cx = width / 2;
+  const cy = height / 2 + 4;
+  const outerR = 82;
+  const labelR = 112;
+  const n = axes.length;
+  const rings = [0.25, 0.5, 0.75, 1];
+
+  const getPoint = (idx: number, r: number) => {
+    const angle = -Math.PI / 2 + (idx / n) * Math.PI * 2;
+    return {
+      x: cx + Math.cos(angle) * r,
+      y: cy + Math.sin(angle) * r,
+      cos: Math.cos(angle),
+      sin: Math.sin(angle),
+    };
+  };
+
+  const dataPolygon = axes
+    .map((a, idx) => {
+      const ratio = maxSets > 0 ? (a.sets > 0 ? Math.max(0.08, a.sets / maxSets) : 0.03) : 0.04;
+      const p = getPoint(idx, ratio * outerR);
+      return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  return (
+    <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+      {/* Concentric polygon grid rings */}
+      {rings.map((lvl) => {
+        const pts = axes
+          .map((_, idx) => {
+            const p = getPoint(idx, lvl * outerR);
+            return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+          })
+          .join(' ');
+        return (
+          <Polygon
+            key={`ring-${lvl}`}
+            points={pts}
+            fill={lvl === 1 ? withAlpha(palette.inkPrimary, 0.02) : 'none'}
+            stroke={lvl === 1 ? palette.borderStrong : palette.borderSubtle}
+            strokeWidth={lvl === 1 ? 1.15 : 0.9}
+            strokeDasharray={lvl === 1 ? undefined : '3,3'}
+          />
+        );
+      })}
+
+      {/* Radial axis spokes */}
+      {axes.map((a, idx) => {
+        const p = getPoint(idx, outerR);
+        const isSel = selectedGroup === a.muscleGroup;
+        return (
+          <Line
+            key={`spoke-${a.muscleGroup}`}
+            x1={cx}
+            y1={cy}
+            x2={p.x}
+            y2={p.y}
+            stroke={isSel ? withAlpha(palette.accent, 0.72) : palette.borderSubtle}
+            strokeWidth={isSel ? 1.5 : 0.9}
+          />
+        );
+      })}
+
+      {/* Scale numbers on top axis */}
+      {maxSets > 0 &&
+        [0.5, 1].map((lvl) => (
+          <SvgText
+            key={`tick-${lvl}`}
+            x={cx + 5}
+            y={cy - lvl * outerR + 3}
+            fill={palette.inkMuted}
+            fontSize={8.5}
+            textAnchor="start"
+          >
+            {Math.round(lvl * maxSets)}
+          </SvgText>
+        ))}
+
+      {/* Filled radar polygon */}
+      <Polygon
+        points={dataPolygon}
+        fill={withAlpha(palette.accent, maxSets > 0 ? 0.24 : 0.05)}
+        stroke={maxSets > 0 ? palette.accent : palette.borderStrong}
+        strokeWidth={maxSets > 0 ? 2 : 1.1}
+        strokeLinejoin="round"
+      />
+
+      {/* Vertex dots */}
+      {axes.map((a, idx) => {
+        const ratio = maxSets > 0 ? (a.sets > 0 ? Math.max(0.08, a.sets / maxSets) : 0.03) : 0.04;
+        const p = getPoint(idx, ratio * outerR);
+        const isSel = selectedGroup === a.muscleGroup;
+        const hasSets = a.sets > 0;
+        return (
+          <Circle
+            key={`dot-${a.muscleGroup}`}
+            cx={p.x}
+            cy={p.y}
+            r={isSel ? 5.5 : hasSets ? 4 : 2.3}
+            fill={hasSets ? palette.accent : palette.inkMuted}
+            stroke={isSel ? palette.inkPrimary : palette.bgCanvas}
+            strokeWidth={isSel ? 1.8 : 1.2}
+            onPress={() => onSelect(a.muscleGroup)}
+          />
+        );
+      })}
+
+      {/* Perimeter axis names */}
+      {axes.map((a, idx) => {
+        const lp = getPoint(idx, labelR);
+        const anchor: 'start' | 'middle' | 'end' =
+          lp.cos > 0.28 ? 'start' : lp.cos < -0.28 ? 'end' : 'middle';
+        const isSel = selectedGroup === a.muscleGroup;
+        const hasSets = a.sets > 0;
+        const yOff = lp.sin > 0.5 ? 2 : lp.sin < -0.5 ? -5 : -2;
+        return (
+          <SvgText
+            key={`lbl-${a.muscleGroup}`}
+            x={lp.x}
+            y={lp.y + yOff}
+            fill={isSel ? palette.accent : hasSets ? palette.inkPrimary : palette.inkMuted}
+            fontSize={10.5}
+            fontWeight={isSel || hasSets ? '600' : '400'}
+            textAnchor={anchor}
+            onPress={() => onSelect(a.muscleGroup)}
+          >
+            {a.label}
+          </SvgText>
+        );
+      })}
+
+      {/* Set count & share sub-labels */}
+      {axes.map((a, idx) => {
+        const lp = getPoint(idx, labelR);
+        const anchor: 'start' | 'middle' | 'end' =
+          lp.cos > 0.28 ? 'start' : lp.cos < -0.28 ? 'end' : 'middle';
+        const isSel = selectedGroup === a.muscleGroup;
+        const hasSets = a.sets > 0;
+        const yOff = lp.sin > 0.5 ? 2 : lp.sin < -0.5 ? -5 : -2;
+        return (
+          <SvgText
+            key={`sub-${a.muscleGroup}`}
+            x={lp.x}
+            y={lp.y + yOff + 12}
+            fill={isSel ? palette.accent : palette.inkMuted}
+            fontSize={9}
+            textAnchor={anchor}
+            onPress={() => onSelect(a.muscleGroup)}
+          >
+            {hasSets ? `${a.sets}s · ${a.pct}%` : '0'}
+          </SvgText>
+        );
+      })}
+    </Svg>
   );
 }
 
@@ -323,6 +509,16 @@ const makeStyles = (colors: ThemePalette) =>
       borderRadius: radius.md,
       paddingVertical: 14,
       paddingHorizontal: 4,
+    },
+    radarStage: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.bgCanvas,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: radius.md,
+      paddingVertical: 6,
+      paddingHorizontal: 2,
     },
     bodyCol: {
       flex: 1,
@@ -396,57 +592,10 @@ const makeStyles = (colors: ThemePalette) =>
       height: 14,
       borderRadius: 4,
     },
-    emptyText: {
+    radarHint: {
       color: colors.inkMuted,
-      fontFamily: fonts.bodyRegular,
-      fontSize: 12.5,
-      textAlign: 'center',
-      paddingVertical: 12,
-    },
-    barList: {
-      gap: 8,
-    },
-    mRow: {
-      gap: 6,
-      padding: 8,
-      borderRadius: radius.sm,
-      borderWidth: 1,
-      borderColor: 'transparent',
-    },
-    mTop: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    mNameWrap: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 7,
-    },
-    mColorDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-    },
-    mName: {
-      color: colors.inkPrimary,
-      fontFamily: fonts.bodyMedium,
-      fontSize: 13,
-    },
-    mVal: {
-      color: colors.inkSecondary,
       fontFamily: fonts.monoMedium,
-      fontSize: 11.5,
-      fontVariant: ['tabular-nums'],
-    },
-    mTrack: {
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.bgElevated,
-      overflow: 'hidden',
-    },
-    mFill: {
-      height: 6,
-      borderRadius: 3,
+      fontSize: 10,
+      textAlign: 'center',
     },
   });

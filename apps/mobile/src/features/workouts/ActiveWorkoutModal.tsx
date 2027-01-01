@@ -386,6 +386,17 @@ export function ActiveWorkoutModal({
     );
   };
 
+  const removeSet = (bIdx: number, sIdx: number) => {
+    void Haptics.selectionAsync();
+    setBlocks((prev) =>
+      prev.map((b, i) =>
+        i !== bIdx || b.sets.length <= 1
+          ? b
+          : { ...b, sets: b.sets.filter((_, j) => j !== sIdx) },
+      ),
+    );
+  };
+
   const checkAllSets = () => {
     void Haptics.selectionAsync();
     setBlocks((prev) =>
@@ -677,6 +688,7 @@ export function ActiveWorkoutModal({
                         <Text style={[styles.colLbl, { flex: 1, textAlign: 'center' }]}>SEC</Text>
                       )}
                       <Text style={[styles.colLbl, { width: 40, textAlign: 'center' }]}>✓</Text>
+                      {block.sets.length > 1 && <View style={{ width: 26 }} />}
                     </View>
 
                     {block.sets.map((s, sIdx) => {
@@ -741,6 +753,17 @@ export function ActiveWorkoutModal({
                               color={s.completed ? palette.accentInk : palette.inkMuted}
                             />
                           </Pressable>
+                          {block.sets.length > 1 && (
+                            <Pressable
+                              onPress={() => removeSet(bIdx, sIdx)}
+                              hitSlop={6}
+                              style={{ width: 26, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Delete set ${sIdx + 1}`}
+                            >
+                              <Trash2 size={14} color={palette.inkMuted} strokeWidth={2.1} />
+                            </Pressable>
+                          )}
                         </View>
                       );
                     })}

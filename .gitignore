@@ -54,3 +54,6 @@ Thumbs.db
 # Testing / Coverage / TS caches
 coverage/
 *.tsbuildinfo
+
+# Miscellaneous
+*.mp4

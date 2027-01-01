@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 
 import { APK_DOWNLOAD_URL } from '@/lib/constants';
+import { FeatureShowcaseCarousel } from './FeatureShowcaseCarousel';
 import { GritLogo } from './GritLogo';
 import { BlurText, CountUp, ShinyText, SpotlightCard } from './react-bits/MotionPrimitives';
 import { useWorkspace } from './WorkspaceProvider';
@@ -29,42 +29,9 @@ const CAPABILITIES = [
   { icon: Activity, title: 'Health Connect', line: '18 on-device Android vitals mirrored automatically.' },
 ] as const;
 
-const PREVIEW_TABS = [
-  {
-    id: 'today',
-    label: 'Today',
-    headline: 'Everything due today in one view.',
-    line: 'Active split, 14-week activity grid, water/steps dial, macros, and habits.',
-    image: '/intro/workout.jpg',
-  },
-  {
-    id: 'fuel',
-    label: 'Fuel',
-    headline: 'Log meals in seconds.',
-    line: 'Everyday staples, custom foods, serving edits, and 7/14-day macro averages.',
-    image: '/intro/nutrition.jpg',
-  },
-  {
-    id: 'analytics',
-    label: 'Analytics',
-    headline: 'Track strength and composition.',
-    line: 'Progressive overload trends, visceral & subcutaneous fat, and PDF reports.',
-    image: '/intro/progress.jpg',
-  },
-  {
-    id: 'privacy',
-    label: 'Ownership',
-    headline: 'Local SQLite first. Cloud optional.',
-    line: 'Link Google once to sync Android and web with per-user Postgres RLS.',
-    image: '/intro/privacy.jpg',
-  },
-] as const;
-
 export function LandingPage() {
   const { user, signInWithGoogle, enterDemoMode } = useWorkspace();
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<(typeof PREVIEW_TABS)[number]['id']>('today');
-  const currentTab = PREVIEW_TABS.find((t) => t.id === activeTab) ?? PREVIEW_TABS[0];
 
   const handleOpenDemo = () => {
     if (!user) enterDemoMode();
@@ -339,52 +306,8 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Interactive Minimal Preview Switcher */}
-        <section id="preview" className="mx-auto max-w-6xl px-5 py-16 sm:px-8">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-            <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              Inside gritlog.
-            </h2>
-            <div className="inline-flex rounded-xl border border-line bg-surface p-1">
-              {PREVIEW_TABS.map((t) => {
-                const active = t.id === activeTab;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setActiveTab(t.id)}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-elevated text-ink'
-                        : 'text-ink-muted hover:text-ink-secondary'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid items-center gap-6 overflow-hidden rounded-2xl border border-line bg-surface p-4 sm:p-6 md:grid-cols-12">
-            <div className="flex flex-col gap-3 px-2 md:col-span-5">
-              <h3 className="font-display text-2xl font-semibold tracking-tight">
-                {currentTab.headline}
-              </h3>
-              <p className="max-w-sm text-sm leading-relaxed text-ink-secondary">
-                {currentTab.line}
-              </p>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-line bg-canvas md:col-span-7">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={currentTab.image}
-                alt={currentTab.headline}
-                className="h-64 w-full object-cover object-center sm:h-72"
-              />
-            </div>
-          </div>
-        </section>
+        {/* Auto-Advancing Feature Showcase Carousel */}
+        <FeatureShowcaseCarousel />
 
         {/* Quiet Sync Summary */}
         <section id="sync" className="mx-auto max-w-6xl px-5 py-16 sm:px-8">
@@ -398,7 +321,7 @@ export function LandingPage() {
             <div>
               <h3 className="font-display text-base font-semibold">Cloud sync</h3>
               <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-                Link Google once. All 18 SQLite v11 tables mirror to Supabase Postgres with strict RLS.
+                Link Google once. All 19 SQLite v11 tables mirror to Supabase Postgres with strict RLS.
               </p>
             </div>
             <div>

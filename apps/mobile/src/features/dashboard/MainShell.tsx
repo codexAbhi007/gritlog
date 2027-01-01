@@ -470,6 +470,9 @@ export function MainShell({
           <TodayTab
             profile={profile}
             refreshToken={refreshToken}
+            liveModeActive={Boolean(zenSession)}
+            liveWorkoutTitle={zenSession?.title ?? null}
+            liveWorkoutPaused={Boolean(zenSession?.paused)}
             onStartZen={launchZen}
             onLogManual={launchManual}
             onOpenModePicker={() => openModePicker(null, null)}

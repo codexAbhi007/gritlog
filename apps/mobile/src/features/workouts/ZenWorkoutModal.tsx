@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Timer,
+  Trash2,
   Trophy,
   X,
 } from 'lucide-react-native';
@@ -205,6 +206,7 @@ export function ZenWorkoutModal({
   units,
   onChangeSession,
   onPauseToApp,
+  onDiscard,
   onFinished,
 }: ZenWorkoutModalProps) {
   const { palette } = useTheme();
@@ -791,6 +793,8 @@ export function ZenWorkoutModal({
   };
 
   const removeSet = (bIdx: number, sIdx: number) => {
+    const removedRowId = session.blocks[bIdx]?.sets[sIdx]?.id;
+    void Haptics.selectionAsync();
     onChangeSession((prev) => ({
       ...prev,
       blocks: prev.blocks.map((b, i) =>
@@ -799,6 +803,14 @@ export function ZenWorkoutModal({
           : { ...b, sets: b.sets.filter((_, j) => j !== sIdx) },
       ),
     }));
+    if (removedRowId) {
+      setPrSetIds((prev) => {
+        if (!prev[removedRowId]) return prev;
+        const next = { ...prev };
+        delete next[removedRowId];
+        return next;
+      });
+    }
   };
 
   const handlePickerSelect = (exercise: Exercise) => {
@@ -910,15 +922,27 @@ export function ZenWorkoutModal({
 
   const handleEndSession = async () => {
     const liveDurationSec = computeLiveElapsedSec(session);
-    if (completedSets < MIN_COMPLETED_SETS) {
-      gritAlert('No sets completed', 'Complete at least 1 set before ending your session.');
-      return;
-    }
-    if (liveDurationSec < MIN_WORKOUT_DURATION_SECONDS) {
-      const left = MIN_WORKOUT_DURATION_SECONDS - liveDurationSec;
+    if (completedSets < MIN_COMPLETED_SETS || liveDurationSec < MIN_WORKOUT_DURATION_SECONDS) {
       gritAlert(
-        'Too short to save',
-        `Train for at least 1 minute (${left}s remaining) or pause and continue.`,
+        'End Session?',
+        'A minimum of 1 completed set and 1 minute is required to log this as a workout. Ending now will discard this session without saving.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'End Anyway',
+            style: 'destructive',
+            onPress: () => {
+              if (transitionTimerRef.current) {
+                clearTimeout(transitionTimerRef.current);
+                transitionTimerRef.current = null;
+              }
+              setRestTransitionTargetIdx(null);
+              setRestTimerSeconds(0);
+              setCelebration(null);
+              onDiscard();
+            },
+          },
+        ],
       );
       return;
     }
@@ -1281,9 +1305,10 @@ export function ZenWorkoutModal({
                       <Text style={[styles.colLbl, { flex: 1, textAlign: 'center' }]}>SEC</Text>
                     )}
                     {workoutSettings.rpeTracking && (
-                      <Text style={[styles.colLbl, { width: 46, textAlign: 'center' }]}>RPE</Text>
+                      <Text style={[styles.colLbl, { width: 42, textAlign: 'center' }]}>RPE</Text>
                     )}
-                    <Text style={[styles.colLbl, { width: 46, textAlign: 'center' }]}>DONE</Text>
+                    <Text style={[styles.colLbl, { width: 42, textAlign: 'center' }]}>DONE</Text>
+                    {activeBlock.sets.length > 1 && <View style={{ width: 26 }} />}
                   </View>
 
                   {/* Set Rows: editable & deletable anytime, ONLY Done check waits for previous set */}
@@ -1405,6 +1430,18 @@ export function ZenWorkoutModal({
                               color={s.completed ? palette.accentInk : palette.inkMuted}
                             />
                           </Pressable>
+
+                          {activeBlock.sets.length > 1 && (
+                            <Pressable
+                              onPress={() => removeSet(safeIdx, sIdx)}
+                              hitSlop={6}
+                              style={styles.deleteSetBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Delete set ${sIdx + 1}`}
+                            >
+                              <Trash2 size={15} color={palette.inkMuted} strokeWidth={2.1} />
+                            </Pressable>
+                          )}
                         </View>
                         {(prevHint || isPrRow) && (
                           <View style={styles.setHintRow}>
@@ -2089,7 +2126,7 @@ const makeStyles = (colors: ThemePalette) =>
     colHead: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: 6,
       paddingTop: 4,
     },
     colLbl: {
@@ -2116,7 +2153,13 @@ const makeStyles = (colors: ThemePalette) =>
     setRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: 6,
+    },
+    deleteSetBtn: {
+      width: 26,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     setHintRow: {
       flexDirection: 'row',
@@ -2148,7 +2191,7 @@ const makeStyles = (colors: ThemePalette) =>
       letterSpacing: 0.4,
     },
     rpeInput: {
-      width: 46,
+      width: 42,
       minHeight: 44,
       backgroundColor: colors.bgElevated,
       borderWidth: 1,
@@ -2233,7 +2276,7 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.inkSecondary,
     },
     checkBtn: {
-      width: 46,
+      width: 42,
       height: 44,
       borderRadius: radius.sm,
       backgroundColor: colors.bgElevated,

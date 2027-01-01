@@ -299,7 +299,7 @@ export function HabitTrackerView({ onChanged }: HabitTrackerViewProps) {
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No Habits Here Yet</Text>
             <Text style={styles.emptySub}>
-              Track sleep, mobility, reading, or habits to avoid — water, steps, workouts, and meals stay in their dedicated trackers.
+              Track sleep, mobility, reading, or quit a bad habit
             </Text>
             <Pressable
               onPress={() => {

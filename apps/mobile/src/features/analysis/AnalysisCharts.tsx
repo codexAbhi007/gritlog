@@ -1,7 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
-import { useTheme, useThemedStyles, type ThemePalette } from '../../theme/ThemeContext';
+import { useTheme, useThemedStyles, withAlpha, type ThemePalette } from '../../theme/ThemeContext';
 import { fonts, radius } from '../../theme/tokens';
 
 export interface LineSeries {
@@ -150,19 +152,40 @@ export function TrendLineChart({
   );
 }
 
+function formatAxisVal(v: number): string {
+  if (v >= 10000) return `${(v / 1000).toFixed(0)}k`;
+  if (v >= 1000) {
+    const k = v / 1000;
+    return Number.isInteger(k) ? `${k}k` : `${k.toFixed(1)}k`;
+  }
+  return String(Math.round(v));
+}
+
+function niceCeiling(rawMax: number): number {
+  if (rawMax <= 0) return 100;
+  if (rawMax <= 10) return Math.ceil(rawMax / 2) * 2;
+  const pow = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const norm = rawMax / pow;
+  const step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 4 ? 4 : norm <= 5 ? 5 : norm <= 8 ? 8 : 10;
+  return step * pow;
+}
+
 export function ColumnBarChart({
   labels,
   values,
   color,
-  height = 156,
+  unit = '',
+  height = 204,
 }: {
   labels: string[];
   values: number[];
   color: string;
+  unit?: string;
   height?: number;
 }) {
   const { palette } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
   if (values.length === 0) {
     return (
@@ -172,52 +195,215 @@ export function ColumnBarChart({
     );
   }
 
-  const width = 310;
-  const padL = 12;
-  const padR = 12;
-  const padT = 14;
-  const padB = 24;
+  const safeSelected =
+    selectedIdx !== null && selectedIdx < values.length ? selectedIdx : null;
+
+  const width = 320;
+  const padL = 42;
+  const padR = 14;
+  const padT = 24;
+  const padB = 34;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
-  const maxV = Math.max(...values, 1);
+
+  const rawMax = Math.max(...values, 0);
+  const ceilMax = niceCeiling(rawMax);
+  const yTicks = [0, ceilMax / 2, ceilMax];
+  const avgVal = values.reduce((a, b) => a + b, 0) / values.length;
+  const peakIdx = values.indexOf(rawMax);
+
   const slotW = innerW / values.length;
-  const barW = Math.min(28, Math.max(8, slotW * 0.56));
+  const barW = Math.min(34, Math.max(8, slotW * (values.length <= 4 ? 0.36 : 0.56)));
+  const labelStep = values.length <= 7 ? 1 : Math.ceil(values.length / 5);
+  const showAllBarValues = values.length <= 7;
 
   return (
-    <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
-      <Line
-        x1={padL}
-        y1={padT + innerH}
-        x2={width - padR}
-        y2={padT + innerH}
-        stroke={palette.borderSubtle}
-        strokeWidth={1}
-      />
-      {values.map((v, i) => {
-        const barH = Math.max(4, (v / maxV) * innerH);
-        const x = padL + i * slotW + (slotW - barW) / 2;
-        const y = padT + innerH - barH;
-        return (
-          <Rect
-            key={`bar-${i}`}
-            x={x}
-            y={y}
-            width={barW}
-            height={barH}
-            rx={4}
-            fill={color}
+    <View style={styles.wrap}>
+      {/* Compact inline summary / selected-bar readout */}
+      <View style={styles.metaBar}>
+        {safeSelected !== null ? (
+          <>
+            <Text style={styles.metaLabel}>Selected · {labels[safeSelected]}</Text>
+            <Text style={[styles.metaValue, { color }]}>
+              {Math.round(values[safeSelected]).toLocaleString()}
+              {unit ? ` ${unit}` : ''}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.metaLabel}>
+              Avg {Math.round(avgVal).toLocaleString()}
+              {unit ? ` ${unit}` : ''}
+            </Text>
+            <Text style={styles.metaValue}>
+              Peak {Math.round(rawMax).toLocaleString()}
+              {unit ? ` ${unit}` : ''}
+              {labels[peakIdx] ? ` (${labels[peakIdx]})` : ''}
+            </Text>
+          </>
+        )}
+      </View>
+
+      <View style={{ position: 'relative' }}>
+        <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+          {/* Horizontal Y-axis dashed gridlines + Y ticks */}
+          {yTicks.map((t, i) => {
+            const y = padT + innerH - (t / Math.max(1, ceilMax)) * innerH;
+            return (
+              <Line
+                key={`ygrid-${i}`}
+                x1={padL}
+                y1={y}
+                x2={width - padR}
+                y2={y}
+                stroke={i === 0 ? palette.borderStrong : palette.borderSubtle}
+                strokeDasharray={i === 0 ? undefined : '3,4'}
+                strokeWidth={1}
+              />
+            );
+          })}
+
+          {/* Y-axis spine */}
+          <Line
+            x1={padL}
+            y1={padT}
+            x2={padL}
+            y2={padT + innerH}
+            stroke={palette.borderSubtle}
+            strokeWidth={1}
           />
-        );
-      })}
-      <SvgText x={padL} y={height - 6} fill={palette.inkMuted} fontSize={9}>
-        {labels[0]}
-      </SvgText>
-      {labels.length > 1 && (
-        <SvgText x={width - padR} y={height - 6} fill={palette.inkMuted} fontSize={9} textAnchor="end">
-          {labels[labels.length - 1]}
-        </SvgText>
-      )}
-    </Svg>
+
+          {/* Y-axis numeric labels */}
+          {yTicks.map((t, i) => {
+            const y = padT + innerH - (t / Math.max(1, ceilMax)) * innerH;
+            return (
+              <SvgText
+                key={`ylbl-${i}`}
+                x={padL - 7}
+                y={y + 3.5}
+                fill={palette.inkMuted}
+                fontSize={9.5}
+                textAnchor="end"
+              >
+                {formatAxisVal(t)}
+              </SvgText>
+            );
+          })}
+
+          {/* Bars */}
+          {values.map((v, i) => {
+            const cx = padL + i * slotW + slotW / 2;
+            const x = cx - barW / 2;
+            const barH = v <= 0 ? 0 : Math.max(3, (v / Math.max(1, ceilMax)) * innerH);
+            const y = padT + innerH - barH;
+            const isSelected = safeSelected === i;
+            const isDimmed = safeSelected !== null && !isSelected;
+
+            return (
+              <Rect
+                key={`bar-${i}`}
+                x={x}
+                y={y}
+                width={barW}
+                height={barH}
+                rx={Math.min(5, barW / 2)}
+                fill={isDimmed ? withAlpha(color, 0.34) : color}
+                stroke={isSelected ? palette.inkPrimary : 'none'}
+                strokeWidth={isSelected ? 1 : 0}
+              />
+            );
+          })}
+
+          {/* Value labels above bars */}
+          {values.map((v, i) => {
+            const cx = padL + i * slotW + slotW / 2;
+            const barH = v <= 0 ? 0 : Math.max(3, (v / Math.max(1, ceilMax)) * innerH);
+            const y = padT + innerH - barH;
+            const isSelected = safeSelected === i;
+            const showVal =
+              isSelected || showAllBarValues || (i === peakIdx && safeSelected === null);
+            if (!showVal) return null;
+
+            return (
+              <SvgText
+                key={`val-${i}`}
+                x={cx}
+                y={Math.max(10, y - 6)}
+                fill={isSelected ? color : palette.inkSecondary}
+                fontSize={9.5}
+                textAnchor="middle"
+              >
+                {formatAxisVal(v)}
+              </SvgText>
+            );
+          })}
+
+          {/* X-axis tick marks */}
+          {values.map((_, i) => {
+            const cx = padL + i * slotW + slotW / 2;
+            const isSelected = safeSelected === i;
+            return (
+              <Line
+                key={`xtick-${i}`}
+                x1={cx}
+                y1={padT + innerH}
+                x2={cx}
+                y2={padT + innerH + 4}
+                stroke={isSelected ? color : palette.borderStrong}
+                strokeWidth={1}
+              />
+            );
+          })}
+
+          {/* X-axis centered labels */}
+          {values.map((_, i) => {
+            const cx = padL + i * slotW + slotW / 2;
+            const isSelected = safeSelected === i;
+            const showXLabel =
+              i === 0 || i === values.length - 1 || i % labelStep === 0 || isSelected;
+            if (!showXLabel) return null;
+
+            return (
+              <SvgText
+                key={`xlbl-${i}`}
+                x={cx}
+                y={height - 10}
+                fill={isSelected ? palette.inkPrimary : palette.inkMuted}
+                fontSize={9.5}
+                textAnchor="middle"
+              >
+                {labels[i]}
+              </SvgText>
+            );
+          })}
+        </Svg>
+
+        {/* Transparent touch targets aligned directly over each bar column */}
+        <View
+          style={[
+            styles.touchRow,
+            { left: `${(padL / width) * 100}%`, right: `${(padR / width) * 100}%` },
+          ]}
+        >
+          {values.map((_, i) => (
+            <Pressable
+              key={`hit-${i}`}
+              style={{ flex: 1 }}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setSelectedIdx((cur) => (cur === i ? null : i));
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${labels[i]}: ${Math.round(values[i])}${unit ? ` ${unit}` : ''}`}
+            />
+          ))}
+        </View>
+      </View>
+
+      <Text style={styles.axisCaption}>
+        Tap any bar to inspect · Date (MM-DD){unit ? ` vs Volume (${unit})` : ''}
+      </Text>
+    </View>
   );
 }
 
@@ -260,5 +446,40 @@ const makeStyles = (colors: ThemePalette) =>
       color: colors.inkSecondary,
       fontFamily: fonts.bodyRegular,
       fontSize: 11,
+    },
+    metaBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: radius.sm,
+      backgroundColor: colors.bgElevated,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    metaLabel: {
+      color: colors.inkSecondary,
+      fontFamily: fonts.monoMedium,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
+    },
+    metaValue: {
+      color: colors.inkPrimary,
+      fontFamily: fonts.monoBold,
+      fontSize: 11.5,
+      fontVariant: ['tabular-nums'],
+    },
+    touchRow: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      flexDirection: 'row',
+    },
+    axisCaption: {
+      color: colors.inkMuted,
+      fontFamily: fonts.monoMedium,
+      fontSize: 10,
+      textAlign: 'center',
     },
   });

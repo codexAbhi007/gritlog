@@ -7,7 +7,6 @@ import {
   Plus,
   Scale,
   Trash2,
-  TrendingUp,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -21,15 +20,11 @@ import {
   deleteBodyMetricsLog,
   derivePhysiology,
   ensureBaselineBodyMetric,
-  getExerciseStrengthCurve,
   getMuscleDistribution,
   getWorkoutVolumeSeries,
   listBodyMetricsLogs,
-  listLoggedExercisesForCurves,
   type AnalysisRange,
   type BodyMetricsEntry,
-  type ExerciseCurvePoint,
-  type LoggedExerciseOption,
   type MuscleDistributionItem,
   type VolumePoint,
 } from '../../storage/analysisRepository';
@@ -39,7 +34,7 @@ import { ColumnBarChart, TrendLineChart } from './AnalysisCharts';
 import { LogBodyMetricsModal } from './LogBodyMetricsModal';
 import { MuscleHeatmapCard } from './MuscleHeatmapCard';
 
-type AnalysisTab = 'composition' | 'volume' | 'muscles' | 'curves' | 'logs';
+type AnalysisTab = 'composition' | 'volume' | 'muscles' | 'logs';
 
 const RANGES: AnalysisRange[] = ['1W', '1M', '3M', '6M', '1Y', 'ALL'];
 
@@ -47,7 +42,6 @@ const TABS: { key: AnalysisTab; label: string; icon: typeof Scale }[] = [
   { key: 'composition', label: 'Composition', icon: Scale },
   { key: 'volume', label: 'Volume', icon: BarChart3 },
   { key: 'muscles', label: 'Muscles', icon: Activity },
-  { key: 'curves', label: 'Curves', icon: TrendingUp },
   { key: 'logs', label: 'Logs', icon: List },
 ];
 
@@ -83,46 +77,23 @@ export function AnalysisScreen({
     totalDurationMin: number;
   }>({ points: [], totalSessions: 0, totalVolumeKg: 0, totalSets: 0, totalDurationMin: 0 });
   const [muscles, setMuscles] = useState<MuscleDistributionItem[]>([]);
-  const [curveExercises, setCurveExercises] = useState<LoggedExerciseOption[]>([]);
-  const [selectedExId, setSelectedExId] = useState<string | null>(null);
-  const [curvePoints, setCurvePoints] = useState<ExerciseCurvePoint[]>([]);
 
   const loadAll = useCallback(async () => {
     await ensureBaselineBodyMetric(profile);
-    const [bLogs, vol, mus, exOpts] = await Promise.all([
+    const [bLogs, vol, mus] = await Promise.all([
       listBodyMetricsLogs(range),
       getWorkoutVolumeSeries(range),
       getMuscleDistribution(range),
-      listLoggedExercisesForCurves(),
     ]);
     setEntries(bLogs);
     setVolStats(vol);
     setMuscles(mus);
-    setCurveExercises(exOpts);
-    setSelectedExId((cur) => {
-      if (cur && exOpts.some((e) => e.exerciseId === cur)) return cur;
-      return exOpts[0]?.exerciseId ?? null;
-    });
     setLoading(false);
   }, [profile, range]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll, refreshToken]);
-
-  useEffect(() => {
-    if (!selectedExId) {
-      setCurvePoints([]);
-      return;
-    }
-    let active = true;
-    void getExerciseStrengthCurve(selectedExId, range).then((pts) => {
-      if (active) setCurvePoints(pts);
-    });
-    return () => {
-      active = false;
-    };
-  }, [selectedExId, range, refreshToken]);
 
   const latestDerived = useMemo(() => {
     const latestEntry = entries[entries.length - 1];
@@ -299,10 +270,10 @@ export function AnalysisScreen({
         {tab === 'volume' && (
           <View style={styles.stack}>
             <View style={styles.kpiGrid}>
-              <KpiCard label="SESSIONS" value={String(volStats.totalSessions)} />
-              <KpiCard label="TOTAL SETS" value={String(volStats.totalSets)} />
-              <KpiCard label="VOLUME" value={`${dispW(volStats.totalVolumeKg).toLocaleString()} ${wUnit}`} />
-              <KpiCard label="TIME" value={`${volStats.totalDurationMin} min`} />
+              <KpiCard label="SESSIONS" value={String(volStats.totalSessions)} half />
+              <KpiCard label="TOTAL SETS" value={String(volStats.totalSets)} half />
+              <KpiCard label="VOLUME" value={`${dispW(volStats.totalVolumeKg).toLocaleString()} ${wUnit}`} half />
+              <KpiCard label="TIME" value={`${volStats.totalDurationMin} min`} half />
             </View>
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Training Volume Over Time ({wUnit})</Text>
@@ -310,6 +281,7 @@ export function AnalysisScreen({
                 labels={volStats.points.map((p) => p.label)}
                 values={volStats.points.map((p) => dispW(p.volumeKg))}
                 color={palette.accent}
+                unit={wUnit}
               />
             </View>
           </View>
@@ -320,56 +292,7 @@ export function AnalysisScreen({
           <MuscleHeatmapCard profile={profile} muscles={muscles} />
         )}
 
-        {/* Tab 4: Strength Curves (e1RM) */}
-        {tab === 'curves' && (
-          <View style={styles.stack}>
-            {curveExercises.length === 0 ? (
-              <View style={styles.card}>
-                <Text style={styles.emptyText}>
-                  Log weighted sets in a workout to unlock e1RM curves.
-                </Text>
-              </View>
-            ) : (
-              <>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-                  {curveExercises.map((ex) => {
-                    const active = ex.exerciseId === selectedExId;
-                    return (
-                      <Pressable
-                        key={ex.exerciseId}
-                        onPress={() => {
-                          void Haptics.selectionAsync();
-                          setSelectedExId(ex.exerciseId);
-                        }}
-                        style={[styles.rangePill, active && styles.rangePillActive, { paddingHorizontal: 12 }]}
-                      >
-                        <Text style={[styles.rangeText, active && styles.rangeTextActive]} numberOfLines={1}>
-                          {ex.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Estimated 1RM ({wUnit})</Text>
-                  <TrendLineChart
-                    labels={curvePoints.map((p) => p.localDate.slice(5))}
-                    series={[
-                      {
-                        label: `e1RM (${wUnit})`,
-                        color: palette.accent,
-                        values: curvePoints.map((p) => dispW(p.e1RmKg)),
-                      },
-                    ]}
-                  />
-                </View>
-              </>
-            )}
-          </View>
-        )}
-
-        {/* Tab 5: Logs */}
+        {/* Tab 4: Logs */}
         {tab === 'logs' && (
           <View style={styles.stack}>
             {entries.length === 0 ? (
@@ -428,15 +351,17 @@ function KpiCard({
   value,
   sub,
   highlight = false,
+  half = false,
 }: {
   label: string;
   value: string;
   sub?: string;
   highlight?: boolean;
+  half?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <View style={[styles.kpiCard, highlight && styles.kpiCardHighlight]}>
+    <View style={[styles.kpiCard, half && { width: '48%' }, highlight && styles.kpiCardHighlight]}>
       <Text style={styles.kpiLabel}>{label}</Text>
       <Text style={styles.kpiValue} numberOfLines={1}>
         {value}

@@ -81,6 +81,9 @@ import { WeeklyMinutesBarGraph } from './WeeklyMinutesBarGraph';
 interface TodayTabProps {
   profile: UserProfile;
   refreshToken: number;
+  liveModeActive?: boolean;
+  liveWorkoutTitle?: string | null;
+  liveWorkoutPaused?: boolean;
   onStartZen: (routine: Routine | null, day: RoutineDay | null) => void;
   onLogManual: (routine: Routine | null, day: RoutineDay | null) => void;
   onOpenModePicker: () => void;
@@ -104,6 +107,9 @@ function getOrdinal(n: number): string {
 export function TodayTab({
   profile,
   refreshToken,
+  liveModeActive = false,
+  liveWorkoutTitle = null,
+  liveWorkoutPaused = false,
   onStartZen,
   onLogManual,
   onOpenModePicker,
@@ -374,7 +380,28 @@ export function TodayTab({
           })()
         ) : null}
 
-        {scheduled.routine && scheduled.day ? (
+        {liveModeActive ? (
+          <View style={{ gap: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: liveWorkoutPaused ? palette.inkMuted : palette.accent,
+                }}
+              />
+              <Text style={styles.heroTitle}>
+                {liveWorkoutPaused ? 'Workout Paused' : 'Workout in Progress'}
+              </Text>
+            </View>
+            <Text style={styles.heroDesc}>
+              {liveWorkoutTitle
+                ? `${liveWorkoutTitle} is running — tap below to resume.`
+                : 'Tap the session bar below to resume.'}
+            </Text>
+          </View>
+        ) : scheduled.routine && scheduled.day ? (
           <>
             <View style={{ gap: 3 }}>
               <Text style={styles.heroTitle}>{scheduled.day.title}</Text>
